@@ -1,0 +1,30 @@
+{
+  "browser": "151.0.7922.173",
+  "harness": "isolated local production dist served by browser route fulfillment; no hosted site or listening server",
+  "results": [
+    {
+      "name": "Six people see their documented file counts and finance controls",
+      "status": "pass"
+    },
+    {
+      "name": "Assigned task links open scoped facility and asset details",
+      "status": "pass"
+    },
+    {
+      "name": "A confirmed discarded upload reopens empty",
+      "status": "pass"
+    },
+    {
+      "name": "A stale editor cannot overwrite a later saved role",
+      "status": "pass"
+    },
+    {
+      "name": "Reset removes read access from an already open ledger in another tab",
+      "status": "pass"
+    },
+    {
+      "name": "The mobile person chooser closes with Escape and restores focus",
+      "status": "pass"
+    }
+  ]
+}

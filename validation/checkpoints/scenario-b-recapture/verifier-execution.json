@@ -1,0 +1,5 @@
+{
+  "command": "node validation/verify-scenario-b.mjs validation/checkpoints/scenario-b-recapture/evidence.json --expect-seed-finance",
+  "exitStatus": 0,
+  "result": "PASS"
+}

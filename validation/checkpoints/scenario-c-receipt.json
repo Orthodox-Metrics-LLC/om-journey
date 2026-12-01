@@ -1,0 +1,35 @@
+{
+  "filename": "omj-financial-2026-10.csv",
+  "byteLength": 1878,
+  "rowIds": [
+    "609",
+    "618",
+    "608",
+    "617",
+    "607",
+    "616",
+    "606",
+    "615",
+    "614",
+    "605",
+    "613",
+    "612",
+    "604",
+    "611",
+    "603",
+    "610",
+    "602",
+    "601"
+  ],
+  "rowCount": 18,
+  "period": "2026-10",
+  "filters": {},
+  "totalsCents": {
+    "incomeCents": 3241000,
+    "expenseCents": 1873500,
+    "netCents": 1367500
+  },
+  "domainRevision": 3,
+  "downloadInitiatedAt": "2026-11-04T15:00:00Z",
+  "actorPrincipalId": "demo:treasurer"
+}

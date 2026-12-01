@@ -1,0 +1,716 @@
+{
+  "schema_version": 1,
+  "title": "OM Journey frontend projection to proposed v0.1 database field map",
+  "verified_on": "2026-11-04",
+  "source": {
+    "exact_title": "OM_Journey_Database_Design_Specification_v0.1(1).docx",
+    "document_id": "OMJ-DB-001",
+    "document_version": "0.1",
+    "issue_date": "2026-11-02",
+    "classification": "Internal; proposed, not yet approved or deployed.",
+    "library_file_id": "libfile_c3563abc556c81919d20fa9715b1fc71",
+    "file_id": "file_000000000edc81f59696bf93fe03727d",
+    "library_version_id": null,
+    "library_version_note": "The exact Library read returned no version_id. No version identifier has been inferred.",
+    "library_created_at": "2026-11-02T17:15:11.135418Z",
+    "library_modified_at": "2026-11-02T17:15:11.135418Z",
+    "evidence_sections": [
+      "5.1–5.8 logical data dictionary, pages 6–11",
+      "6.1–6.3 business rules, page 11",
+      "9 document storage, pages 13–14",
+      "Appendix A executable DDL, pages 17–20"
+    ],
+    "read_coverage": "All 1,365 extracted lines read across two exact-file reads; no broad search.",
+    "baseline_sql_status": "Proposed DDL reviewed as text only; not executed on any database."
+  },
+  "contract": {
+    "seed_kind": "frontend_read_model",
+    "seed_file": "seed.json",
+    "domain_types_kind": "frontend_read_model",
+    "sql_fixture": false,
+    "instruction": "Use the explicit field_to_column mapping in a future API/database adapter. Do not create database columns from frontend aliases. This file declares mappings; it does not implement an adapter or migration.",
+    "identity_boundary": "OM owns canonical church identity, authentication principals, and role mapping. Journey contains exactly eight operational entity collections.",
+    "operational_date_context": "Business dates are YYYY-MM-DD; clock and formatting use America/New_York. SQL DATETIME values are UTC, with timezone supplied outside the v0.1 table schema."
+  },
+  "compatibility_summary": {
+    "exact_entity_set": true,
+    "entity_count": 8,
+    "database_columns_reviewed": 104,
+    "explicit_alias_mappings": 24,
+    "every_database_column_has_a_projection_after_additions": true,
+    "frontend_only_fields": [
+      "oj_tenants.timezone",
+      "oj_facilities.address_line2",
+      "oj_transactions.currency",
+      "oj_transactions.notes"
+    ],
+    "assignee_verified": {
+      "column": "oj_maintenance_tasks.assigned_to_principal",
+      "database_type": "VARCHAR(128) NULL",
+      "principal_owner": "upstream OM",
+      "cross_database_foreign_key": false,
+      "numeric_only": false,
+      "fixture_values": [
+        "9001",
+        "9002",
+        "9003"
+      ]
+    },
+    "audit_principal_fixture": "9001 is Alex Morgan, a fictional upstream parish administrator. Production audit principals must come from authenticated server context."
+  },
+  "entities": {
+    "oj_tenants": {
+      "frontend_collection": "oj_tenants",
+      "database_table": "oj_tenants",
+      "seed_count": 1,
+      "primary_key": {
+        "frontend_field": "tenant_id",
+        "database_column": "tenant_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "created_at": "created_at",
+        "currency": "base_currency_code",
+        "external_church_id": "external_church_key",
+        "name": "parish_name",
+        "status": "status",
+        "tenant_id": "tenant_id",
+        "timezone": null,
+        "updated_at": "updated_at"
+      },
+      "database_column_types": {
+        "tenant_id": "BIGINT UNSIGNED",
+        "external_church_key": "VARCHAR(128)",
+        "parish_name": "VARCHAR(200)",
+        "base_currency_code": "CHAR(3)",
+        "status": "ENUM('active','suspended')",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {
+        "timezone": {
+          "reason": "The v0.1 table has no timezone column.",
+          "handling": "Keep business timezone in validated application or tenant configuration outside this baseline. A persisted Journey timezone requires a reviewed schema change.",
+          "seed_value": "America/New_York"
+        }
+      },
+      "fields_added_during_spec_alignment": {
+        "status": "active"
+      },
+      "required_server_context": {
+        "tenant_id": "Resolve the local tenant mapping from verified external church context; seed tenant_id is a demo surrogate.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "external_church_key": "Resolve from the verified upstream OM church identity; demo-st-mark is a fictional fixture key, not a claimed production identifier.",
+        "parish_name": "Cached display label from the authoritative OM parish source.",
+        "base_currency_code": "Validated parish currency configuration; do not silently change once financial entries exist.",
+        "status": "Authorized tenant administration; active/suspended."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "status",
+          "database_column": "status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "active",
+            "suspended"
+          ]
+        }
+      ]
+    },
+    "oj_facilities": {
+      "frontend_collection": "oj_facilities",
+      "database_table": "oj_facilities",
+      "seed_count": 5,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "facility_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "address_line1": "address_line1",
+        "address_line2": null,
+        "city": "city",
+        "country": "country_code",
+        "created_at": "created_at",
+        "description": "description",
+        "id": "facility_id",
+        "name": "facility_name",
+        "postal_code": "postal_code",
+        "state": "region",
+        "status": "status",
+        "tenant_id": "tenant_id",
+        "type": "facility_type",
+        "updated_at": "updated_at"
+      },
+      "database_column_types": {
+        "facility_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "facility_name": "VARCHAR(160)",
+        "facility_type": "ENUM('church','hall','rectory','grounds','cemetery','other')",
+        "description": "TEXT",
+        "address_line1": "VARCHAR(200)",
+        "city": "VARCHAR(100)",
+        "region": "VARCHAR(100)",
+        "postal_code": "VARCHAR(30)",
+        "country_code": "CHAR(2)",
+        "status": "ENUM('active','inactive')",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {
+        "address_line2": {
+          "reason": "The v0.1 table has only address_line1.",
+          "handling": "Do not create an address_line2 database column from the UI field. Before API persistence, choose an explicit supported address/description mapping or an approved additive migration; never silently discard a populated value.",
+          "seed_nonempty_values": [
+            "Outdoor areas and equipment shed",
+            "Parish office on ground floor"
+          ]
+        }
+      },
+      "fields_added_during_spec_alignment": {},
+      "required_server_context": {
+        "facility_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "status": "Authorized lifecycle command; require explicit handling of linked active assets or unresolved tasks."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "type",
+          "database_column": "facility_type",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "church",
+            "hall",
+            "rectory",
+            "grounds",
+            "cemetery",
+            "other"
+          ]
+        },
+        {
+          "frontend_field": "status",
+          "database_column": "status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "active",
+            "inactive"
+          ]
+        }
+      ]
+    },
+    "oj_assets": {
+      "frontend_collection": "oj_assets",
+      "database_table": "oj_assets",
+      "seed_count": 12,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "asset_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "acquisition_value": "acquisition_value",
+        "category": "asset_category",
+        "condition": "condition_status",
+        "created_at": "created_at",
+        "facility_id": "facility_id",
+        "id": "asset_id",
+        "inventory_code": "inventory_code",
+        "name": "asset_name",
+        "notes": "notes",
+        "purchase_date": "purchase_date",
+        "quantity": "quantity",
+        "status": "lifecycle_status",
+        "tenant_id": "tenant_id",
+        "unit_of_measure": "unit_of_measure",
+        "updated_at": "updated_at"
+      },
+      "database_column_types": {
+        "asset_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "facility_id": "BIGINT UNSIGNED",
+        "asset_name": "VARCHAR(180)",
+        "inventory_code": "VARCHAR(80)",
+        "asset_category": "VARCHAR(80)",
+        "quantity": "DECIMAL(12,2)",
+        "unit_of_measure": "VARCHAR(24)",
+        "condition_status": "ENUM('good','fair','poor','needs_repair')",
+        "lifecycle_status": "ENUM('active','retired','disposed')",
+        "purchase_date": "DATE",
+        "acquisition_value": "DECIMAL(14,2)",
+        "notes": "TEXT",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {},
+      "fields_added_during_spec_alignment": {},
+      "required_server_context": {
+        "asset_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "facility_id": "Validate the selected facility in the resolved tenant.",
+        "inventory_code": "Enforce tenant-scoped uniqueness after input normalization."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "condition",
+          "database_column": "condition_status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "good",
+            "fair",
+            "poor",
+            "needs_repair"
+          ]
+        },
+        {
+          "frontend_field": "status",
+          "database_column": "lifecycle_status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "active",
+            "retired",
+            "disposed"
+          ]
+        }
+      ]
+    },
+    "oj_vendors": {
+      "frontend_collection": "oj_vendors",
+      "database_table": "oj_vendors",
+      "seed_count": 8,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "vendor_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "contact_name": "contact_name",
+        "created_at": "created_at",
+        "email": "email",
+        "id": "vendor_id",
+        "name": "vendor_name",
+        "notes": "notes",
+        "phone": "phone",
+        "service_category": "service_category",
+        "status": "status",
+        "tenant_id": "tenant_id",
+        "updated_at": "updated_at",
+        "website": "website_url"
+      },
+      "database_column_types": {
+        "vendor_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "vendor_name": "VARCHAR(180)",
+        "service_category": "VARCHAR(80)",
+        "contact_name": "VARCHAR(160)",
+        "phone": "VARCHAR(50)",
+        "email": "VARCHAR(254)",
+        "website_url": "VARCHAR(500)",
+        "status": "ENUM('active','inactive')",
+        "notes": "TEXT",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {},
+      "fields_added_during_spec_alignment": {},
+      "required_server_context": {
+        "vendor_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "status": "Authorized lifecycle command; preserve historical references when inactive."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "status",
+          "database_column": "status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "active",
+            "inactive"
+          ]
+        }
+      ]
+    },
+    "oj_financial_categories": {
+      "frontend_collection": "oj_financial_categories",
+      "database_table": "oj_financial_categories",
+      "seed_count": 9,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "category_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "created_at": "created_at",
+        "direction": "direction",
+        "id": "category_id",
+        "is_active": "is_active",
+        "name": "category_name",
+        "tenant_id": "tenant_id",
+        "updated_at": "updated_at"
+      },
+      "database_column_types": {
+        "category_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "category_name": "VARCHAR(100)",
+        "direction": "ENUM('income','expense')",
+        "is_active": "TINYINT(1)",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {},
+      "fields_added_during_spec_alignment": {
+        "is_active": true
+      },
+      "required_server_context": {
+        "category_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "is_active": "Authorized category administration; inactive categories remain valid for history and unavailable for new posting.",
+        "direction": "Immutable once referenced; must match linked transaction direction."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "direction",
+          "database_column": "direction",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "income",
+            "expense"
+          ]
+        },
+        {
+          "frontend_field": "is_active",
+          "database_column": "is_active",
+          "write_transform": {
+            "true": 1,
+            "false": 0
+          },
+          "read_transform": {
+            "0": false,
+            "1": true
+          },
+          "database_type": "TINYINT(1)",
+          "restriction": "Accept only boolean frontend values and 0/1 database values."
+        }
+      ]
+    },
+    "oj_maintenance_tasks": {
+      "frontend_collection": "oj_maintenance_tasks",
+      "database_table": "oj_maintenance_tasks",
+      "seed_count": 12,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "task_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "asset_id": "asset_id",
+        "assigned_to_principal": "assigned_to_principal",
+        "completed_at": "completed_at",
+        "created_at": "created_at",
+        "created_by_principal": "created_by_principal",
+        "description": "description",
+        "due_date": "due_date",
+        "facility_id": "facility_id",
+        "id": "task_id",
+        "priority": "priority",
+        "status": "status",
+        "tenant_id": "tenant_id",
+        "title": "title",
+        "updated_at": "updated_at",
+        "vendor_id": "vendor_id"
+      },
+      "database_column_types": {
+        "task_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "facility_id": "BIGINT UNSIGNED",
+        "asset_id": "BIGINT UNSIGNED",
+        "vendor_id": "BIGINT UNSIGNED",
+        "title": "VARCHAR(200)",
+        "description": "TEXT",
+        "priority": "ENUM('low','normal','high')",
+        "status": "ENUM('open','in_progress','completed','cancelled')",
+        "due_date": "DATE",
+        "completed_at": "DATETIME(6)",
+        "assigned_to_principal": "VARCHAR(128)",
+        "created_by_principal": "VARCHAR(128)",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {},
+      "fields_added_during_spec_alignment": {
+        "created_by_principal": "9001"
+      },
+      "required_server_context": {
+        "task_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "assigned_to_principal": "Validate a selected existing upstream OM principal in the authorized parish; never create a Journey user row or enforce a numeric-only principal format.",
+        "created_by_principal": "Capture the authenticated creating OM principal, not a submitted form value.",
+        "completed_at": "Set or clear atomically with the authorized completed/reopen transition.",
+        "facility_id": "Validate same-tenant reference and compatibility with the assigned asset.",
+        "asset_id": "Validate same-tenant reference and eligible lifecycle for new unresolved work.",
+        "vendor_id": "Validate same-tenant reference and active status for new assignment."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "priority",
+          "database_column": "priority",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "low",
+            "normal",
+            "high"
+          ]
+        },
+        {
+          "frontend_field": "status",
+          "database_column": "status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "open",
+            "in_progress",
+            "completed",
+            "cancelled"
+          ]
+        }
+      ]
+    },
+    "oj_transactions": {
+      "frontend_collection": "oj_transactions",
+      "database_table": "oj_transactions",
+      "seed_count": 31,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "transaction_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "amount": "amount",
+        "category_id": "category_id",
+        "created_at": "created_at",
+        "currency": null,
+        "description": "description",
+        "direction": "direction",
+        "facility_id": "facility_id",
+        "id": "transaction_id",
+        "notes": null,
+        "payment_method": "payment_method",
+        "recorded_by_principal": "recorded_by_principal",
+        "reference_number": "reference_number",
+        "status": "status",
+        "tenant_id": "tenant_id",
+        "transaction_date": "transaction_date",
+        "updated_at": "updated_at",
+        "vendor_id": "vendor_id",
+        "void_reason": "void_reason",
+        "voided_at": "voided_at"
+      },
+      "database_column_types": {
+        "transaction_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "category_id": "BIGINT UNSIGNED",
+        "facility_id": "BIGINT UNSIGNED",
+        "vendor_id": "BIGINT UNSIGNED",
+        "transaction_date": "DATE",
+        "direction": "ENUM('income','expense')",
+        "amount": "DECIMAL(14,2)",
+        "description": "VARCHAR(255)",
+        "reference_number": "VARCHAR(100)",
+        "payment_method": "VARCHAR(40)",
+        "status": "ENUM('posted','void')",
+        "voided_at": "DATETIME(6)",
+        "void_reason": "VARCHAR(255)",
+        "recorded_by_principal": "VARCHAR(128)",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {
+        "currency": {
+          "reason": "Each transaction is denominated in its tenant's base_currency_code; the v0.1 transaction table has no currency column.",
+          "handling": "Derive on API reads and verify against the tenant context on commands; do not persist a per-entry currency."
+        },
+        "notes": {
+          "reason": "The v0.1 transaction table has no notes column.",
+          "handling": "Keep demo notes in frontend state. The future adapter must explicitly resolve populated notes through an approved field/persistence policy; do not create a column or silently discard them.",
+          "seed_records_with_nonempty_values": 17
+        }
+      },
+      "fields_added_during_spec_alignment": {
+        "recorded_by_principal": "9001"
+      },
+      "required_server_context": {
+        "transaction_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "recorded_by_principal": "Capture the authenticated recording OM principal, not a submitted form value.",
+        "category_id": "Validate same-tenant category, matching direction, and active status for new posting.",
+        "facility_id": "Validate optional same-tenant reference.",
+        "vendor_id": "Validate optional same-tenant reference and active status for new selection.",
+        "voided_at": "Server UTC timestamp written in the same authorized void transaction as status and nonempty void_reason.",
+        "amount": "Validate a positive canonical decimal string against DECIMAL(14,2); never use a binary floating-point value.",
+        "transaction_date": "Validate an explicit business date in parish context; do not derive it by UTC string truncation."
+      },
+      "enum_transforms": [
+        {
+          "frontend_field": "direction",
+          "database_column": "direction",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "income",
+            "expense"
+          ]
+        },
+        {
+          "frontend_field": "status",
+          "database_column": "status",
+          "write_transform": "identity",
+          "read_transform": "identity",
+          "allowed_values": [
+            "posted",
+            "void"
+          ]
+        }
+      ]
+    },
+    "oj_documents": {
+      "frontend_collection": "oj_documents",
+      "database_table": "oj_documents",
+      "seed_count": 12,
+      "primary_key": {
+        "frontend_field": "id",
+        "database_column": "document_id",
+        "database_type": "BIGINT UNSIGNED",
+        "frontend_representation": "numeric decimal string"
+      },
+      "field_to_column": {
+        "asset_id": "asset_id",
+        "category": "document_category",
+        "created_at": "created_at",
+        "deleted_at": "deleted_at",
+        "facility_id": "facility_id",
+        "id": "document_id",
+        "mime_type": "mime_type",
+        "original_filename": "original_file_name",
+        "sha256": "checksum_sha256",
+        "size_bytes": "size_bytes",
+        "storage_key": "storage_key",
+        "task_id": "task_id",
+        "tenant_id": "tenant_id",
+        "title": "title",
+        "transaction_id": "transaction_id",
+        "updated_at": "updated_at",
+        "uploaded_by_principal": "uploaded_by_principal",
+        "vendor_id": "vendor_id"
+      },
+      "database_column_types": {
+        "document_id": "BIGINT UNSIGNED",
+        "tenant_id": "BIGINT UNSIGNED",
+        "title": "VARCHAR(200)",
+        "original_file_name": "VARCHAR(255)",
+        "storage_key": "VARCHAR(500)",
+        "mime_type": "VARCHAR(150)",
+        "size_bytes": "BIGINT UNSIGNED",
+        "checksum_sha256": "CHAR(64)",
+        "document_category": "VARCHAR(80)",
+        "facility_id": "BIGINT UNSIGNED",
+        "asset_id": "BIGINT UNSIGNED",
+        "vendor_id": "BIGINT UNSIGNED",
+        "task_id": "BIGINT UNSIGNED",
+        "transaction_id": "BIGINT UNSIGNED",
+        "uploaded_by_principal": "VARCHAR(128)",
+        "deleted_at": "DATETIME(6)",
+        "created_at": "DATETIME(6)",
+        "updated_at": "DATETIME(6)"
+      },
+      "columns_with_no_existing_projection": [],
+      "ui_only_fields": {},
+      "fields_added_during_spec_alignment": {
+        "uploaded_by_principal": "9001"
+      },
+      "required_server_context": {
+        "document_id": "Generate on the server/database for new records; serialize BIGINT UNSIGNED losslessly as a decimal string. Fixture IDs are not client-selected production IDs.",
+        "tenant_id": "Resolve from the verified OM caller context. Ignore any untrusted payload tenant identifier.",
+        "created_at": "Server/database UTC creation timestamp; immutable application history.",
+        "updated_at": "Server/database UTC update timestamp.",
+        "uploaded_by_principal": "Capture the authenticated uploading OM principal, not a submitted form value.",
+        "storage_key": "Generate an opaque tenant-scoped unique private object key independently of the user's filename after storage succeeds.",
+        "original_file_name": "Sanitized display metadata only; never a path or storage key.",
+        "mime_type": "Validate actual content type on the server; do not trust a client MIME header alone.",
+        "size_bytes": "Compute from successfully stored file bytes.",
+        "checksum_sha256": "Compute from stored bytes on the server.",
+        "deleted_at": "Server UTC timestamp for authorized soft deletion; physical retention is a separate policy.",
+        "facility_id": "Validate optional same-tenant reference.",
+        "asset_id": "Validate optional same-tenant reference.",
+        "vendor_id": "Validate optional same-tenant reference.",
+        "task_id": "Validate optional same-tenant reference and linked context.",
+        "transaction_id": "Validate optional same-tenant reference and preserve financial evidence relationships."
+      },
+      "enum_transforms": []
+    }
+  },
+  "serialization_rules": {
+    "bigint": "Journey primary/foreign IDs are lossless decimal strings in JSON. Validate BIGINT UNSIGNED range server-side; never coerce through JavaScript Number.",
+    "amount": "Canonical positive two-decimal string maps to DECIMAL(14,2). Derived integer cents are helper values only, never domain or SQL columns.",
+    "quantity": "Nonnegative decimal string maps to DECIMAL(12,2); validate precision/scale and normalize through decimal arithmetic.",
+    "acquisition_value": "Null or nonnegative canonical two-decimal string maps to DECIMAL(14,2).",
+    "business_dates": "Keep DATE fields as YYYY-MM-DD; do not parse them through a timezone-dependent timestamp constructor.",
+    "timestamps": "Serialize SQL UTC DATETIME(6) as explicit UTC ISO 8601 strings on reads and parse UTC ISO strings on writes; database drivers must preserve microseconds if used.",
+    "boolean": "Frontend is_active is boolean; v0.1 database value is TINYINT(1) constrained by the service to 0 or 1.",
+    "principals": "All *_principal values are nullable opaque strings up to 128 characters, never Journey foreign keys. Numeric fixture values do not establish the production identifier format.",
+    "free_text_categories": "asset_category, service_category, and document_category are VARCHAR fields, not new tables or database enums."
+  },
+  "storage_mapping": {
+    "domain_key": "oj_documents.storage_key",
+    "seed_key_format": "omj/demo/v1/{tenant_id}/{document_id}/{identity_generated_object_token}.{validated_extension}",
+    "token_generation": "Deterministic UUID token from fixture version, tenant ID, and document ID; independent of original_file_name. Production must use its own authorized object-store key generator.",
+    "manifest": "document-files.json maps storage_key to bundle_path/public_url only for fictional demo files.",
+    "legacy_manifest_alias": "asset_path is retained as an alias of the opaque storage_key for import compatibility. It is not a filesystem path.",
+    "embedded_fallback": "document-bytes.json stores the same storage_key and exact fixture bytes.",
+    "production_requirement": "Replace public/static fixture reads with authorized private-object streaming or short-lived tokens. Bundled public samples do not demonstrate production file authorization."
+  },
+  "compatibility_limitations": [
+    "This remains a proposed, undeployed v0.1 design. The actual OM church key format, principal format, role mapping, MariaDB version, storage provider, and backup policy must be confirmed before production adoption.",
+    "Frontend aliases are intentionally preserved. The seed is not a SQL insert payload, migration, or database schema.",
+    "Populated facility address_line2 and transaction notes have no v0.1 database column. A future API adapter must use an explicit approved persistence decision; neither field may be silently discarded or turned into a new column.",
+    "Tenant timezone is required by the demo but is not in the proposed tenant table. Keep it in verified application configuration unless a reviewed additive migration adds it.",
+    "Transaction currency is a read-model derivation of tenant base_currency_code; v0.1 provides no per-entry currency conversion.",
+    "The mapping does not replace server authorization, same-tenant foreign keys, database CHECK constraints, idempotency, or transactional writes. No MariaDB execution or deployed schema comparison was performed.",
+    "The existing seed validator proves this fixture graph and its metrics. It is not a full database engine conformance test or a generic production schema validator.",
+    "Immutable audit principal fields must be set by the authenticated server. A client role switch in a demo is only a simulation.",
+    "Derived task expenses, report totals, vendor facility associations, overdue labels, file bytes, and permission state are read-model/adapter behavior; do not add database columns or entities for them."
+  ]
+}

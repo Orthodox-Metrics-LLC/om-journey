@@ -1,0 +1,13 @@
+{
+  "browser": "151.0.7922.173",
+  "results": [
+    {
+      "name": "Jordan creates projector, warranty and Sam repair; Sam completes; Elena reads",
+      "status": "pass"
+    },
+    {
+      "name": "Projector entry is usable and cancellable at 390px with keyboard",
+      "status": "pass"
+    }
+  ]
+}

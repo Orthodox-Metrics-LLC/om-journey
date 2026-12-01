@@ -1,0 +1,756 @@
+{
+  "schemaVersion": "1.0.0",
+  "title": "OM Journey guided workflows",
+  "sourceAuthority": "OM_Journey_Figma_Make_Master_Prompt.txt, sections 7–15; data/seed.json for current string IDs.",
+  "demoContext": {
+    "tenantId": "1",
+    "externalChurchId": "demo-st-mark",
+    "demoDate": "2026-11-04",
+    "timezone": "America/New_York",
+    "currency": "USD",
+    "initialFinancialPeriod": "2026-10"
+  },
+  "completionContract": {
+    "purpose": "Declarative product behavior contract. Implement evaluation against the persisted domain and real rendered destinations; this JSON does not itself execute commands.",
+    "actionRegistry": "Action IDs match content/ui-copy.json.actions. Route changes, opening a form, selecting a menu item, and pressing Next never constitute a domain save.",
+    "eventReceipt": {
+      "commandId": "Unique string created before command dispatch and reused for retry.",
+      "actionId": "Exact action registry key.",
+      "tenantId": "Active tenant at execution.",
+      "entityIds": "String IDs actually returned by persistence, never temporary form IDs.",
+      "committedAt": "UTC timestamp from the fixed demo clock.",
+      "domainRevision": "Committed local state revision.",
+      "flowInstanceId": "ID of the active walkthrough instance, if any."
+    },
+    "progressRecord": {
+      "flowId": "One of the three flow IDs below.",
+      "flowInstanceId": "Stable ID for this run.",
+      "seedRevision": "Seed revision at run start.",
+      "bindings": "Named existing or created record IDs.",
+      "steps": "Step IDs, evidence receipt IDs and observed domain revision.",
+      "paused": "Boolean; resuming preserves bindings and evidence."
+    },
+    "storage": "Persist progress in a versioned, tenant-scoped IndexedDB store inside the OM Journey demo namespace. Do not add guide fields to the eight baseline domain tables.",
+    "atomicCapture": "For domain mutations, save command deduplication results and guide-created ID bindings with the successful domain transaction. A refresh or retry must resolve to the same created IDs.",
+    "renderedRecord": "Record navigation is complete only after the target route, bound record ID, requested tab and relevant data have rendered. Persist a navigation receipt after that render; clicking a link alone does not complete it.",
+    "renderedQuery": "A query step completes after its period, filters, tenant and actual selector result are rendered. Persist that query snapshot and revision, not hardcoded totals.",
+    "exportReceipt": "Complete an export step after constructing the actual CSV bytes or printable summary from the current selector result. A CSV receipt stores exact row IDs, period, filters, row count, totals and nonzero byte length after download initiation. It does not claim that the OS saved the file.",
+    "allChecks": "Every listed check must pass. Domain record checks resolve bindings first, then query the current same-tenant record. Formatting labels are not stored statuses.",
+    "baselineMetrics": "Expected clean-reset totals are illustrative checks only when seedRevision still represents the declared scenario and no unrelated edits have occurred. Otherwise show actual totals and explain the changes; do not rewrite data to force an expected number.",
+    "noFalseCompletion": "No UI-only completed flag, timer, toast, fake upload, direct state label change, or screenshot swap can satisfy a persisted_action step.",
+    "reconciliation": "On reload, re-read every bound record and successful receipt. If a required record was deleted, voided, moved or changed incompatibly, mark the affected step needs_attention and explain which record changed. Do not create replacements automatically.",
+    "restart": "Restart resets only that flow progress after explicit choice. Existing created records remain. Offer resume, explore independently, or explicit full demo reset if a clean starting state is desired.",
+    "exploration": "Users may pause guidance and use the full product. Relevant successfully persisted actions can satisfy steps only if they reference the same bound IDs and meet all checks.",
+    "access": "Use the six-role policy catalog at every command boundary. Jordan performs operational asset work, Sam acts only on assigned tasks, Maria performs financial writes, Alex manages access, Leadership demonstrates financial read-only access, and Elena demonstrates operational read-only access.",
+    "sessionOnly": "If persistent storage is unavailable, show the session-only notice. Keep truthful session receipts in memory and explain that reload clears this session; never claim a browser-persistent completion."
+  },
+  "seedBindings": {
+    "parishHall": {
+      "entity": "oj_facilities",
+      "id": "102",
+      "expectedName": "Parish Hall"
+    },
+    "hallHvac": {
+      "entity": "oj_assets",
+      "id": "206",
+      "expectedInventoryCode": "HVAC-001"
+    },
+    "hvacVendor": {
+      "entity": "oj_vendors",
+      "id": "301",
+      "expectedName": "Garden State HVAC"
+    },
+    "novemberHvacTask": {
+      "entity": "oj_maintenance_tasks",
+      "id": "501",
+      "expectedTitle": "HVAC filter replacement"
+    },
+    "octoberHvacTask": {
+      "entity": "oj_maintenance_tasks",
+      "id": "509",
+      "expectedTitle": "Hall HVAC service"
+    },
+    "maintenanceCategory": {
+      "entity": "oj_financial_categories",
+      "id": "407",
+      "expectedName": "Maintenance",
+      "expectedDirection": "expense"
+    },
+    "octoberHvacExpense": {
+      "entity": "oj_transactions",
+      "id": "617",
+      "expectedAmount": "650.00",
+      "expectedDate": "2026-10-22"
+    },
+    "octoberHvacInvoice": {
+      "entity": "oj_documents",
+      "id": "706",
+      "expectedFilename": "October HVAC service invoice.pdf"
+    }
+  },
+  "sharedMessages": {
+    "start": "Follow the guide or explore any page on your own.",
+    "saved": "Saved. This step uses the record you just created.",
+    "awaitingSave": "Complete and save the form to continue.",
+    "awaitingView": "Open the linked record to see how these records connect.",
+    "resume": "Resume with your existing records and progress.",
+    "dataChanged": "Your demo records have changed. Review the affected record before continuing.",
+    "duplicateProjectorCode": "ELE-020 already belongs to an existing asset. Resume the walkthrough that created it, choose another unique code for free exploration, or explicitly reset the demo.",
+    "periodMismatch": "This entry belongs to {month}. Choose View in {month} to update the shared financial period.",
+    "resetHelp": "Reset restores all sample records and sample file bytes, the demo date, selected financial period, filters, access preview and guide progress."
+  },
+  "flows": [
+    {
+      "id": "register-parish-asset",
+      "title": "Register a parish asset",
+      "description": "Create a projector record, attach its warranty, find it in Parish Hall, and turn an observed issue into a linked maintenance task.",
+      "startRoute": "/assets",
+      "requiresWriteAccess": true,
+      "bindingsCreated": [
+        "projectorAssetId",
+        "projectorWarrantyId",
+        "projectorTaskId"
+      ],
+      "startingChecks": [
+        "Parish Hall is active.",
+        "ELE-020 is unused unless the same flow instance already captured projectorAssetId."
+      ],
+      "steps": [
+        {
+          "id": "create-projector",
+          "title": "Register the projector",
+          "instruction": "Add Parish Hall projector with inventory code ELE-020, quantity 1, unit each, category Electronics, Parish Hall, condition Good and lifecycle Active. Save the record.",
+          "route": "/assets",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "asset.create",
+            "checks": [
+              "created asset belongs to tenant 1",
+              "asset.name == Parish Hall projector",
+              "asset.inventory_code == ELE-020",
+              "asset.facility_id == binding.parishHall",
+              "asset.quantity == 1.00",
+              "asset.unit_of_measure == each",
+              "asset.category == Electronics",
+              "asset.condition == good",
+              "asset.status == active"
+            ],
+            "requiresPersistenceSuccess": true,
+            "capture": {
+              "projectorAssetId": "result.asset.id"
+            }
+          },
+          "prefill": {
+            "name": "Parish Hall projector",
+            "inventory_code": "ELE-020",
+            "quantity": "1.00",
+            "unit_of_measure": "each",
+            "category": "Electronics",
+            "facility_id": "102",
+            "condition": "good",
+            "status": "active"
+          },
+          "effect": "The asset register and shared selectors include the saved record. Adding acquisition value never posts an expense."
+        },
+        {
+          "id": "attach-warranty",
+          "title": "Attach the warranty",
+          "instruction": "Use Add sample document to attach Parish Hall projector warranty.pdf to this projector and Parish Hall.",
+          "route": "/assets/{projectorAssetId}",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "document.add_sample",
+            "checks": [
+              "document.asset_id == binding.projectorAssetId",
+              "document.facility_id == binding.parishHall",
+              "document.category == Warranty",
+              "document.transaction_id == null",
+              "document.deleted_at == null",
+              "actual readable PDF bytes exist at document.storage_key",
+              "actual byte count == document.size_bytes"
+            ],
+            "requiresPersistenceSuccess": true,
+            "capture": {
+              "projectorWarrantyId": "result.document.id"
+            }
+          },
+          "requiresSteps": [
+            "create-projector"
+          ],
+          "prefill": {
+            "title": "Parish Hall projector warranty",
+            "original_filename": "Parish Hall projector warranty.pdf",
+            "category": "Warranty",
+            "facility_id": "102",
+            "asset_id": "{projectorAssetId}"
+          }
+        },
+        {
+          "id": "find-in-hall",
+          "title": "Find it in Parish Hall",
+          "instruction": "Open Parish Hall, then Assets. Find the same projector you created.",
+          "route": "/facilities/{parishHall}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_facilities",
+            "recordIdBinding": "parishHall",
+            "checks": [
+              "rendered assets include binding.projectorAssetId"
+            ],
+            "tab": "assets"
+          },
+          "requiresSteps": [
+            "create-projector"
+          ]
+        },
+        {
+          "id": "find-hall-warranty",
+          "title": "Find the linked file",
+          "instruction": "Open the Documents tab in Parish Hall and preview the projector warranty.",
+          "route": "/facilities/{parishHall}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_documents",
+            "recordIdBinding": "projectorWarrantyId",
+            "checks": [
+              "document preview uses persisted bytes",
+              "document.asset_id == binding.projectorAssetId",
+              "document.facility_id == binding.parishHall"
+            ]
+          },
+          "requiresSteps": [
+            "attach-warranty",
+            "find-in-hall"
+          ]
+        },
+        {
+          "id": "flag-repair",
+          "title": "Record the condition",
+          "instruction": "Return to the projector and change its condition to Needs repair. Save the change.",
+          "route": "/assets/{projectorAssetId}",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "asset.update",
+            "checks": [
+              "updated asset.id == binding.projectorAssetId",
+              "asset.condition == needs_repair",
+              "asset.status == active"
+            ],
+            "requiresPersistenceSuccess": true
+          },
+          "requiresSteps": [
+            "create-projector"
+          ]
+        },
+        {
+          "id": "create-linked-task",
+          "title": "Create a maintenance task",
+          "instruction": "Choose Create maintenance task from the projector. Confirm its prefilled asset and facility, add a task title and responsible parish person, and save.",
+          "route": "/assets/{projectorAssetId}",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "asset.create_task",
+            "checks": [
+              "task.asset_id == binding.projectorAssetId",
+              "task.facility_id == binding.parishHall",
+              "task.status == open",
+              "task.title is not blank",
+              "task assigned_to_principal resolves to a valid demo parish principal"
+            ],
+            "requiresPersistenceSuccess": true,
+            "capture": {
+              "projectorTaskId": "result.task.id"
+            }
+          },
+          "requiresSteps": [
+            "flag-repair"
+          ],
+          "prefill": {
+            "title": "Repair Parish Hall projector",
+            "asset_id": "{projectorAssetId}",
+            "facility_id": "102",
+            "status": "open",
+            "priority": "normal"
+          }
+        },
+        {
+          "id": "verify-linked-task",
+          "title": "Follow the task back to its asset",
+          "instruction": "Open the saved task and follow its asset link back to the projector.",
+          "route": "/maintenance/{projectorTaskId}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_assets",
+            "recordIdBinding": "projectorAssetId",
+            "checks": [
+              "origin record.id == binding.projectorTaskId",
+              "origin task.asset_id == binding.projectorAssetId"
+            ]
+          },
+          "requiresSteps": [
+            "create-linked-task"
+          ]
+        }
+      ],
+      "expectedCleanResetOutcome": {
+        "activeAssetRecords": 13,
+        "assetsNeedingAttention": 4,
+        "openMaintenanceTasks": 9,
+        "newTransactions": 0
+      },
+      "completionMessage": "You registered an asset, attached its warranty, found both through the facility, and created a linked maintenance task.",
+      "implementationStatus": "implemented_pass2_scenario_a",
+      "implementedRolePath": "Jordan creates and links records; Sam completes assigned work; Elena reviews without mutation."
+    },
+    {
+      "id": "maintenance-and-expense",
+      "title": "Complete a maintenance and expense workflow",
+      "description": "Resolve the November HVAC task, attach a new invoice, deliberately record its expense and inspect the shared financial result.",
+      "startRoute": "/maintenance-expense-guide",
+      "requiresWriteAccess": true,
+      "bindingsCreated": [
+        "novemberInvoiceId",
+        "novemberExpenseId"
+      ],
+      "startingChecks": [
+        "Task 501 is in_progress and due 2026-11-04.",
+        "Task 501 links Parish Hall and HVAC-001.",
+        "Garden State HVAC is active.",
+        "The October service invoice 706 and expense 617 remain historical records.",
+        "Current role memberships are used as-is; the guide never restores seeded defaults."
+      ],
+      "steps": [
+        {
+          "id": "review-hvac-task",
+          "title": "Review the November task",
+          "instruction": "Open HVAC filter replacement and review its due date, Parish Hall, HVAC unit, Garden State HVAC and parish person responsible.",
+          "route": "/maintenance/{novemberHvacTask}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_maintenance_tasks",
+            "recordIdBinding": "novemberHvacTask",
+            "checks": [
+              "task.due_date == 2026-11-04",
+              "task.facility_id == binding.parishHall",
+              "task.asset_id == binding.hallHvac",
+              "task.vendor_id == binding.hvacVendor",
+              "assigned_to_principal displays a resolved parish person"
+            ]
+          }
+        },
+        {
+          "id": "inspect-hvac-asset",
+          "title": "Inspect the connected asset",
+          "instruction": "Open the linked Parish Hall HVAC unit, then return to this task.",
+          "route": "/assets/{hallHvac}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_assets",
+            "recordIdBinding": "hallHvac",
+            "checks": [
+              "origin record.id == binding.novemberHvacTask",
+              "asset.facility_id == binding.parishHall"
+            ]
+          },
+          "requiresSteps": [
+            "review-hvac-task"
+          ]
+        },
+        {
+          "id": "complete-hvac-task",
+          "title": "Complete the maintenance",
+          "instruction": "Mark HVAC filter replacement complete. Confirm completion on the fixed demo date of November 4, 2026.",
+          "route": "/maintenance/{novemberHvacTask}",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "task.complete",
+            "checks": [
+              "task.id == binding.novemberHvacTask",
+              "task.status == completed",
+              "task.completed_at is non-null and resolves to 2026-11-04 in America/New_York",
+              "task.completed_at and status committed atomically",
+              "no transaction was auto-created"
+            ],
+            "requiresPersistenceSuccess": true
+          },
+          "requiresSteps": [
+            "inspect-hvac-asset"
+          ]
+        },
+        {
+          "id": "attach-new-invoice",
+          "title": "Add the November invoice",
+          "instruction": "As Maria, explicitly attach the reviewed November HVAC service invoice PDF. It is finance-only evidence and does not record an expense.",
+          "route": "/maintenance/{novemberHvacTask}",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "invoice.add_sample",
+            "checks": [
+              "document.id != binding.octoberHvacInvoice",
+              "document.original_filename == November HVAC service invoice.pdf",
+              "document.task_id == binding.novemberHvacTask",
+              "document.asset_id == binding.hallHvac",
+              "document.vendor_id == binding.hvacVendor",
+              "document.facility_id == binding.parishHall",
+              "document.transaction_id == null",
+              "readable PDF bytes persist and survive reload",
+              "document.title == November HVAC service invoice",
+              "document.category == Receipt",
+              "document audience == finance from first save",
+              "document.sha256 == 56086455a1e94d78c25ee1f55db4fd4343f1f7ab3766f1949df5351e7840228f",
+              "document.size_bytes == 65059",
+              "no document row persists if bytes are missing, corrupt or storage aborts"
+            ],
+            "requiresPersistenceSuccess": true,
+            "capture": {
+              "novemberInvoiceId": "result.document.id"
+            }
+          },
+          "requiresSteps": [
+            "complete-hvac-task"
+          ],
+          "prefill": {
+            "title": "November HVAC service invoice",
+            "original_filename": "November HVAC service invoice.pdf",
+            "category": "Receipt",
+            "task_id": "501",
+            "asset_id": "206",
+            "vendor_id": "301",
+            "facility_id": "102"
+          }
+        },
+        {
+          "id": "post-hvac-expense",
+          "title": "Record the expense",
+          "instruction": "From this invoice choose Record paid expense. Confirm that payment was already made, review $650.00 on November 4, 2026, Maintenance, Parish Hall, Garden State HVAC and GS-HVAC-1104, then save. Cancel leaves the invoice unposted.",
+          "route": "/documents/{novemberInvoiceId}",
+          "completion": {
+            "kind": "persisted_action",
+            "actionId": "invoice.post_expense",
+            "checks": [
+              "transaction.id == document.transaction_id",
+              "transaction.direction == expense",
+              "transaction.amount == 650.00",
+              "transaction.transaction_date == 2026-11-04",
+              "transaction.category_id == binding.maintenanceCategory",
+              "transaction.facility_id == binding.parishHall",
+              "transaction.vendor_id == binding.hvacVendor",
+              "transaction.status == posted",
+              "document.id == binding.novemberInvoiceId",
+              "transaction and document.transaction_id committed atomically",
+              "repeat command returns the same transaction ID",
+              "same invoice now offers View expense",
+              "explicit already-paid confirmation is true",
+              "transaction.reference_number == GS-HVAC-1104",
+              "transaction.description == November HVAC filter replacement",
+              "transaction has no task_id or asset_id fields",
+              "current membership, tenant, file and parent scope are rechecked inside the atomic commit",
+              "voided transaction or deleted evidence cannot create a replacement posting"
+            ],
+            "requiresPersistenceSuccess": true,
+            "capture": {
+              "novemberExpenseId": "result.transaction.id"
+            }
+          },
+          "requiresSteps": [
+            "attach-new-invoice"
+          ],
+          "prefill": {
+            "direction": "expense",
+            "amount": "650.00",
+            "transaction_date": "2026-11-04",
+            "category_id": "407",
+            "facility_id": "102",
+            "vendor_id": "301",
+            "description": "November HVAC filter replacement"
+          }
+        },
+        {
+          "id": "view-november-entry",
+          "title": "View the financial entry",
+          "instruction": "Choose View in November to set the shared financial period. Open the saved expense and its source invoice.",
+          "route": "/income-expenses/{novemberExpenseId}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_transactions",
+            "recordIdBinding": "novemberExpenseId",
+            "checks": [
+              "global financial period == 2026-11",
+              "local financial filters include the new expense",
+              "evidence bridge includes binding.novemberInvoiceId",
+              "rendered source invoice links task 501"
+            ]
+          },
+          "requiresSteps": [
+            "post-hvac-expense"
+          ]
+        },
+        {
+          "id": "review-vendor-history",
+          "title": "Review the vendor history",
+          "instruction": "Open Garden State HVAC and its Financial activity. Find the same November expense.",
+          "route": "/vendors/{hvacVendor}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_vendors",
+            "recordIdBinding": "hvacVendor",
+            "checks": [
+              "global financial period == 2026-11",
+              "rendered distinct transaction IDs include binding.novemberExpenseId"
+            ],
+            "tab": "financial_activity"
+          },
+          "requiresSteps": [
+            "post-hvac-expense"
+          ]
+        },
+        {
+          "id": "review-hall-history",
+          "title": "Review the facility history",
+          "instruction": "Open Parish Hall and its Financial activity. Find the same November expense and its task through the invoice.",
+          "route": "/facilities/{parishHall}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_facilities",
+            "recordIdBinding": "parishHall",
+            "checks": [
+              "global financial period == 2026-11",
+              "rendered distinct transaction IDs include binding.novemberExpenseId",
+              "document bridge resolves binding.novemberHvacTask"
+            ],
+            "tab": "financial_activity"
+          },
+          "requiresSteps": [
+            "post-hvac-expense"
+          ]
+        },
+        {
+          "id": "review-november-totals",
+          "title": "Review the updated month",
+          "instruction": "Open Reports for November with no financial filters and inspect the updated totals.",
+          "route": "/reports",
+          "completion": {
+            "kind": "rendered_query",
+            "period": "2026-11",
+            "filters": {},
+            "checks": [
+              "global financial period == 2026-11",
+              "report uses posted same-tenant transactions",
+              "selector result includes binding.novemberExpenseId",
+              "values derive from current records"
+            ]
+          },
+          "requiresSteps": [
+            "view-november-entry",
+            "review-vendor-history",
+            "review-hall-history"
+          ]
+        }
+      ],
+      "expectedCleanResetOutcome": {
+        "novemberIncomeCents": 320000,
+        "novemberExpenseCents": 85000,
+        "novemberNetCents": 235000,
+        "newPostedExpenses": 1,
+        "newInvoiceDocuments": 1,
+        "octoberIncomeCents": 3241000,
+        "octoberExpenseCents": 1873500,
+        "octoberNetCents": 1367500,
+        "openMaintenanceTasks": 7,
+        "completedInNovember": 2
+      },
+      "completionMessage": "The task is complete, a new invoice supports one posted expense, and the same result appears in the transaction, vendor, facility and November reports.",
+      "implementationStatus": "implemented_pass2_scenario_b_verified_local_production",
+      "implementedRolePath": "Jordan completes task 501 without ledger access; Maria stores finance-only evidence and confirms one paid expense; Leadership reviews; Elena, Jordan and Sam remain denied."
+    },
+    {
+      "id": "review-monthly-activity",
+      "title": "Review monthly parish activity",
+      "description": "Read the October report, inspect its evidence, export actual data, open a printable summary and explore the read-only access preview.",
+      "startRoute": "/reports",
+      "requiresWriteAccess": false,
+      "bindingsCreated": [],
+      "startingChecks": [
+        "October sample records are available.",
+        "Use the current October results if previous exploration changed them; offer explicit reset when exact sample totals are desired."
+      ],
+      "steps": [
+        {
+          "id": "select-october",
+          "title": "Review October",
+          "instruction": "Set the shared financial period to October 2026. Clear financial report filters and review Income, Expenses and Net.",
+          "route": "/reports",
+          "completion": {
+            "kind": "rendered_query",
+            "period": "2026-10",
+            "filters": {},
+            "checks": [
+              "global financial period == 2026-10",
+              "report filters are empty",
+              "all totals use posted same-tenant records",
+              "accessible table and chart share the same selector result"
+            ]
+          }
+        },
+        {
+          "id": "drill-maintenance",
+          "title": "Inspect Maintenance spending",
+          "instruction": "Open Maintenance from the expense breakdown. Review the matching October expense entries.",
+          "route": "/income-expenses?category=407&direction=expense",
+          "completion": {
+            "kind": "rendered_query",
+            "period": "2026-10",
+            "filters": {
+              "direction": "expense",
+              "categoryId": "407"
+            },
+            "checks": [
+              "global financial period == 2026-10",
+              "drilldown carries category 407 and expense direction",
+              "the result matches the chart segment and table subtotal"
+            ]
+          },
+          "requiresSteps": [
+            "select-october"
+          ]
+        },
+        {
+          "id": "inspect-october-evidence",
+          "title": "Follow the invoice evidence",
+          "instruction": "Open HVAC service - Hall for $650, preview its October invoice, and open the associated completed October task.",
+          "route": "/income-expenses/{octoberHvacExpense}",
+          "completion": {
+            "kind": "rendered_record",
+            "actionId": "navigation.open_record",
+            "entity": "oj_maintenance_tasks",
+            "recordIdBinding": "octoberHvacTask",
+            "checks": [
+              "navigation receipts include transaction 617 and document 706",
+              "document 706.transaction_id == 617",
+              "document 706.task_id == 509",
+              "task 509.status == completed"
+            ]
+          },
+          "requiresSteps": [
+            "drill-maintenance"
+          ]
+        },
+        {
+          "id": "restore-full-report",
+          "title": "Return to the full month",
+          "instruction": "Return to Reports and clear the Maintenance filter so the full October report is displayed.",
+          "route": "/reports",
+          "completion": {
+            "kind": "rendered_query",
+            "period": "2026-10",
+            "filters": {},
+            "checks": [
+              "global financial period == 2026-10",
+              "all local financial report filters are cleared",
+              "current totals and row IDs are rendered"
+            ]
+          },
+          "requiresSteps": [
+            "inspect-october-evidence"
+          ]
+        },
+        {
+          "id": "export-csv",
+          "title": "Export the actual October entries",
+          "instruction": "Export CSV for the full October report. The downloaded content must use the exact current rows, filters and totals.",
+          "route": "/reports",
+          "completion": {
+            "kind": "export_receipt",
+            "actionId": "report.export_csv",
+            "format": "csv",
+            "period": "2026-10",
+            "filters": {},
+            "captureReceiptFields": [
+              "filename",
+              "byteLength",
+              "rowIds",
+              "rowCount",
+              "period",
+              "filters",
+              "totalsCents",
+              "domainRevision",
+              "downloadInitiatedAt"
+            ],
+            "checks": [
+              "byteLength > 0",
+              "download initiated from a real Blob URL",
+              "row IDs match current full-month posted selector result",
+              "currency and ISO date columns preserved",
+              "CSV quoting and spreadsheet-formula escaping applied to user text",
+              "no disk-save success is assumed"
+            ]
+          },
+          "requiresSteps": [
+            "restore-full-report"
+          ]
+        },
+        {
+          "id": "open-print-summary",
+          "title": "Open the printable summary",
+          "instruction": "Open the printable October summary and review its current totals and entries. Use the browser print control if desired.",
+          "route": "/reports",
+          "completion": {
+            "kind": "export_receipt",
+            "actionId": "report.open_print",
+            "format": "printable_html",
+            "period": "2026-10",
+            "filters": {},
+            "checks": [
+              "printable summary actually rendered",
+              "summary row IDs and totals match current full-month query",
+              "print control opens native browser print dialog",
+              "no generated PDF is claimed without actual PDF bytes"
+            ]
+          },
+          "requiresSteps": [
+            "restore-full-report"
+          ]
+        },
+        {
+          "id": "read-only-preview",
+          "title": "Explore financial read-only access",
+          "instruction": "View as Fr. Nicholas in Parish Leadership, then inspect the financial report. Financial records, filters and exports remain readable while every mutation stays unavailable.",
+          "route": "/reports",
+          "completion": {
+            "kind": "persisted_preference_and_view",
+            "actionId": "demo.preview_person",
+            "value": "demo:leadership",
+            "checks": [
+              "the active preview person is demo:leadership with Parish Leadership",
+              "a financial report has rendered after switching",
+              "create/update/lifecycle/post/void/delete commands are blocked by the command boundary",
+              "no domain write is performed to test this restriction"
+            ]
+          },
+          "requiresSteps": [
+            "export-csv",
+            "open-print-summary"
+          ]
+        }
+      ],
+      "expectedCleanResetOutcome": {
+        "octoberPostedEntries": 18,
+        "octoberIncomeCents": 3241000,
+        "octoberExpenseCents": 1873500,
+        "octoberNetCents": 1367500,
+        "maintenanceExpenseEntries": 3,
+        "maintenanceExpenseCents": 625000,
+        "newDomainRecords": 0
+      },
+      "completionMessage": "You reviewed a complete month, followed the supporting evidence, exported the actual data, opened a printable summary and explored the read-only experience."
+    }
+  ]
+}

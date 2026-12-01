@@ -1,0 +1,193 @@
+{
+  "periodLabel": "October 2026",
+  "filters": {
+    "status": "posted"
+  },
+  "totals": {
+    "income": "$32,410.00",
+    "expenses": "$18,735.00",
+    "net": "$13,675.00"
+  },
+  "rows": [
+    {
+      "id": "609",
+      "date": "2026-10-29",
+      "description": "General Fund donation",
+      "category": "General Fund",
+      "direction": "Income",
+      "facility": "",
+      "amount": "$4,250.00",
+      "status": "Posted"
+    },
+    {
+      "id": "618",
+      "date": "2026-10-27",
+      "description": "Electricity - Church",
+      "category": "Utilities",
+      "direction": "Expense",
+      "facility": "Church",
+      "amount": "$1,135.00",
+      "status": "Posted"
+    },
+    {
+      "id": "608",
+      "date": "2026-10-24",
+      "description": "Parish hall rental",
+      "category": "Rental",
+      "direction": "Income",
+      "facility": "Parish Hall",
+      "amount": "$800.00",
+      "status": "Posted"
+    },
+    {
+      "id": "617",
+      "date": "2026-10-22",
+      "description": "HVAC service - Hall",
+      "category": "Maintenance",
+      "direction": "Expense",
+      "facility": "Parish Hall",
+      "amount": "$650.00",
+      "status": "Posted"
+    },
+    {
+      "id": "607",
+      "date": "2026-10-20",
+      "description": "Sunday offerings",
+      "category": "Offerings",
+      "direction": "Income",
+      "facility": "Church",
+      "amount": "$5,300.00",
+      "status": "Posted"
+    },
+    {
+      "id": "616",
+      "date": "2026-10-18",
+      "description": "Food pantry supplies",
+      "category": "Parish programs",
+      "direction": "Expense",
+      "facility": "Parish Hall",
+      "amount": "$2,000.00",
+      "status": "Posted"
+    },
+    {
+      "id": "606",
+      "date": "2026-10-18",
+      "description": "Hall rental",
+      "category": "Rental",
+      "direction": "Income",
+      "facility": "Parish Hall",
+      "amount": "$900.00",
+      "status": "Posted"
+    },
+    {
+      "id": "615",
+      "date": "2026-10-16",
+      "description": "Office supplies",
+      "category": "Other",
+      "direction": "Expense",
+      "facility": "Rectory",
+      "amount": "$545.00",
+      "status": "Posted"
+    },
+    {
+      "id": "614",
+      "date": "2026-10-15",
+      "description": "Roof repair",
+      "category": "Maintenance",
+      "direction": "Expense",
+      "facility": "Rectory",
+      "amount": "$3,600.00",
+      "status": "Posted"
+    },
+    {
+      "id": "605",
+      "date": "2026-10-12",
+      "description": "Sunday offerings",
+      "category": "Offerings",
+      "direction": "Income",
+      "facility": "Church",
+      "amount": "$4,800.00",
+      "status": "Posted"
+    },
+    {
+      "id": "613",
+      "date": "2026-10-10",
+      "description": "Grounds upkeep",
+      "category": "Maintenance",
+      "direction": "Expense",
+      "facility": "Grounds",
+      "amount": "$2,000.00",
+      "status": "Posted"
+    },
+    {
+      "id": "612",
+      "date": "2026-10-08",
+      "description": "Other parish utility charges",
+      "category": "Utilities",
+      "direction": "Expense",
+      "facility": "",
+      "amount": "$3,765.00",
+      "status": "Posted"
+    },
+    {
+      "id": "604",
+      "date": "2026-10-08",
+      "description": "General donations",
+      "category": "General Fund",
+      "direction": "Income",
+      "facility": "",
+      "amount": "$4,100.00",
+      "status": "Posted"
+    },
+    {
+      "id": "611",
+      "date": "2026-10-04",
+      "description": "Parish program supplies",
+      "category": "Parish programs",
+      "direction": "Expense",
+      "facility": "Church",
+      "amount": "$1,840.00",
+      "status": "Posted"
+    },
+    {
+      "id": "603",
+      "date": "2026-10-04",
+      "description": "Candle donations",
+      "category": "Candles",
+      "direction": "Income",
+      "facility": "Church",
+      "amount": "$1,260.00",
+      "status": "Posted"
+    },
+    {
+      "id": "610",
+      "date": "2026-10-02",
+      "description": "Insurance premium",
+      "category": "Other",
+      "direction": "Expense",
+      "facility": "Parish Hall",
+      "amount": "$3,200.00",
+      "status": "Posted"
+    },
+    {
+      "id": "602",
+      "date": "2026-10-02",
+      "description": "Sunday offerings",
+      "category": "Offerings",
+      "direction": "Income",
+      "facility": "Church",
+      "amount": "$5,200.00",
+      "status": "Posted"
+    },
+    {
+      "id": "601",
+      "date": "2026-10-01",
+      "description": "Stewardship contributions",
+      "category": "Stewardship",
+      "direction": "Income",
+      "facility": "",
+      "amount": "$5,800.00",
+      "status": "Posted"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-01T11:56:41-0500",
+  "source": "C:\\Users\\npars\\OneDrive\\Documents\\manus-latest\\.work\\om-journey\\deliverables\\source-restore-check\\om-journey-chms",
+  "payloadChecksums": "pass",
+  "dependencyTree": "Reused existing pinned project dependencies through a temporary junction; not a fresh install",
+  "checks": [
+    {
+      "check": "typecheck",
+      "exitCode": 0
+    },
+    {
+      "check": "build",
+      "exitCode": 0
+    }
+  ]
+}

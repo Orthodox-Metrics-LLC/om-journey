@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+
+@layer base {
+  html {
+    background: var(--omj-color-semantic-surface-page, #f5f7fb);
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    background: var(--omj-color-semantic-surface-page, #f5f7fb);
+    color: var(--omj-color-semantic-text-primary, #173654);
+    font-family: var(--omj-font-family-body, Inter, sans-serif);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "title": "OM Journey — Orthodox Metrics",
+  "description": "Interactive parish operations and stewardship demo for St. Mark Parish, with connected assets, finances, facilities, maintenance, vendors, reports, and documents.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

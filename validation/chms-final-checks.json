@@ -1,0 +1,25 @@
+{
+  "at": "2026-12-01T11:48:42-0500",
+  "results": [
+    {
+      "check": "typecheck",
+      "exitCode": 0,
+      "seconds": 8.14
+    },
+    {
+      "check": "all-tests",
+      "exitCode": 0,
+      "seconds": 25.94
+    },
+    {
+      "check": "build",
+      "exitCode": 0,
+      "seconds": 2.63
+    },
+    {
+      "check": "original-seed",
+      "exitCode": 0,
+      "seconds": 0.28
+    }
+  ]
+}

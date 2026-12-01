@@ -1,0 +1,51 @@
+{
+  "verifiedAt": "2026-11-04 16:49:47 UTC",
+  "scope": "Foundation kit only; full visitor CRUD demo is not yet implemented.",
+  "commands": [
+    {
+      "command": "npm run build",
+      "result": "passed",
+      "covers": "TypeScript and Vite production build"
+    },
+    {
+      "command": "npm test",
+      "result": "passed",
+      "tests": 10,
+      "failed": 0
+    },
+    {
+      "command": "python3 validation/validate_seed.py",
+      "result": "passed",
+      "checks": 2433,
+      "failed": 0,
+      "actualDocumentFilesVerified": 12
+    }
+  ],
+  "nativeDesign": {
+    "componentSets": 12,
+    "variantMains": 157,
+    "variables": 121,
+    "textStyles": 8,
+    "effectStyles": 2,
+    "structural": "pass",
+    "desktopPatternVisual": "pass",
+    "mobilePatternVisual": "pass",
+    "referenceGuideVisual": "pass"
+  },
+  "blocked": [
+    {
+      "check": "Local browser interaction and responsive layout",
+      "reason": "Chromium executable unavailable; installer returned invalid/truncated browser download."
+    },
+    {
+      "check": "Figma hosted preview, native Make skill installation, library/kit publication",
+      "reason": "The available Figma editor could not initialize WebGL."
+    }
+  ],
+  "fullDemoAcceptance": {
+    "status": "not_run",
+    "scenarios": 32,
+    "file": "validation/acceptance-scenarios.json"
+  },
+  "note": "Native canvas visual checks do not substitute for browser interaction, persistence, permission, or complete workflow checks."
+}

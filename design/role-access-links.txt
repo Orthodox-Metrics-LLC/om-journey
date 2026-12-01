@@ -1,0 +1,91 @@
+OM JOURNEY — ROLE ACCESS DESIGN REFERENCES
+
+Status: Proposed demo feature. Editable native Figma Design views only.
+These views support the implementation handoff; they do not implement the
+Figma Make application's role switching, assignments, authorization, persistence,
+or browser behavior.
+
+Existing design-kit file
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn
+
+Task session UUID
+549b4b60-2e4a-45c9-a134-3dfda0d4304b
+
+New page
+Name: 05 · Role access · Proposed
+Node ID: 22:2
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-2
+
+1. Administrator — Team & access
+Frame ID: 22:25
+Native size after visual correction: 1440 × 1065
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-25
+
+Six sample parish people, one default role per person, Settings navigation,
+an open change-role panel for Sam, the proposed Operations Coordinator role,
+an access-impact summary, and Save role / Cancel controls.
+The header identifies Alex as the demo preview person and Parish Administrator.
+
+2. Operations Coordinator — Overview
+Frame ID: 22:136
+Native size after visual correction: 1440 × 1208
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-136
+
+Jordan's operational Overview, visible Demo · View as selector, role-adapted
+navigation, My access panel, and grounded operational counts: 12 asset records,
+3 assets needing attention, 8 unresolved tasks including 2 overdue.
+The view contains no financial totals, financial records, or Team & access entry.
+
+3. Maintenance Team — Assigned work, mobile
+Frame ID: 22:220
+Native size after visual correction: 390 × 1365
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-220
+
+Sam's Demo · View as selector, 2 open assigned tasks (502 and 506), 1 completed
+task in history (511), and a plain-language My access summary. No financial
+amounts, finance-classified documents, or broader parish task totals are shown.
+
+Default demo identities represented
+9001 — Alex — Parish Administrator
+9002 — Jordan — Operations Coordinator
+9003 — Sam — Maintenance Team
+demo:leadership — Fr. Nicholas Petrou — Parish Leadership
+demo:treasurer — Maria Georgiou — Treasurer
+demo:viewer — Elena Davis — Read-only Viewer
+
+Native structure verified
+- New page contains 260 descendant nodes: 40 frames, 157 text nodes,
+  3 local reusable components, and 60 component instances.
+- Local component patterns: DemoPersonSelector (22:8), TeamMemberRow (22:11),
+  and AssignedWorkCard (22:18).
+- Reuses the existing kit's Button, NavigationItem, MetricCard, PageHeader,
+  Field, and StatusBadge components plus semantic color, spacing, radius,
+  and typography tokens/styles.
+- Text font families are Georgia and Inter.
+- No screenshot or image-filled UI layers were imported.
+- Existing pages were inspected for visual identity but were not edited.
+- The Figma Make application was not modified by this design task.
+
+Visual quality assurance completed
+- Inspected the existing Assets & Inventory view before composing the new page.
+- Rendered and inspected all three new views.
+- Corrected white panel paint fallbacks and multiline text sizing after the
+  first render exposed dark panels and text overlap.
+- Rendered and inspected all three corrected views at their native dimensions.
+- Final views have readable panel content, correctly wrapped task descriptions,
+  visible role/person context, and no observed text overlap or clipping.
+- Fixed demo operational date shown in the views: November 4, 2026.
+- Each view visibly identifies the work as a proposed role-access demo feature.
+
+Limitations / implementation boundary
+- Selectors, role buttons, navigation, Save role, View task, Compare roles,
+  and My access controls are editable visual designs. No clickable native
+  prototype interactions or Make command handlers were connected in this task.
+- These three views are representative layouts, not every role, state, route,
+  mobile breakpoint, access-denied state, or pending/draft dialog.
+- The accompanying role-access specification and implementation materials are
+  the source for authorization semantics, direct-route checks, shared role
+  changes, per-tab preview state, last-administrator protection, and data guards.
+- Browser behavior, real authentication, server authorization, file access,
+  command execution, refresh persistence, and cross-tab behavior are not tested
+  or established by visual Design verification.

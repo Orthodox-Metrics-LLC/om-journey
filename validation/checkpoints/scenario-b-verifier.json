@@ -1,0 +1,30 @@
+{
+  "result": "PASS",
+  "invoiceId": "713",
+  "expenseId": "632",
+  "checkedAudiencePhases": [
+    "attached",
+    "posted",
+    "retried"
+  ],
+  "retryReturnedId": "matches original",
+  "october": {
+    "income": "32410.00",
+    "expenses": "18735.00",
+    "net": "13675.00",
+    "postedRows": 18
+  },
+  "novemberBefore": {
+    "income": "3200.00",
+    "expenses": "200.00",
+    "net": "3000.00",
+    "postedRows": 2
+  },
+  "novemberAfter": {
+    "income": "3200.00",
+    "expenses": "850.00",
+    "net": "2350.00",
+    "postedRows": 3
+  },
+  "scope": "Phase-boundary business records and stored metadata only. Audience metadata checked only for listed phases. Separately test actual audience enforcement, actual file/download digest, recorded payment confirmation, browser permissions, true concurrent commands, rollback and hosted behavior."
+}

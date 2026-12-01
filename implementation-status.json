@@ -1,0 +1,539 @@
+{
+  "schemaVersion": "1.0.0",
+  "artifact": "OM Journey stabilized Pass 1 and Pass 2 Scenarios A–C connected workflows",
+  "fullVisitorDemo": {
+    "state": "pass_1_stabilized_pass_2_scenarios_a_b_c_verified_local_production",
+    "passes": {
+      "1-foundation": "stabilization_gate_source_and_repository_pass_browser_unverified",
+      "2-operations": "scenarios_a_projector_and_b_hvac_expense_implemented_and_verified",
+      "3-financial-evidence": "partial_scenario_b_atomic_invoice_posting_implemented_and_verified",
+      "4-reports-and-guides": "scenario_c_monthly_review_csv_print_and_leadership_handoff_implemented_and_verified",
+      "5-acceptance": "scenario_c_local_production_and_independent_export_verification_pass_hosted_pending"
+    }
+  },
+  "localDevelopment": {
+    "environment": "plain-local Windows development, no managed services or deployment",
+    "verifiedAt": "2026-12-01",
+    "httpCompatibilityRepair": {
+      "cause": "Native crypto.subtle.digest and crypto.randomUUID are unavailable on ordinary HTTP LAN origins.",
+      "implementation": "Use native digest when available, otherwise bundled @noble/hashes 2.4.0 SHA-256; use native UUID when available, otherwise UUIDv4 from crypto.getRandomValues.",
+      "integrityChecksPreserved": true,
+      "storageReset": false
+    },
+    "verification": {
+      "typecheck": "pass",
+      "build": "pass",
+      "unitAndRepositoryTests": {
+        "passed": 77,
+        "failed": 0
+      },
+      "seedBaseline": {
+        "checks": 2433,
+        "failures": 0,
+        "verifiedDocumentFiles": 12
+      },
+      "lanBrowserStartup": "Exact digest failure reproduced on HTTP LAN; overview and Saved in this browser verified after repair.",
+      "httpRegressionTests": "Known SHA-256 vectors, native/fallback behavior, secure UUIDs, durable seed/upload/reopen, and same-length fixture/stored-blob tampering verified."
+    },
+    "remaining": "Fictional browser-only demo; production OM authentication, API, protected storage and deployment remain separate integration work."
+  },
+  "nativeDesign": {
+    "state": "created",
+    "url": "https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn",
+    "publishedLibrary": false,
+    "codeConnectPublished": false,
+    "validation": {
+      "componentSets": 12,
+      "variantMains": 157,
+      "variables": 121,
+      "textStyles": 8,
+      "effectStyles": 2,
+      "structural": "pass",
+      "desktopPatternVisual": "pass",
+      "mobilePatternVisual": "pass",
+      "referenceGuideVisual": "pass"
+    }
+  },
+  "makeSource": {
+    "state": "imported",
+    "url": "https://www.figma.com/make/jeivdPA5YUK7AD3YINPOhX",
+    "figmaHostedPreviewVerified": false,
+    "publishedMakeKit": false,
+    "importReceipt": "validation/figma-import-receipt.json"
+  },
+  "skills": {
+    "personalChatGPT": "installed",
+    "personalUrl": "https://chatgpt.com/skills?skill_id=6aeb5e05b5388191bc3f72704d8cecd7",
+    "nativeMakeFiles": "prepared",
+    "nativeMakeInstallation": "not_installed",
+    "nativeMakePublication": "not_published"
+  },
+  "verification": {
+    "seed": "agent_executed_pass",
+    "domain": "agent_executed_pass",
+    "workbenchBuild": "agent_executed_pass_after_stabilization",
+    "workbenchBrowser": "local_production_rbac_13_of_13_pass2_a_2_of_2_scenario_b_7_of_7_scenario_c_7_of_7",
+    "fullVisitorEndToEnd": "not_run_pass_2_to_4_out_of_scope",
+    "localHttpPreview": "blocked_connection_refused",
+    "typecheck": "agent_executed_pass",
+    "repository": "agent_executed_pass_70_tests",
+    "rolePolicy": "agent_executed_pass_67_tests",
+    "roleIntegration": "agent_executed_pass_67_tests",
+    "roleBrowser": "portable_local_production_pass_6_of_6"
+  },
+  "blockers": [
+    "Figma Design/Make browser editor reports WebGL unavailable; native skill setup, shared kit publication and hosted preview were not performed through the UI.",
+    "The host-supervised preview endpoint remains unreachable from the shell, so hosted Make preview verification is still separate and unverified."
+  ],
+  "verificationDetails": {
+    "workbenchBuild": {
+      "command": "pnpm run typecheck && pnpm run build",
+      "result": "pass",
+      "scope": "Strict TypeScript gate and Vite bundle; browser interaction remains separate."
+    },
+    "domain": {
+      "command": "pnpm test",
+      "tests": 19,
+      "passed": 19,
+      "failed": 0,
+      "scope": "11 domain/type contracts plus 8 real repository boundary tests using fake-indexeddb; not browser UI coverage."
+    },
+    "seed": {
+      "command": "pnpm run validate:data",
+      "checks": 2433,
+      "failures": 0,
+      "scope": "Fixture graph, exact totals, field mapping and real bundled bytes."
+    },
+    "localHttpPreview": {
+      "result": "blocked",
+      "reason": "The host-supervised endpoint at 127.0.0.1:8443 refused the shell connection (curl exit 7). No second server was started.",
+      "scope": "All browser interaction, responsive, keyboard, refresh, and visual checks remain untested."
+    },
+    "pass1": {
+      "implemented": [
+        "eight visitor routes and stable asset/facility/task details",
+        "shared typed seed repository",
+        "versioned IndexedDB state and blob stores with session-only fallback",
+        "fixed demo clock and global financial month",
+        "administrator/read-only command guards",
+        "posted entry creation and reasoned voiding",
+        "supported file upload with atomic metadata/blob write",
+        "confirmed namespace-only reset"
+      ],
+      "browserEvidence": "blocked_no_reachable_preview_or_browser_automation",
+      "remaining": [
+        "Pass 2 operational forms and lifecycle commands",
+        "Pass 3 financial evidence and document correction flows",
+        "Pass 4 reports, exports and guided workflow engine"
+      ]
+    },
+    "stabilization": {
+      "date": "current agent run",
+      "commands": {
+        "pnpm run typecheck": "pass",
+        "pnpm run build": "pass",
+        "pnpm test": "pass: 19/19",
+        "pnpm run validate:data": "pass: 2433/2433"
+      },
+      "repositoryEvidence": {
+        "concurrentTransactionIds": [
+          "632",
+          "633"
+        ],
+        "concurrentDocumentIds": [
+          "713",
+          "714"
+        ],
+        "losslessLargeId": "9007199254740993",
+        "uploadedByteLengths": [
+          5,
+          4
+        ],
+        "sessionUploadBytes": 13,
+        "rollback": "synchronous and asynchronous aborts retained 12 seed documents",
+        "reset": "preparation failure retained prior write; success restored 31 transactions and preserved unrelated database",
+        "permission": "read-only, foreign link, and access change during hashing rejected with no side effects"
+      },
+      "uiSourceRepairs": [
+        "durable/session status in shared shell and Demo menu",
+        "persisted finance search/type filters",
+        "dynamic financial months and off-period navigation action",
+        "exact shared USD formatting",
+        "optional payment method",
+        "accessible reusable form dialog with dirty/pending guards",
+        "void audit context/history",
+        "mobile drawer accessibility",
+        "download naming and byte-length check",
+        "recoverable bootstrap/reset/view-state errors",
+        "OM Journey site metadata"
+      ],
+      "browserEvidence": "not_run: no reachable supervised preview or browser automation capability",
+      "gate": "repository and source checks pass; browser portion remains unverified",
+      "metadataEvidence": {
+        "title": "OM Journey — Orthodox Metrics",
+        "description": "Interactive parish operations and stewardship demo for St. Mark Parish, with connected assets, finances, facilities, maintenance, vendors, reports, and documents.",
+        "result": "verified in dist/index.html after build"
+      }
+    },
+    "roleAccess": {
+      "commands": {
+        "pnpm run typecheck": "pass",
+        "pnpm run build": "pass",
+        "pnpm test": "pass: 54/54",
+        "pnpm run validate:data": "pass: 2433/2433",
+        "portable Chromium release runner": "pass: 6/6"
+      },
+      "projectionEvidence": {
+        "Administrator": 12,
+        "Leadership": 12,
+        "Treasurer": 12,
+        "Operations": 7,
+        "Viewer": 6,
+        "Sam": 1
+      },
+      "samScope": {
+        "tasks": [
+          "502",
+          "506",
+          "511"
+        ],
+        "unresolved": 2,
+        "completed": 1,
+        "document": [
+          "709"
+        ]
+      },
+      "financialBoundary": "Operations and Viewer direct writes rejected; Treasurer write allowed; role assignment alone preserved October 32410.00/18735.00/13675.00.",
+      "documentBoundary": "Sam 709 and Operations 711 bytes returned; Sam 704 and Operations 701 rejected.",
+      "concurrency": "Two administrator demotions at one revision produced one success and one rejection; one administrator remained.",
+      "browser": "pass: supplied portable runner against local production dist in Chromium 151; six persona matrix, Sam context links, clean cancel, stale editor, cross-tab reset, and 390px chooser Escape/focus passed. Hosted Make preview not tested.",
+      "repair": "OMJ-RBAC-001.1: actual-blob digest checks, current-schema fail-closed authorization, effective audience persistence, reviewed task narratives, reset generation broadcasts, resume revalidation, stale editor revision capture, draft teardown, scoped Maintenance links, access explanations, guide attribution, and mobile chooser."
+    },
+    "checkpointA": {
+      "scope": "Tested maintenance draft, guide attribution, reviewed-note and shortcut corrections.",
+      "commands": {
+        "pnpm run typecheck": "pass",
+        "pnpm test": "pass: 58/58 at checkpoint",
+        "pnpm run build": "pass",
+        "pnpm run validate:data": "pass: 2433/2433"
+      },
+      "browser": {
+        "originalPortable": "6/6",
+        "draftNavigation": "4/4",
+        "financeGuide": "3/3"
+      },
+      "evidence": [
+        "validation/checkpoints/rbac-corrections-release.json",
+        "validation/checkpoints/rbac-corrections-drafts.json",
+        "validation/checkpoints/rbac-corrections-guide.json"
+      ]
+    },
+    "pass2ScenarioA": {
+      "scope": "Jordan registers projector 213, stores warranty 713, marks Needs repair, creates Sam task 513; Sam completes it; Elena reads the result.",
+      "commands": {
+        "pnpm run typecheck": "pass",
+        "pnpm test": "pass: 61/61",
+        "pnpm run build": "pass",
+        "pnpm run validate:data": "pass: 2433/2433"
+      },
+      "cleanSeedBefore": {
+        "activeAssets": 12,
+        "needsAttention": 3,
+        "unresolvedTasks": 8,
+        "documents": 12,
+        "transactions": 31
+      },
+      "afterOpenTask": {
+        "activeAssets": 13,
+        "needsAttention": 4,
+        "unresolvedTasks": 9,
+        "documents": 13,
+        "transactions": 31
+      },
+      "afterCompletion": {
+        "activeAssets": 13,
+        "needsAttention": 4,
+        "unresolvedTasks": 8,
+        "documents": 13,
+        "transactions": 31,
+        "samUnresolved": 2,
+        "samCompleted": 2
+      },
+      "returnedIds": {
+        "asset": "213",
+        "warranty": "713",
+        "task": "513"
+      },
+      "warranty": {
+        "bytes": 64937,
+        "sha256": "28d3b2e077a064e13c4d420c77227b021b1fcbc75a72f666b13d72dfc1982eb5"
+      },
+      "browser": "2/2 local production Chromium: complete desktop role handoff and 390px keyboard/cancel flow.",
+      "evidence": "validation/checkpoints/pass2-projector-browser.json",
+      "remaining": "General operational CRUD, unrelated exports, full correction UI, and production integrations remain planned."
+    },
+    "pass2ScenarioB": {
+      "scope": "Jordan completes task 501; Maria stores the authoritative finance-only invoice and explicitly posts one paid expense; Leadership reviews connected records while Jordan, Sam, and Elena remain denied.",
+      "commands": {
+        "pnpm run typecheck": "pass",
+        "pnpm test": "pass: 67/67",
+        "pnpm run build": "pass with existing chunk-size warning",
+        "pnpm run validate:data": "pass: 2433/2433",
+        "independent handoff verifier": "pass",
+        "local production Chromium": "pass: 7/7"
+      },
+      "cleanReturnedIds": {
+        "invoiceId": "713",
+        "expenseId": "632",
+        "retryExpenseId": "632"
+      },
+      "before": {
+        "unresolvedTasks": 8,
+        "documents": 12,
+        "transactions": 31,
+        "novemberIncome": "3200.00",
+        "novemberExpenses": "200.00",
+        "novemberNet": "3000.00",
+        "novemberPostedRows": 2
+      },
+      "after": {
+        "unresolvedTasks": 7,
+        "documents": 13,
+        "transactions": 32,
+        "novemberIncome": "3200.00",
+        "novemberExpenses": "850.00",
+        "novemberNet": "2350.00",
+        "novemberPostedRows": 3
+      },
+      "octoberUnchanged": {
+        "income": "32410.00",
+        "expenses": "18735.00",
+        "net": "13675.00",
+        "postedRows": 18
+      },
+      "repositoryEvidence": [
+        "exact fixed timestamp and protected task fields",
+        "65,059-byte SHA-256 verified PDF with finance audience from first save",
+        "explicit paid confirmation",
+        "single atomic transaction/document association",
+        "same-ID retry across two repository instances",
+        "corrupt bytes, forced abort, and stale membership rejected without rows",
+        "Jordan, Sam, and Elena denied finance evidence and posting"
+      ],
+      "browserEvidence": "Local production dist in Chromium: Jordan handoff, Maria attachment/cancel/confirm, actual downloaded digest, November totals, neutral denied routes, Leadership report, and 390px no-overflow passed. Hosted Make preview remains unverified.",
+      "evidence": [
+        "validation/checkpoints/scenario-b-browser.json",
+        "validation/checkpoints/scenario-b-verifier.json"
+      ]
+    },
+    "pass2ScenarioC": {
+      "scope": "Maria reviews the full October financial report, drills into Maintenance and evidence 617/706/509, exports exact current CSV bytes, opens a matching printable summary, and hands the same read-only tools to Parish Leadership.",
+      "commands": {
+        "pnpm run typecheck": "pass",
+        "pnpm test": "pass: 70/70",
+        "pnpm run build": "pass with existing chunk-size warning",
+        "pnpm run validate:data": "pass: 2433/2433",
+        "independent Scenario C verifier": "pass: full, Maintenance, and void-only CSV cases",
+        "local production Chromium": "pass: 7/7"
+      },
+      "octoberFull": {
+        "rowIds": [
+          "609",
+          "618",
+          "608",
+          "617",
+          "607",
+          "616",
+          "606",
+          "615",
+          "614",
+          "605",
+          "613",
+          "612",
+          "604",
+          "611",
+          "603",
+          "610",
+          "602",
+          "601"
+        ],
+        "postedRows": 18,
+        "income": "32410.00",
+        "expenses": "18735.00",
+        "net": "13675.00"
+      },
+      "maintenance": {
+        "rowIds": [
+          "617",
+          "614",
+          "613"
+        ],
+        "rows": 3,
+        "expenses": "6250.00"
+      },
+      "voidOnly": {
+        "rowIds": [
+          "631"
+        ],
+        "postedTotals": "0.00 / 0.00 / 0.00"
+      },
+      "evidencePath": {
+        "transaction": "617",
+        "document": "706",
+        "task": "509",
+        "reference": "GS-HVAC-1022"
+      },
+      "csv": {
+        "schema": "11-column live transaction contract",
+        "fullBytes": 1878,
+        "fullSha256": "ef273ca367d63f80726bf645e77bf16fe0c8468b4eaaa1f33f2c3162d7acd235",
+        "formulaNeutralization": "tested",
+        "largeIdSort": "tested"
+      },
+      "print": "Rendered DOM matched full report; window.print invocation observed. Native dialog and PDF save not claimed.",
+      "authorization": "Treasurer and Leadership exports rechecked at repository boundary; Operations and Viewer received operational-only reports; Sam direct Reports route denied.",
+      "businessRecordMutation": "none; period, filters, and receipts remain sidecar preferences outside the eight collections.",
+      "scenarioBRecapture": "fresh repository integration five-phase capture passed unchanged verifier with returned invoice 713, expense 632, retry 632.",
+      "evidence": [
+        "validation/checkpoints/scenario-c-browser.json",
+        "validation/checkpoints/scenario-c-verifier.json",
+        "validation/checkpoints/scenario-b-recapture/verifier-execution.json"
+      ],
+      "hostedPreview": "not tested"
+    }
+  },
+  "snapshotPhase": "Pass 1 stabilization and Pass 2 Scenarios A–C pass repository, independent export, and local production Chromium checks; hosted Make preview and broad CRUD/production integrations remain incomplete.",
+  "featurePasses": {
+    "role-access": {
+      "policyVersion": "omj-rbac-1",
+      "schemaVersion": 1,
+      "state": "rbac_001_1_repository_and_portable_browser_acceptance_pass_hosted_unverified",
+      "implemented": [
+        "six named fictional memberships",
+        "per-tab person preview",
+        "role-filtered navigation and Overview",
+        "allowlisted record projections",
+        "My access and role comparison",
+        "administrator Team & access with audit events",
+        "last-administrator and revision guards",
+        "assigned maintenance work command",
+        "reviewed document audiences and guarded application downloads",
+        "dirty/pending switch guards",
+        "role exploration guide",
+        "actual stored-file digest verification",
+        "fail-closed current-schema authorization recovery",
+        "cross-tab reset generation invalidation",
+        "stale role editor conflict review",
+        "scoped Maintenance context links",
+        "bounded keyboard persona dialog",
+        "actor-bound guide completion"
+      ],
+      "productionBoundary": "Client role preview only. Trusted OM identity/membership, server-authorized records, and private-file delivery remain integration work.",
+      "version": "OMJ-RBAC-001.1"
+    },
+    "pass2-projector-workflow": {
+      "state": "implemented_local_production_verified",
+      "roles": [
+        "operations_coordinator",
+        "maintenance_team",
+        "parish_viewer"
+      ],
+      "entities": [
+        "assets",
+        "documents",
+        "maintenance tasks"
+      ],
+      "productionBoundary": "Fictional browser workflow; production identity, server authorization and private file delivery remain integrations."
+    },
+    "pass2-monthly-review": {
+      "state": "implemented_local_production_and_independent_export_verified",
+      "roles": [
+        "treasurer",
+        "parish_leadership"
+      ],
+      "representations": [
+        "screen report",
+        "financial register drilldown",
+        "CSV",
+        "printable HTML"
+      ],
+      "productionBoundary": "Fictional browser reporting; production identity, server-authorized exports, and hosted visitor verification remain integrations."
+    }
+  },
+  "chmsFoundation": {
+    "promptId": "OMJ-CHMS-001",
+    "changeSetId": "OMJ-CHMS-FOUNDATION",
+    "state": "functional_plain_local_demo_verified",
+    "at": "2026-12-01T16:51:16.935Z",
+    "sourceRoot": "C:\\Users\\npars\\OneDrive\\Documents\\manus-latest\\.work\\om-journey\\source",
+    "preview": "http://192.168.1.77:5188/parish",
+    "domains": [
+      "People",
+      "Stewardship/Financial administration",
+      "Ministries",
+      "Events",
+      "Communications",
+      "Orthodox",
+      "Portal",
+      "Forms/Workflows"
+    ],
+    "collections": 33,
+    "registeredActions": 76,
+    "seed": {
+      "people": 300,
+      "households": 120,
+      "ministries": 12,
+      "volunteerMemberships": 60,
+      "events": 25,
+      "givingMonths": 12
+    },
+    "preservation": {
+      "originalTests": 77,
+      "criticalFileComparison": {
+        "compared": 15,
+        "unchanged": 14,
+        "intentionallyChanged": "src/App.tsx"
+      },
+      "originalDataUnchanged": true,
+      "userRuntimeReset": false
+    },
+    "verification": {
+      "tests": 337,
+      "passed": 337,
+      "failed": 0,
+      "browser": {
+        "checks": 15,
+        "passed": 15,
+        "failed": 0,
+        "pageErrors": 0,
+        "requiredWorkflows": 12,
+        "roles": 9,
+        "routes": 21,
+        "viewportWidths": [
+          1440,
+          768,
+          390
+        ],
+        "restartRevision": 50,
+        "persistedRecords": 22
+      },
+      "typecheck": "pass",
+      "build": "pass_with_nonfatal_chunk_size_warning",
+      "seedChecks": 2433,
+      "verifiedDocumentFiles": 12
+    },
+    "sourceHandoff": {
+      "state": "packaged_verified",
+      "manifest": "SOURCE_MANIFEST.json",
+      "guide": "docs/implementation-handoff.md",
+      "archive": "../deliverables/OM_Journey_ChMS_2026-12-01.zip",
+      "packagingVerification": "../deliverables/OM_Journey_ChMS_2026-12-01.packaging-verification.json",
+      "restoredSourceTypecheck": "pass",
+      "restoredSourceBuild": "pass",
+      "freshDependencyInstall": false
+    },
+    "productionReady": false,
+    "liveConnections": false,
+    "boundaries": "Selectable demo headers are not authentication; JSON and original IndexedDB remain distinct; payments/messages/external references/publication are simulations/adapters; no full GL or authoritative liturgical/sacramental register."
+  }
+}

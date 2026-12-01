@@ -1,0 +1,67 @@
+OM JOURNEY — FIGMA MAKE LAUNCH PROMPTS
+Version 1.0 | November 4, 2026
+
+WHAT YOU HAVE
+
+This is a source-backed foundation for the hands-on parish demo: a native Figma Design kit, a React/TypeScript foundation workbench, reusable component code, exact linked sample records, real PDF/CSV documents, modular project guidelines, and two native Make skill files.
+
+Design file:
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn
+
+Make foundation:
+https://www.figma.com/make/jeivdPA5YUK7AD3YINPOhX
+
+Reusable ChatGPT skill (installed):
+https://chatgpt.com/skills?skill_id=6aeb5e05b5388191bc3f72704d8cecd7
+
+The source workbench is a builder preview. The full visitor application, persistent commands, and three completed user journeys still need the build passes below. The Design file is editable and componentized. It has not been published as a shared Design library. The native Make skill files are prepared; they have not been installed or published inside Figma. The complete source project has been imported into the Make foundation file. Figma confirmed the source and preview/publish configuration import; dependency installation, the hosted runtime preview, and publication remain unverified. A Make kit has not been published. The imported project contains a pre-import status snapshot; the downloadable source kit includes the confirmed import receipt and updated implementation-status.json.
+
+ONE-TIME FIGMA SETUP
+
+1. Open the Make foundation and inspect Files. If the supplied source is already present, continue with step 2. Otherwise import the source archive using the available source-import workflow, or upload the unpacked project through Make's Files explorer if that workflow is unavailable. Preserve project-relative paths: guidelines/, design/, data/, content/, skills/, src/, validation/, brief/, public/documents/ and public/references/. Include the root package.json, package-lock.json, index.html, tsconfig.json, vite.config.ts and implementation-status.json. Verify those files are present before asking Make to build. Do not merely attach screenshots to the chat and assume the data and code were included.
+2. Add the native skills separately. In the prompt box choose Skills > Add skill > Upload a file. Upload skills/om-journey-build.md and add it. Repeat for skills/om-journey-verify.md. Review their names/instructions before Add, then confirm that the slash commands appear. Use one skill per prompt; Figma currently invokes only the first when several are mentioned together. If native skill setup is unavailable, omit the slash-command line and tell Make to read the corresponding skills/ file with the plain-language prompt below; this fallback does not install or publish the skill.
+3. Keep guidelines/Guidelines.md as the top-level guide. It routes Make to the relevant focused documents. Avoid conflicting case variants or an additional unrelated master guidelines file.
+4. Review the original screenshots in public/references/ and the native Design kit. Use the native components and explicit code tokens. A published Design library's styles do not automatically become usable React components.
+
+To turn the source into a reusable named Make kit, use a new Make file's Settings > Create a kit > Start from scratch, bring in the components/styles/configuration/guidelines, and test them. Publish the kit in an Orthodox Metrics team project when ready. Use Add context > Select a Make kit in a new demo file. Native Design library publication and private skill publication are separate team actions. Keep this first build private to the intended team; public Community publication is not needed.
+
+The browser used to prepare this kit could not open Figma's editor because WebGL was unavailable. Native skill installation, Make-kit publication, and the Figma-hosted runtime preview therefore remain manual verification steps. Local checks passed: the TypeScript/Vite build, all 10 domain tests, and 2,433 seed-validation checks with zero failures. Local browser QA remains blocked because Chromium was unavailable and its attempted download was invalid/truncated; the local HTTP preview check was also not verified. These limits are separate from the completed source/data checks and native canvas checks.
+
+FIRST PROMPT — START HERE
+
+/om-journey-build
+
+Use this OM Journey foundation project to build the hands-on parish demo for Orthodox Metrics. Begin with guidelines/Guidelines.md, guidelines/setup.md and the source map they provide. Inspect the existing workbench, src/components/omj.tsx, src/domain/, data/seed.json, data/database-field-map.json, design/tokens.json, content/ui-copy.json and content/guided-workflows.json. Use public/references/ and the native Design kit as visual references.
+
+Implement Pass 1 only: the real eight-page application shell and routes, shared typed repository, first-use seed, versioned IndexedDB persistence for records and actual file bytes, injected demo clock, global financial month, local filters, administrator/read-only presets with command guards, and confirmed namespace-only reset. Keep the reusable components and selectors. The existing workbench is a development reference, not the finished visitor UI. Do not invent new database columns from frontend aliases. Prove that a record edit and an uploaded file survive refresh, a failed compound save leaves no partial records, and a read-only mutation is rejected. Report executed evidence and remaining work, then stop for review of this build pass.
+
+SECOND PROMPT — OPERATIONAL RECORDS
+
+/om-journey-build
+
+Continue with Pass 2. Implement Assets & Inventory, Facilities, Vendors and Maintenance using the shared repository and existing components. Read the corresponding full-brief sections, guidelines/domain.md and the asset journey in content/guided-workflows.json. Add usable list/detail/form interactions, real links, filters, validation, lifecycle rules and dependency checks. Complete the projector/warranty/facility/repair-task journey against captured record IDs. Preserve historical associations and reject invalid/new inactive links. Verify persistence and command guards for the changed behavior. Update implementation-status.json with actual evidence.
+
+THIRD PROMPT — FINANCIAL EVIDENCE
+
+/om-journey-build
+
+Continue with Pass 3. Implement Income & Expenses and Documents, including genuine upload/preview/download, atomic idempotent invoice posting, immutable posted entries, reasoned voiding and explicit correction history. Task expense links must come through documents, with transaction-ID deduplication and retained soft-deleted evidence. Complete the November workflow for task 501: attach a new invoice and explicitly record the $650.00 paid expense. From a clean seed, November must become income $3,200.00, expenses $850.00 and net activity $2,350.00; October must remain income $32,410.00, expenses $18,735.00 and net activity $13,675.00. Exercise repeated submission and a storage-failure path. Do not claim production backend or storage integration.
+
+FOURTH PROMPT — COMPLETE THE EXPERIENCE
+
+/om-journey-build
+
+Continue with Pass 4. Complete Overview, Reports, the three persisted guided experiences, real query-based CSV and print output, and responsive/keyboard access. Carry matching report filters into ledger drilldowns. The full October activity export contains 18 posted rows; the bundled expense snapshot contains nine expense rows. Guidance advances only from successful persisted actions or actual rendered/query/export evidence. Verify pause/resume/restart, changed evidence, read-only exploration and reset. Verify usable layouts at 1440px desktop and 390px mobile widths. Keep parish-facing language clear and implementation details in project files.
+
+FINAL VERIFICATION PROMPT
+
+/om-journey-verify
+
+Verify the implemented demo against guidelines/acceptance.md and validation/acceptance-scenarios.json. Execute the applicable local tests and actual user flows. Prioritize cross-module persistence, file bytes, duplicate prevention, financial evidence, correction history, command permissions and recovery. Compare visual patterns to the source screenshots and reusable components. Repair concrete defects without expanding scope. Record pass/fail/blocked with evidence; distinguish seed/unit/build checks from browser checks. Do not mark any unexecuted case passed or claim the app is production ready. Return the remaining integration work and the exact current application status.
+
+SOURCES FOR FIGMA SETUP
+
+https://help.figma.com/hc/en-us/articles/40283639496599-Create-and-manage-custom-skills-in-Figma
+https://help.figma.com/hc/en-us/articles/39241689698839-Get-started-with-Make-kits
+https://help.figma.com/hc/en-us/articles/33665861260823-Add-guidelines-to-Figma-Make
+https://help.figma.com/hc/en-us/articles/33649966245783-Edit-the-code-of-a-functional-prototype-or-web-app

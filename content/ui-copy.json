@@ -1,0 +1,810 @@
+{
+  "schemaVersion": "1.0.0",
+  "locale": "en-US",
+  "currency": "USD",
+  "displayTimezone": "America/New_York",
+  "interpolation": {
+    "syntax": "{name}",
+    "rule": "Replace placeholders with escaped text. Do not inject raw HTML. Use Intl for formatted USD and date labels. Date-only business dates remain date-only."
+  },
+  "navigation": {
+    "workspace": "WORKSPACE",
+    "breadcrumb": "OM JOURNEY / PARISH OPERATIONS",
+    "parishName": "St. Mark Parish",
+    "administratorLabel": "Parish administrator",
+    "sidebar": [
+      {
+        "label": "Overview",
+        "route": "/overview"
+      },
+      {
+        "label": "Assets & Inventory",
+        "route": "/assets"
+      },
+      {
+        "label": "Income & Expenses",
+        "route": "/income-expenses"
+      },
+      {
+        "label": "Facilities",
+        "route": "/facilities"
+      },
+      {
+        "label": "Maintenance",
+        "route": "/maintenance"
+      },
+      {
+        "label": "Vendors",
+        "route": "/vendors"
+      },
+      {
+        "label": "Reports",
+        "route": "/reports"
+      },
+      {
+        "label": "Documents",
+        "route": "/documents"
+      }
+    ],
+    "header": [
+      {
+        "label": "Overview",
+        "route": "/overview"
+      },
+      {
+        "label": "Assets",
+        "route": "/assets"
+      },
+      {
+        "label": "Finances",
+        "route": "/income-expenses"
+      },
+      {
+        "label": "Facilities",
+        "route": "/facilities",
+        "activeAlsoOn": [
+          "/maintenance"
+        ]
+      },
+      {
+        "label": "Reports",
+        "route": "/reports"
+      }
+    ]
+  },
+  "pages": {
+    "overview": {
+      "title": "Overview",
+      "subtitle": "A clear view of parish operations and stewardship.",
+      "route": "/overview",
+      "primaryAction": "guidance.start",
+      "secondaryActionLabel": "Explore on my own"
+    },
+    "assets": {
+      "title": "Assets & Inventory",
+      "subtitle": "A simple record of parish property, equipment, and supplies.",
+      "route": "/assets",
+      "primaryAction": "asset.create",
+      "sectionTitle": "Inventory register",
+      "sectionSubtitle": "View important details without managing a complex inventory."
+    },
+    "finance": {
+      "title": "Income & Expenses",
+      "subtitle": "See parish income, expenses, and monthly activity in one place.",
+      "route": "/income-expenses",
+      "primaryAction": "transaction.post",
+      "sectionTitle": "Recent entries",
+      "sectionSubtitle": "Money received and paid during the selected month."
+    },
+    "facilities": {
+      "title": "Facilities",
+      "subtitle": "Keep the parish buildings and properties in one place.",
+      "route": "/facilities",
+      "primaryAction": "facility.create",
+      "sectionTitle": "Parish properties",
+      "sectionSubtitle": "Select a location to review its basic information."
+    },
+    "maintenance": {
+      "title": "Maintenance",
+      "subtitle": "Track necessary work and who is responsible for it.",
+      "route": "/maintenance",
+      "primaryAction": "task.create",
+      "sectionTitle": "Maintenance queue",
+      "sectionSubtitle": "Simple task ownership, deadlines, and status."
+    },
+    "vendors": {
+      "title": "Vendors",
+      "subtitle": "Keep trusted service providers and their parish work together.",
+      "route": "/vendors",
+      "primaryAction": "vendor.create",
+      "sectionTitle": "Vendor directory",
+      "sectionSubtitle": "Contacts, services, and related parish records."
+    },
+    "reports": {
+      "title": "Reports",
+      "subtitle": "Review parish activity with figures you can trace to their records.",
+      "route": "/reports",
+      "primaryAction": "report.export_summary",
+      "sectionTitle": "Financial trend",
+      "sectionSubtitle": "Six months ending with the selected financial month."
+    },
+    "documents": {
+      "title": "Documents",
+      "subtitle": "Find the files and records that support parish operations.",
+      "route": "/documents",
+      "primaryAction": "document.upload",
+      "sectionTitle": "Document library",
+      "sectionSubtitle": "Files linked to the parish property and work they support."
+    }
+  },
+  "actions": {
+    "asset.create": {
+      "label": "Add Asset",
+      "kind": "mutation"
+    },
+    "asset.update": {
+      "label": "Save asset",
+      "kind": "mutation"
+    },
+    "asset.move": {
+      "label": "Move asset",
+      "kind": "mutation"
+    },
+    "asset.retire": {
+      "label": "Retire asset",
+      "kind": "mutation"
+    },
+    "asset.dispose": {
+      "label": "Mark disposed",
+      "kind": "mutation"
+    },
+    "asset.create_task": {
+      "label": "Create maintenance task",
+      "kind": "navigation"
+    },
+    "facility.create": {
+      "label": "Add Facility",
+      "kind": "mutation"
+    },
+    "facility.update": {
+      "label": "Save facility",
+      "kind": "mutation"
+    },
+    "facility.inactivate": {
+      "label": "Make inactive",
+      "kind": "mutation"
+    },
+    "facility.activate": {
+      "label": "Make active",
+      "kind": "mutation"
+    },
+    "task.create": {
+      "label": "New Task",
+      "kind": "mutation"
+    },
+    "task.update": {
+      "label": "Save task",
+      "kind": "mutation"
+    },
+    "task.start": {
+      "label": "Start work",
+      "kind": "mutation"
+    },
+    "task.complete": {
+      "label": "Complete task",
+      "kind": "mutation"
+    },
+    "task.cancel": {
+      "label": "Cancel task",
+      "kind": "mutation"
+    },
+    "task.reopen": {
+      "label": "Reopen task",
+      "kind": "mutation"
+    },
+    "vendor.create": {
+      "label": "Add Vendor",
+      "kind": "mutation"
+    },
+    "vendor.update": {
+      "label": "Save vendor",
+      "kind": "mutation"
+    },
+    "vendor.inactivate": {
+      "label": "Make inactive",
+      "kind": "mutation"
+    },
+    "vendor.activate": {
+      "label": "Make active",
+      "kind": "mutation"
+    },
+    "transaction.post": {
+      "label": "Add Entry",
+      "kind": "mutation"
+    },
+    "transaction.void": {
+      "label": "Void entry",
+      "kind": "mutation"
+    },
+    "transaction.correct": {
+      "label": "Create replacement entry",
+      "kind": "mutation"
+    },
+    "transaction.view": {
+      "label": "View expense",
+      "kind": "navigation"
+    },
+    "transaction.view_replacement": {
+      "label": "View replacement",
+      "kind": "navigation"
+    },
+    "document.upload": {
+      "label": "Upload File",
+      "kind": "mutation"
+    },
+    "document.add_sample": {
+      "label": "Add sample file",
+      "kind": "mutation"
+    },
+    "document.update": {
+      "label": "Save document details",
+      "kind": "mutation"
+    },
+    "document.delete": {
+      "label": "Remove from library",
+      "kind": "mutation"
+    },
+    "document.restore": {
+      "label": "Restore document",
+      "kind": "mutation"
+    },
+    "document.download": {
+      "label": "Download",
+      "kind": "download"
+    },
+    "invoice.add_sample": {
+      "label": "Add sample invoice",
+      "kind": "mutation"
+    },
+    "invoice.post_expense": {
+      "label": "Record expense from this invoice",
+      "kind": "mutation"
+    },
+    "report.export_summary": {
+      "label": "Export Summary",
+      "kind": "navigation"
+    },
+    "report.export_csv": {
+      "label": "Download CSV",
+      "kind": "download"
+    },
+    "report.open_print": {
+      "label": "Open printable summary",
+      "kind": "navigation"
+    },
+    "report.print": {
+      "label": "Print / Save as PDF",
+      "kind": "print"
+    },
+    "demo.set_financial_period": {
+      "label": "Change financial month",
+      "kind": "preference"
+    },
+    "demo.set_access_preview": {
+      "label": "Change demo view",
+      "kind": "preference"
+    },
+    "demo.reset": {
+      "label": "Reset demo",
+      "kind": "reset"
+    },
+    "guidance.start": {
+      "label": "Start guided demo",
+      "kind": "guidance"
+    },
+    "guidance.pause": {
+      "label": "Pause guide",
+      "kind": "guidance"
+    },
+    "guidance.resume": {
+      "label": "Resume guide",
+      "kind": "guidance"
+    },
+    "guidance.restart": {
+      "label": "Restart guidance",
+      "kind": "guidance"
+    },
+    "navigation.open_record": {
+      "label": "View record",
+      "kind": "navigation"
+    }
+  },
+  "common": {
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "retry": "Try again",
+    "edit": "Edit",
+    "viewAll": "View all",
+    "viewDetails": "View details",
+    "backToRegister": "Back to register",
+    "clearFilters": "Clear filters",
+    "search": "Search",
+    "required": "Required",
+    "optional": "Optional",
+    "loading": "Loading…",
+    "noValue": "Not provided",
+    "unassigned": "Unassigned",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Could not copy. Select and copy the text instead.",
+    "done": "Done",
+    "discard": "Discard changes",
+    "keepEditing": "Keep editing",
+    "showMore": "Show more",
+    "showLess": "Show less"
+  },
+  "context": {
+    "demoBanner": "Interactive demo - Sample parish data.",
+    "financialPeriod": "Financial period: {month}",
+    "operationalDate": "Operations as of {date}",
+    "thisWeek": "This week: {startDate}–{endDate}",
+    "appliedFilters": "Totals reflect applied filters",
+    "fullMonth": "Full month",
+    "allTime": "All time",
+    "voidTotalsExplanation": "Void entries are kept in history and excluded from posted totals.",
+    "browserSaved": "Changes are saved in this browser.",
+    "historicalAssociation": "This record keeps its original location context. The asset is now at {currentFacility}.",
+    "outOfPeriod": "Entry saved in {month}. Your current financial month is {currentMonth}.",
+    "viewInMonth": "View in {month}"
+  },
+  "statusLabels": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "good": "Good",
+    "fair": "Fair",
+    "poor": "Poor",
+    "needs_repair": "Needs repair",
+    "retired": "Retired",
+    "disposed": "Disposed",
+    "open": "Open",
+    "in_progress": "In progress",
+    "completed": "Completed",
+    "cancelled": "Cancelled",
+    "posted": "Posted",
+    "void": "Void",
+    "overdue": "Overdue",
+    "due_this_week": "Due this week",
+    "needs_attention": "Needs attention",
+    "low": "Low",
+    "normal": "Normal",
+    "high": "High"
+  },
+  "metrics": {
+    "assets": {
+      "records": {
+        "label": "Tracked assets",
+        "help": "Active asset records across parish locations"
+      },
+      "locations": {
+        "label": "Locations",
+        "help": "Active parish facilities"
+      },
+      "attention": {
+        "label": "Needs attention",
+        "help": "Active assets marked Poor or Needs repair"
+      },
+      "locationBreakdownTitle": "Assets by location",
+      "locationBreakdownHelp": "Active asset records by location. Quantities are shown separately."
+    },
+    "finance": {
+      "income": "Income",
+      "expenses": "Expenses",
+      "net": "Net activity",
+      "netHelp": "Posted income minus posted expenses for this period."
+    },
+    "facilities": {
+      "locations": "Parish locations",
+      "tasks": "Open facility tasks",
+      "documents": "Documents linked",
+      "tasksHelp": "Open and in-progress work linked to a facility"
+    },
+    "maintenance": {
+      "open": "Open tasks",
+      "week": "Due this week",
+      "completed": "Completed this month",
+      "openHelp": "Open tasks include work in progress.",
+      "workStatusTitle": "Work status",
+      "workStatusHelp": "Maintenance tasks at a glance."
+    },
+    "vendors": {
+      "active": "Active vendors",
+      "categories": "Service categories",
+      "facilities": "Associated facilities"
+    },
+    "documents": {
+      "files": "Documents",
+      "categories": "Categories",
+      "added": "Added this month"
+    }
+  },
+  "fields": {
+    "asset": {
+      "name": "Asset name",
+      "inventory_code": "Inventory code",
+      "category": "Category",
+      "quantity": "Quantity",
+      "unit_of_measure": "Unit of measure",
+      "facility_id": "Facility",
+      "condition": "Condition",
+      "status": "Lifecycle",
+      "purchase_date": "Purchase date",
+      "acquisition_value": "Acquisition value",
+      "notes": "Notes"
+    },
+    "facility": {
+      "name": "Facility name",
+      "type": "Property type",
+      "description": "Description",
+      "address_line1": "Address line 1",
+      "address_line2": "Address line 2",
+      "city": "City",
+      "region": "State / region",
+      "postal_code": "Postal code",
+      "country": "Country",
+      "status": "Status"
+    },
+    "task": {
+      "title": "Task title",
+      "description": "Description",
+      "facility_id": "Facility",
+      "asset_id": "Asset",
+      "vendor_id": "Service provider",
+      "due_date": "Due date",
+      "priority": "Priority",
+      "completionComment": "Add completion commentary",
+      "completionCommentHelp": "Optional commentary will be appended to the description with a dated heading.",
+      "assigned_to_principal": "Parish person responsible"
+    },
+    "vendor": {
+      "name": "Vendor name",
+      "service_category": "Service category",
+      "contact_name": "Contact name",
+      "phone": "Phone",
+      "email": "Email",
+      "website": "Website",
+      "notes": "Notes",
+      "status": "Status"
+    },
+    "transaction": {
+      "direction": "Entry type",
+      "transaction_date": "Transaction date",
+      "description": "Description",
+      "category_id": "Category",
+      "amount": "Amount (USD)",
+      "facility_id": "Facility",
+      "vendor_id": "Vendor",
+      "reference_number": "Reference number",
+      "payment_method": "Payment method",
+      "supporting_document": "Supporting document",
+      "void_reason": "Reason for voiding"
+    },
+    "document": {
+      "title": "Document title",
+      "category": "Category",
+      "filename": "Original filename",
+      "mime_type": "File type",
+      "byte_size": "File size",
+      "facility_id": "Facility",
+      "asset_id": "Asset",
+      "vendor_id": "Vendor",
+      "task_id": "Maintenance task",
+      "transaction_id": "Financial entry"
+    }
+  },
+  "filters": {
+    "searchAssets": "Search assets or inventory codes",
+    "searchFinance": "Search entries",
+    "searchFacilities": "Search facilities",
+    "searchMaintenance": "Search tasks",
+    "searchVendors": "Search vendors or services",
+    "searchDocuments": "Search document titles or filenames",
+    "allFacilities": "All facilities",
+    "allCategories": "All categories",
+    "allStatuses": "All statuses",
+    "allVendors": "All vendors",
+    "allAssignees": "All parish assignees",
+    "allPriorities": "All priorities",
+    "dateRange": "Date range",
+    "from": "From",
+    "to": "To",
+    "includeInactive": "Include inactive",
+    "showRemoved": "Show removed documents",
+    "activeOnly": "Active only",
+    "clear": "Clear filters"
+  },
+  "table": {
+    "resultCount": "{count} records",
+    "resultCountSingular": "1 record",
+    "sortAscending": "Sort {column} ascending",
+    "sortDescending": "Sort {column} descending",
+    "actionsFor": "Actions for {name}",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageLabel": "Page {page} of {pages}",
+    "noResults": "No records match your filters.",
+    "quantityWithUnit": "{quantity} {unit}",
+    "assetRecordCount": "{count} asset records"
+  },
+  "tabs": {
+    "facility": [
+      "Overview",
+      "Assets",
+      "Maintenance",
+      "Documents",
+      "Financial activity"
+    ],
+    "vendor": [
+      "Overview",
+      "Maintenance",
+      "Financial activity",
+      "Documents"
+    ],
+    "asset": [
+      "Overview",
+      "Maintenance",
+      "Documents"
+    ],
+    "reports": [
+      "Financial activity",
+      "Asset inventory",
+      "Maintenance status"
+    ]
+  },
+  "emptyStates": {
+    "empty": {
+      "heading": "No records yet",
+      "description": "Add your first record to begin.",
+      "action": "Add record"
+    },
+    "no_results": {
+      "heading": "No matching records",
+      "description": "Try a different search or clear the filters.",
+      "action": "Clear filters"
+    },
+    "not_found": {
+      "heading": "Record not found",
+      "description": "This record is unavailable in the current demo. Return to the register to choose another.",
+      "action": "Back to register"
+    },
+    "permission_denied": {
+      "heading": "Read-only demo view",
+      "description": "You can review records and reports. Changes are unavailable in this view.",
+      "action": "Open Demo menu"
+    },
+    "storage_unavailable": {
+      "heading": "Using session-only mode",
+      "description": "Browser storage is unavailable. Changes may be lost when you reload or close this page.",
+      "action": "Try storage again"
+    },
+    "assets": {
+      "heading": "No assets here yet",
+      "description": "Add an asset to record its location and condition.",
+      "action": "Add Asset"
+    },
+    "maintenance": {
+      "heading": "No open work",
+      "description": "All current tasks are completed or cancelled.",
+      "action": "View all tasks"
+    },
+    "documents": {
+      "heading": "No documents here yet",
+      "description": "Upload a file or add a sample to connect it to this record.",
+      "action": "Upload File"
+    },
+    "finance": {
+      "heading": "No entries in {month}",
+      "description": "Choose a different month or record money received or paid.",
+      "action": "Add Entry"
+    }
+  },
+  "validation": {
+    "required": "Enter {field}.",
+    "selectRequired": "Select {field}.",
+    "inventoryCodeUnique": "This inventory code is already used by another asset.",
+    "quantityNonnegative": "Enter a quantity of zero or more.",
+    "acquisitionNonnegative": "Enter an acquisition value of zero or more.",
+    "amountPositive": "Enter an amount greater than zero.",
+    "currencyPrecision": "Use no more than two decimal places.",
+    "numberInvalid": "Enter a valid number.",
+    "dateInvalid": "Enter a valid date.",
+    "dateRange": "The end date must be on or after the start date.",
+    "emailInvalid": "Enter a valid email address.",
+    "phoneInvalid": "Enter a valid phone number.",
+    "websiteInvalid": "Enter a full http or https website address.",
+    "categoryDirection": "Choose a category for this entry type.",
+    "sameTenant": "Choose a record belonging to this parish.",
+    "assetFacilityMismatch": "This asset belongs to {facility}. Use that facility or choose a different asset.",
+    "inactiveAssociation": "Choose an active {recordType} for a new association.",
+    "facilityHasDependencies": "This facility has {assetCount} active assets and {taskCount} open tasks. Move or resolve them before making it inactive.",
+    "fileType": "Choose a PDF, PNG, JPEG, TXT, or CSV file.",
+    "fileSize": "Choose a file no larger than 5 MB for this demo.",
+    "fileRequired": "Choose a file or add a sample file.",
+    "voidReason": "Enter a reason for voiding this entry.",
+    "invoiceAlreadyPosted": "This invoice already supports an expense. Open the linked entry.",
+    "evidenceLocked": "Financial evidence keeps its original transaction and task links. Use the correction workflow to add replacement evidence.",
+    "reopenLocation": "Review the current asset location and select an active facility before reopening this task."
+  },
+  "errors": {
+    "load": "We could not load these records. Try again.",
+    "save": "We could not save your changes. Your entered values are still here. Try again.",
+    "storage": "The browser could not store these changes. Free space or try again.",
+    "fileWrite": "The file could not be stored. No document was added. Try again.",
+    "fileRead": "This file could not be opened. Try downloading it again.",
+    "previewUnsupported": "This browser cannot preview this file. You can still download it.",
+    "download": "The download could not be started. Try again.",
+    "print": "The printable summary could not be opened. Allow the window or try again.",
+    "mutationDenied": "Changes are unavailable in read-only demo view.",
+    "recordChanged": "This record changed while you were editing. Review the latest values before saving.",
+    "correction": "The replacement could not be saved. Try again to recover or create the same replacement; no duplicate will be posted.",
+    "reset": "The demo could not be reset. Your current data has been kept. Try again.",
+    "unknown": "Something went wrong. Your last confirmed data is still available. Try again."
+  },
+  "success": {
+    "assetCreated": "Asset added.",
+    "assetUpdated": "Asset saved.",
+    "assetMoved": "Asset moved and {count} open task locations updated.",
+    "assetRetired": "Asset retired. Its history is still available.",
+    "assetDisposed": "Asset marked disposed. Its history is still available.",
+    "facilitySaved": "Facility saved.",
+    "facilityInactive": "Facility made inactive. Historical records remain available.",
+    "vendorSaved": "Vendor saved.",
+    "vendorInactive": "Vendor made inactive. Existing assignments remain visible.",
+    "taskCreated": "Task added.",
+    "taskStarted": "Task started.",
+    "taskCompleted": "Task completed.",
+    "taskCancelled": "Task cancelled.",
+    "taskReopened": "Task reopened.",
+    "entryPosted": "Entry recorded.",
+    "entryVoided": "Entry voided. The original remains in history.",
+    "replacementPosted": "Replacement entry recorded. The original entry and evidence remain available.",
+    "documentAdded": "Document added.",
+    "documentUpdated": "Document details saved.",
+    "documentRemoved": "Document removed from library.",
+    "documentRestored": "Document restored.",
+    "downloadStarted": "Download started.",
+    "reset": "Demo reset. Original sample data has been restored."
+  },
+  "confirmations": {
+    "discard": {
+      "title": "Discard unsaved changes?",
+      "body": "Your unsaved edits will be lost.",
+      "confirm": "Discard changes",
+      "cancel": "Keep editing"
+    },
+    "reset": {
+      "title": "Reset this demo?",
+      "body": "This removes the changes and files saved for this demo in this browser and restores the original sample data, filters, demo view, and guided-demo progress.",
+      "confirm": "Reset demo",
+      "cancel": "Keep my changes"
+    },
+    "void_entry": {
+      "title": "Void this entry?",
+      "body": "{description} for {amount} will remain in history and be excluded from totals. Add a reason before continuing.",
+      "confirm": "Void entry"
+    },
+    "asset_move": {
+      "title": "Move this asset?",
+      "body": "Move {asset} to {facility} and update the locations of {count} open tasks in the same operation. Completed or cancelled work and existing documents keep their original location context.",
+      "confirm": "Move asset and update open tasks"
+    },
+    "facility_inactivate": {
+      "title": "Make this facility inactive?",
+      "body": "The facility will be unavailable for new assignments. Historical records remain available.",
+      "confirm": "Make inactive",
+      "dependencyActionAssets": "Review active assets",
+      "dependencyActionTasks": "Review open tasks"
+    },
+    "task_reopen": {
+      "title": "Reopen this task?",
+      "body": "The task will return to Open and its completion timestamp will be cleared. Confirm its location matches the asset’s current location.",
+      "confirm": "Reopen task"
+    },
+    "record_lifecycle": {
+      "retireTitle": "Retire this asset?",
+      "retireBody": "The asset leaves the active inventory. Existing documents and work history remain available.",
+      "disposeTitle": "Mark this asset disposed?",
+      "disposeBody": "The asset leaves the active inventory. Its record and historical links remain available.",
+      "removeDocumentTitle": "Remove this document from the library?",
+      "removeDocumentBody": "The file and its history are retained. A recorded expense stays in reports, and this invoice cannot be posted again."
+    }
+  },
+  "facilities": {
+    "church": "Main worship building",
+    "hall": "Gatherings and events",
+    "rectory": "Residence and parish office",
+    "grounds": "Outdoor parish property",
+    "cemetery": "Property and maintenance",
+    "attentionHelp": "Attention is calculated from linked current work and asset condition.",
+    "financialPeriodHelp": "Financial activity for {month}.",
+    "newAsset": "Add Asset",
+    "newTask": "New Task",
+    "newDocument": "Add Document"
+  },
+  "maintenance": {
+    "assigneeHelp": "The parish person responsible for this work.",
+    "vendorHelp": "The outside service provider, when applicable.",
+    "completionHeading": "Completion commentary — {date}",
+    "completionHelp": "Completing this task does not record an expense.",
+    "invoiceHelp": "Attach an invoice, then record a paid expense explicitly.",
+    "inactiveVendor": "This task retains an inactive vendor. Choose a replacement if needed.",
+    "relatedExpenses": "Related expenses",
+    "expenseDerivationHelp": "Distinct financial entries linked through the task’s supporting documents.",
+    "noExpense": "No paid expense has been recorded for this task."
+  },
+  "finance": {
+    "income": "Income",
+    "expense": "Expense",
+    "postedImmutable": "Posted entries are kept as recorded. To correct one, void it with a reason and create a replacement.",
+    "paidExpenseHelp": "Record money paid on the transaction date. An unpaid invoice can stay as a document.",
+    "voidHistory": "Voided entry",
+    "correctionHelp": "Create a deliberate replacement using the original values. The original entry and evidence stay intact.",
+    "originalEntry": "Original entry",
+    "replacementEntry": "Replacement entry",
+    "allEntries": "All entries",
+    "netActivityHelp": "Activity for this period; this is not a bank balance."
+  },
+  "documents": {
+    "uploadHelp": "PDF, PNG, JPEG, TXT, or CSV. Up to 5 MB per file in this demo.",
+    "sampleHelp": "Use a bundled sample file if you prefer not to upload one.",
+    "removed": "Document removed from library",
+    "snapshotHelp": "This file is a snapshot of sample records. Open Reports for current figures.",
+    "financialEvidence": "Supporting financial evidence",
+    "financialLinksLocked": "The financial entry and maintenance task links are preserved after posting.",
+    "preview": "Preview",
+    "fileContents": "File contents",
+    "textPreview": "Text preview",
+    "csvPreview": "CSV preview",
+    "addedOn": "Added {date}",
+    "chooseFile": "Choose file",
+    "noFile": "No file selected",
+    "sampleInvoiceName": "November HVAC service invoice.pdf",
+    "sampleProjectorWarrantyName": "Parish Hall projector warranty.pdf"
+  },
+  "reports": {
+    "financialActivity": "Financial activity",
+    "assetInventory": "Asset inventory",
+    "maintenanceStatus": "Maintenance status",
+    "accessibleChartTable": "View chart data as a table",
+    "contributingRows": "Contributing records",
+    "downloadHelp": "Download the displayed rows with the current period and filters.",
+    "printHelp": "Open a summary with parish, period, operational date, filters, totals, and underlying rows.",
+    "printAction": "Print / Save as PDF",
+    "currentOpen": "Current open work",
+    "periodCompleted": "Completed during {period}",
+    "printTitle": "OM Journey parish summary",
+    "csvLabel": "CSV of selected report rows",
+    "exportFailure": "The report could not be generated. Try again."
+  },
+  "demo": {
+    "menu": "Demo",
+    "guidedDemos": "Guided demos",
+    "reset": "Reset demo",
+    "date": "Demo date: November 4, 2026",
+    "administrator": "Administrator demo view",
+    "readOnly": "Read-only demo view",
+    "accessHelp": "These views let you try the demo with or without editing controls.",
+    "persistent": "Changes are saved in this browser.",
+    "sessionOnly": "Session-only mode: changes may be lost when you reload.",
+    "dateHelp": "Operational dates remain fixed for repeatable demos.",
+    "existingChanges": "This demo already has changes. Exact example totals may differ. Continue with your current data or confirm a reset.",
+    "resume": "Resume where you left off",
+    "restartHelp": "Restarting guidance keeps your records and reuses the examples already created.",
+    "resetForExactTotals": "Reset for original example totals",
+    "finish": "Guided demo complete",
+    "progress": "{completed} of {total} steps completed",
+    "stepPending": "Complete the action in the application to continue.",
+    "missingCreatedRecord": "A record used in this guide is unavailable. Review your data or reset the demo to start again."
+  }
+}

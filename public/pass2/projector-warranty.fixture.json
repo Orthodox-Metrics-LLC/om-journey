@@ -1,0 +1,12 @@
+{
+  "fixtureId": "pass2-projector-warranty",
+  "packagedFile": "Parish-Hall-projector-warranty.pdf",
+  "displayFilename": "Parish Hall projector warranty.pdf",
+  "title": "Parish Hall projector warranty",
+  "category": "Warranty",
+  "suggestedAudience": "parish_operations",
+  "mimeType": "application/pdf",
+  "sizeBytes": 64937,
+  "sha256": "28d3b2e077a064e13c4d420c77227b021b1fcbc75a72f666b13d72dfc1982eb5",
+  "usage": "On explicit user action, persist a copy of the real file bytes against the created projector ID and facility 102. Do not insert into the 12-document baseline. No transaction or task link is implied."
+}

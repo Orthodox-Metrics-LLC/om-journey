@@ -1,0 +1,523 @@
+{
+  "generated_from": [
+    "src/auth/role-policy.ts",
+    "src/auth/demo-access.seed.ts"
+  ],
+  "notice": "Generated reference configuration; not an installed access system or production authorization.",
+  "schema_version": 1,
+  "policy_version": "omj-rbac-1",
+  "source_seed_version": "2026.11.04.1",
+  "revision": 1,
+  "now_utc": "2026-11-04T15:00:00Z",
+  "modules": [
+    "overview",
+    "assets",
+    "income-expenses",
+    "facilities",
+    "maintenance",
+    "vendors",
+    "reports",
+    "documents"
+  ],
+  "actions": [
+    "overview.read",
+    "access.self.read",
+    "access.read",
+    "access.manage",
+    "assets.read",
+    "assets.value.read",
+    "assets.create",
+    "assets.update",
+    "assets.lifecycle",
+    "assets.move",
+    "facilities.read",
+    "facilities.create",
+    "facilities.update",
+    "facilities.deactivate",
+    "vendors.read",
+    "vendors.create",
+    "vendors.update",
+    "vendors.deactivate",
+    "maintenance.read",
+    "maintenance.create",
+    "maintenance.update",
+    "maintenance.assign",
+    "maintenance.transition",
+    "maintenance.work",
+    "transactions.read",
+    "transactions.create",
+    "transactions.void",
+    "transactions.correct",
+    "financial_categories.read",
+    "financial_categories.create",
+    "financial_categories.update",
+    "financial_categories.deactivate",
+    "reports.operational.read",
+    "reports.operational.export",
+    "reports.financial.read",
+    "reports.financial.export",
+    "documents.read",
+    "documents.history.read",
+    "documents.upload",
+    "documents.update",
+    "documents.remove",
+    "documents.classify"
+  ],
+  "action_resource_kind": {
+    "overview.read": null,
+    "access.self.read": null,
+    "access.read": null,
+    "access.manage": null,
+    "assets.read": "asset",
+    "assets.value.read": "asset",
+    "assets.create": "asset",
+    "assets.update": "asset",
+    "assets.lifecycle": "asset",
+    "assets.move": "asset",
+    "facilities.read": "facility",
+    "facilities.create": "facility",
+    "facilities.update": "facility",
+    "facilities.deactivate": "facility",
+    "vendors.read": "vendor",
+    "vendors.create": "vendor",
+    "vendors.update": "vendor",
+    "vendors.deactivate": "vendor",
+    "maintenance.read": "task",
+    "maintenance.create": "task",
+    "maintenance.update": "task",
+    "maintenance.assign": "task",
+    "maintenance.transition": "task",
+    "maintenance.work": "task",
+    "transactions.read": "transaction",
+    "transactions.create": "transaction",
+    "transactions.void": "transaction",
+    "transactions.correct": "transaction",
+    "financial_categories.read": "financial_category",
+    "financial_categories.create": "financial_category",
+    "financial_categories.update": "financial_category",
+    "financial_categories.deactivate": "financial_category",
+    "reports.operational.read": null,
+    "reports.operational.export": null,
+    "reports.financial.read": null,
+    "reports.financial.export": null,
+    "documents.read": null,
+    "documents.history.read": null,
+    "documents.upload": null,
+    "documents.update": null,
+    "documents.remove": null,
+    "documents.classify": null
+  },
+  "roles": {
+    "parish_administrator": {
+      "label": "Parish Administrator",
+      "summary": "Manage parish records and Journey access.",
+      "capabilities": [
+        "overview.read",
+        "access.self.read",
+        "access.read",
+        "access.manage",
+        "assets.read",
+        "assets.value.read",
+        "assets.create",
+        "assets.update",
+        "assets.lifecycle",
+        "assets.move",
+        "facilities.read",
+        "facilities.create",
+        "facilities.update",
+        "facilities.deactivate",
+        "vendors.read",
+        "vendors.create",
+        "vendors.update",
+        "vendors.deactivate",
+        "maintenance.read",
+        "maintenance.create",
+        "maintenance.update",
+        "maintenance.assign",
+        "maintenance.transition",
+        "maintenance.work",
+        "transactions.read",
+        "transactions.create",
+        "transactions.void",
+        "transactions.correct",
+        "financial_categories.read",
+        "financial_categories.create",
+        "financial_categories.update",
+        "financial_categories.deactivate",
+        "reports.operational.read",
+        "reports.operational.export",
+        "reports.financial.read",
+        "reports.financial.export",
+        "documents.read",
+        "documents.history.read",
+        "documents.upload",
+        "documents.update",
+        "documents.remove",
+        "documents.classify"
+      ],
+      "navigation": [
+        "overview",
+        "assets",
+        "income-expenses",
+        "facilities",
+        "maintenance",
+        "vendors",
+        "reports",
+        "documents"
+      ],
+      "taskScope": "parish",
+      "documentWriteAudiences": [
+        "parish_operations",
+        "operations_management",
+        "finance",
+        "administrators"
+      ]
+    },
+    "parish_leadership": {
+      "label": "Parish Leadership",
+      "summary": "Review parish operations and finances without editing records.",
+      "capabilities": [
+        "overview.read",
+        "access.self.read",
+        "assets.read",
+        "facilities.read",
+        "vendors.read",
+        "maintenance.read",
+        "documents.read",
+        "reports.operational.read",
+        "reports.operational.export",
+        "transactions.read",
+        "financial_categories.read",
+        "reports.financial.read",
+        "reports.financial.export",
+        "documents.history.read",
+        "assets.value.read"
+      ],
+      "navigation": [
+        "overview",
+        "assets",
+        "income-expenses",
+        "facilities",
+        "maintenance",
+        "vendors",
+        "reports",
+        "documents"
+      ],
+      "taskScope": "parish",
+      "documentWriteAudiences": []
+    },
+    "treasurer": {
+      "label": "Treasurer",
+      "summary": "Record and review finances with operational context.",
+      "capabilities": [
+        "overview.read",
+        "access.self.read",
+        "assets.read",
+        "facilities.read",
+        "vendors.read",
+        "maintenance.read",
+        "documents.read",
+        "reports.operational.read",
+        "reports.operational.export",
+        "transactions.read",
+        "financial_categories.read",
+        "reports.financial.read",
+        "reports.financial.export",
+        "documents.history.read",
+        "assets.value.read",
+        "documents.upload",
+        "documents.update",
+        "documents.remove",
+        "transactions.create",
+        "transactions.void",
+        "transactions.correct",
+        "financial_categories.create",
+        "financial_categories.update",
+        "financial_categories.deactivate"
+      ],
+      "navigation": [
+        "overview",
+        "assets",
+        "income-expenses",
+        "facilities",
+        "maintenance",
+        "vendors",
+        "reports",
+        "documents"
+      ],
+      "taskScope": "parish",
+      "documentWriteAudiences": [
+        "finance"
+      ]
+    },
+    "operations_coordinator": {
+      "label": "Operations Coordinator",
+      "summary": "Manage facilities, assets, vendors and maintenance without ledger access.",
+      "capabilities": [
+        "overview.read",
+        "access.self.read",
+        "assets.read",
+        "facilities.read",
+        "vendors.read",
+        "maintenance.read",
+        "documents.read",
+        "reports.operational.read",
+        "reports.operational.export",
+        "assets.create",
+        "assets.update",
+        "assets.lifecycle",
+        "assets.move",
+        "facilities.create",
+        "facilities.update",
+        "facilities.deactivate",
+        "vendors.create",
+        "vendors.update",
+        "vendors.deactivate",
+        "maintenance.create",
+        "maintenance.update",
+        "maintenance.assign",
+        "maintenance.transition",
+        "maintenance.work",
+        "documents.upload",
+        "documents.update",
+        "documents.remove",
+        "assets.value.read"
+      ],
+      "navigation": [
+        "overview",
+        "assets",
+        "facilities",
+        "maintenance",
+        "vendors",
+        "reports",
+        "documents"
+      ],
+      "taskScope": "parish",
+      "documentWriteAudiences": [
+        "parish_operations",
+        "operations_management"
+      ]
+    },
+    "maintenance_team": {
+      "label": "Maintenance Team",
+      "summary": "Carry out assigned work and add its operational evidence.",
+      "capabilities": [
+        "overview.read",
+        "access.self.read",
+        "maintenance.read",
+        "maintenance.work",
+        "assets.read",
+        "facilities.read",
+        "vendors.read",
+        "documents.read",
+        "documents.upload"
+      ],
+      "navigation": [
+        "overview",
+        "maintenance",
+        "documents"
+      ],
+      "taskScope": "assigned",
+      "documentWriteAudiences": [
+        "parish_operations"
+      ]
+    },
+    "parish_viewer": {
+      "label": "Read-only Viewer",
+      "summary": "Read operational records and permitted documents without financial details.",
+      "capabilities": [
+        "overview.read",
+        "access.self.read",
+        "assets.read",
+        "facilities.read",
+        "vendors.read",
+        "maintenance.read",
+        "documents.read",
+        "reports.operational.read",
+        "reports.operational.export"
+      ],
+      "navigation": [
+        "overview",
+        "assets",
+        "facilities",
+        "maintenance",
+        "vendors",
+        "reports",
+        "documents"
+      ],
+      "taskScope": "parish",
+      "documentWriteAudiences": []
+    }
+  },
+  "document_audiences": [
+    "parish_operations",
+    "operations_management",
+    "finance",
+    "administrators"
+  ],
+  "profiles": [
+    {
+      "tenant_id": "1",
+      "principal_id": "9001",
+      "display_name": "Alex Morgan"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "9002",
+      "display_name": "Jordan Ellis"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "9003",
+      "display_name": "Sam Rivera"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "demo:leadership",
+      "display_name": "Fr. Nicholas Petrou"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "demo:treasurer",
+      "display_name": "Maria Georgiou"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "demo:viewer",
+      "display_name": "Elena Davis"
+    }
+  ],
+  "memberships": [
+    {
+      "tenant_id": "1",
+      "principal_id": "9001",
+      "role": "parish_administrator",
+      "status": "active"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "9002",
+      "role": "operations_coordinator",
+      "status": "active"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "9003",
+      "role": "maintenance_team",
+      "status": "active"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "demo:leadership",
+      "role": "parish_leadership",
+      "status": "active"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "demo:treasurer",
+      "role": "treasurer",
+      "status": "active"
+    },
+    {
+      "tenant_id": "1",
+      "principal_id": "demo:viewer",
+      "role": "parish_viewer",
+      "status": "active"
+    }
+  ],
+  "document_policies": [
+    {
+      "tenant_id": "1",
+      "document_id": "701",
+      "sha256": "4fdeda08fdab95ca93d79f84d809361f217dfbd4419cebc21f04d9c9d179ad24",
+      "audience": "finance",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "702",
+      "sha256": "243e7c33aeb1370c54ad7030b03909fefecb03a80e4a315767c39008723555e0",
+      "audience": "parish_operations",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "703",
+      "sha256": "176bb4221c94b3d582be0240f50130dd117b521dc0d05ccda608639e1f9a5469",
+      "audience": "parish_operations",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "704",
+      "sha256": "d58b893c39fe925e1dd8382ffe1a6abdd7f31dcf794f8ff9f0f4c181ac80d707",
+      "audience": "finance",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "705",
+      "sha256": "ad10dca67f561dc835473d0632c52289de23043bea130f5f23eba002ec4ad6fb",
+      "audience": "finance",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "706",
+      "sha256": "579b3d9e52f8ab0218c883b540cefe08681cfd76e04420a57747a3cc59015907",
+      "audience": "finance",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "707",
+      "sha256": "1ac87bcf7d98f6b34c3f291987dd8be2e02542647f04ea7370c1468dd19eadb4",
+      "audience": "parish_operations",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "708",
+      "sha256": "797972c862e093ed8c9d2d3a33f9afc2c4207fb1866cd2a6cd2bf0b0e6971471",
+      "audience": "parish_operations",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "709",
+      "sha256": "806309325c8a2e4844a59241bd570ab3d2987023983f2355e68e08fc6e9fbb15",
+      "audience": "parish_operations",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "710",
+      "sha256": "927764813a864f98af3627510d28a7ec8fb4eae409caa81140abaac4f2925be0",
+      "audience": "parish_operations",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "711",
+      "sha256": "6e87a4d9c4d6504251838a15e823e57211022543fd0873e944d7c5a9e6a19020",
+      "audience": "operations_management",
+      "source_version": "2026.11.04.1"
+    },
+    {
+      "tenant_id": "1",
+      "document_id": "712",
+      "sha256": "c6528296193a8c95f30b70173eb364e5a17a6e1f49647e8284dd0253542609c2",
+      "audience": "finance",
+      "source_version": "2026.11.04.1"
+    }
+  ],
+  "safe_operational_task_text": [
+    {
+      "tenant_id": "1",
+      "task_id": "509",
+      "source_version": "2026.11.04.1",
+      "source_description_sha256": "a17f0708bba341e981acdb8cbb1ce343b0da2cf72b3be5879e77d25ec8ff4fd5",
+      "description": "Service the Parish Hall HVAC unit and inspect operating temperatures. Completed October 22, 2026 by Garden State HVAC."
+    }
+  ]
+}

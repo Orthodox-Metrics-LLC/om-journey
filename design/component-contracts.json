@@ -1,0 +1,3137 @@
+{
+  "schemaVersion": "1.0.0",
+  "mode": "light",
+  "tokenSource": "tokens.json",
+  "copySource": "../content/ui-copy.json",
+  "familyCount": 12,
+  "variantPolicy": "Explicit complete visual variants are listed. Optional text/icon/content properties and responsive resizing do not multiply the variant set. No family exceeds 30 variants.",
+  "sharedRules": {
+    "radius": "Use card/control/dialog tokens rather than arbitrary per-page values.",
+    "focus": "2px dark-gold ring plus 2px white halo; maintain visible focus on light and navy backgrounds.",
+    "minimumHitArea": "44px by 44px, including controls drawn at 36px visual height.",
+    "loading": "Skeleton or pending state is real; no automatic fake success.",
+    "permission": "Read-only preset blocks mutation commands and hides/disables relevant controls.",
+    "motion": "Respect reduced motion. Use transitions for feedback only, not staged walkthrough completion."
+  },
+  "components": [
+    {
+      "name": "Button",
+      "figmaName": "Button",
+      "purpose": "Commit an explicit action or navigate using a real link.",
+      "anatomy": [
+        "container",
+        "optional leading icon",
+        "label",
+        "optional trailing icon or saving spinner"
+      ],
+      "defaultVariant": "primary/default",
+      "variants": [
+        {
+          "id": "primary/default",
+          "properties": {
+            "tone": "primary",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-primary",
+            "foregroundToken": "color.semantic.action-primary-text",
+            "borderToken": "color.semantic.action-primary",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "primary/hover",
+          "properties": {
+            "tone": "primary",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-primary-hover",
+            "foregroundToken": "color.semantic.action-primary-text",
+            "borderToken": "color.semantic.action-primary",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "primary/pressed",
+          "properties": {
+            "tone": "primary",
+            "state": "pressed"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-primary-pressed",
+            "foregroundToken": "color.semantic.action-primary-text",
+            "borderToken": "color.semantic.action-primary",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "primary/focus",
+          "properties": {
+            "tone": "primary",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-primary",
+            "foregroundToken": "color.semantic.action-primary-text",
+            "borderToken": "color.semantic.action-primary",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": true,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "primary/disabled",
+          "properties": {
+            "tone": "primary",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-disabled",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": true
+          }
+        },
+        {
+          "id": "primary/loading",
+          "properties": {
+            "tone": "primary",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-primary",
+            "foregroundToken": "color.semantic.action-primary-text",
+            "borderToken": "color.semantic.action-primary",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": true,
+            "disabled": true
+          }
+        },
+        {
+          "id": "secondary/default",
+          "properties": {
+            "tone": "secondary",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-secondary",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "secondary/hover",
+          "properties": {
+            "tone": "secondary",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-secondary-hover",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "secondary/pressed",
+          "properties": {
+            "tone": "secondary",
+            "state": "pressed"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-secondary-pressed",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "secondary/focus",
+          "properties": {
+            "tone": "secondary",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-secondary",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": true,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "secondary/disabled",
+          "properties": {
+            "tone": "secondary",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-disabled",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": true
+          }
+        },
+        {
+          "id": "secondary/loading",
+          "properties": {
+            "tone": "secondary",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-secondary",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": true,
+            "disabled": true
+          }
+        },
+        {
+          "id": "quiet/default",
+          "properties": {
+            "tone": "quiet",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.surface-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "quiet/hover",
+          "properties": {
+            "tone": "quiet",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.surface-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "quiet/pressed",
+          "properties": {
+            "tone": "quiet",
+            "state": "pressed"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.surface-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "quiet/focus",
+          "properties": {
+            "tone": "quiet",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.surface-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": true,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "quiet/disabled",
+          "properties": {
+            "tone": "quiet",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-disabled",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": true
+          }
+        },
+        {
+          "id": "quiet/loading",
+          "properties": {
+            "tone": "quiet",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.action-secondary-text",
+            "borderToken": "color.semantic.surface-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": true,
+            "disabled": true
+          }
+        },
+        {
+          "id": "danger/default",
+          "properties": {
+            "tone": "danger",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-danger",
+            "foregroundToken": "color.semantic.action-danger-text",
+            "borderToken": "color.semantic.action-danger",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "danger/hover",
+          "properties": {
+            "tone": "danger",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-danger-hover",
+            "foregroundToken": "color.semantic.action-danger-text",
+            "borderToken": "color.semantic.action-danger",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "danger/pressed",
+          "properties": {
+            "tone": "danger",
+            "state": "pressed"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-danger-hover",
+            "foregroundToken": "color.semantic.action-danger-text",
+            "borderToken": "color.semantic.action-danger",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "danger/focus",
+          "properties": {
+            "tone": "danger",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-danger",
+            "foregroundToken": "color.semantic.action-danger-text",
+            "borderToken": "color.semantic.action-danger",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": true,
+            "spinner": false,
+            "disabled": false
+          }
+        },
+        {
+          "id": "danger/disabled",
+          "properties": {
+            "tone": "danger",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-disabled",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": false,
+            "disabled": true
+          }
+        },
+        {
+          "id": "danger/loading",
+          "properties": {
+            "tone": "danger",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.action-danger",
+            "foregroundToken": "color.semantic.action-danger-text",
+            "borderToken": "color.semantic.action-danger",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "spinner": true,
+            "disabled": true
+          }
+        }
+      ],
+      "properties": {
+        "label": {
+          "type": "text",
+          "required": true
+        },
+        "icon": {
+          "type": "optional-instance",
+          "default": null
+        },
+        "size": {
+          "type": "enum",
+          "values": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "default": "md"
+        },
+        "as": {
+          "type": "enum",
+          "values": [
+            "button",
+            "link"
+          ],
+          "default": "button"
+        }
+      },
+      "sizing": {
+        "sm": {
+          "visualHeightToken": "layout.control-small",
+          "minimumHitAreaToken": "layout.tap-target"
+        },
+        "md": {
+          "visualHeightToken": "layout.control"
+        },
+        "lg": {
+          "visualHeightToken": "layout.control-large"
+        },
+        "horizontalPaddingToken": "space.4",
+        "gapToken": "space.2"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use native button or anchor semantics. Use aria-busy for pending actions; prevent duplicate invocation.",
+        "Icon-only buttons require an explicit accessible label; do not depend on tooltips."
+      ],
+      "responsive": {
+        "desktop": "Inline actions; primary precedes secondary.",
+        "mobile": "Allow full width and wrap action groups; preserve minimum 44px tap area."
+      },
+      "behavior": {
+        "activation": "Execute a command with a stable command ID. Remain pending until success/failure is known.",
+        "success": "Show persisted result and navigate to its stable record ID when appropriate.",
+        "failure": "Retain form state; expose retry using the same command identity.",
+        "cancel": "Never mutate a domain record."
+      },
+      "copyReferences": [
+        "actions",
+        "common.saving",
+        "common.retry"
+      ],
+      "variantCount": 24
+    },
+    {
+      "name": "Field",
+      "figmaName": "Field",
+      "purpose": "Collect typed values with explicit labels, help and actionable errors.",
+      "anatomy": [
+        "label",
+        "required or optional text",
+        "control",
+        "optional leading/trailing adornment",
+        "help text",
+        "error text"
+      ],
+      "defaultVariant": "text/default",
+      "variants": [
+        {
+          "id": "text/default",
+          "properties": {
+            "kind": "text",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "text/focus",
+          "properties": {
+            "kind": "text",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": true,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "text/error",
+          "properties": {
+            "kind": "text",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.status-danger-text",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": true,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "text/disabled",
+          "properties": {
+            "kind": "text",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "text/read_only",
+          "properties": {
+            "kind": "text",
+            "state": "read_only"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "select/default",
+          "properties": {
+            "kind": "select",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "select/focus",
+          "properties": {
+            "kind": "select",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": true,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "select/error",
+          "properties": {
+            "kind": "select",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.status-danger-text",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": true,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "select/disabled",
+          "properties": {
+            "kind": "select",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "select/read_only",
+          "properties": {
+            "kind": "select",
+            "state": "read_only"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "textarea/default",
+          "properties": {
+            "kind": "textarea",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "textarea/focus",
+          "properties": {
+            "kind": "textarea",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": true,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "textarea/error",
+          "properties": {
+            "kind": "textarea",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.status-danger-text",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": true,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "textarea/disabled",
+          "properties": {
+            "kind": "textarea",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "textarea/read_only",
+          "properties": {
+            "kind": "textarea",
+            "state": "read_only"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "file/default",
+          "properties": {
+            "kind": "file",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "file/focus",
+          "properties": {
+            "kind": "file",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": true,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "file/error",
+          "properties": {
+            "kind": "file",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.status-danger-text",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": true,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "file/disabled",
+          "properties": {
+            "kind": "file",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        },
+        {
+          "id": "file/read_only",
+          "properties": {
+            "kind": "file",
+            "state": "read_only"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-subtle",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-control",
+            "radiusToken": "radius.control",
+            "fontStyle": "body",
+            "focusRing": false,
+            "invalid": false,
+            "requiredLabelVisible": true
+          }
+        }
+      ],
+      "properties": {
+        "label": {
+          "type": "text",
+          "required": true
+        },
+        "inputType": {
+          "type": "enum",
+          "values": [
+            "text",
+            "search",
+            "email",
+            "tel",
+            "url",
+            "number",
+            "currency",
+            "date"
+          ],
+          "default": "text"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "helpText": {
+          "type": "optional-text"
+        },
+        "errorText": {
+          "type": "optional-text"
+        }
+      },
+      "sizing": {
+        "minimumControlHeightToken": "layout.control",
+        "paddingToken": "space.3",
+        "labelGapToken": "space.2",
+        "errorGapToken": "space.1"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Associate label with control; associate help/error IDs with aria-describedby. Set aria-invalid only for invalid values.",
+        "Placeholders never replace labels. Required fields use visible text and native required semantics.",
+        "On failed submission focus an error summary linked to fields; preserve entered values.",
+        "Select options are keyboard operable and use stable record IDs. File control remains a real keyboard-accessible input."
+      ],
+      "responsive": {
+        "desktop": "Use one or two columns only when related fields remain easy to scan.",
+        "mobile": "One column; body input text is 16px, labels stay visible."
+      },
+      "behavior": {
+        "validation": "Validate on blur and submit, then revalidate corrected invalid values. Async write errors do not clear values.",
+        "currency": "Positive transaction magnitude, at most two decimal places; integer cents internally. Asset acquisition value may be zero.",
+        "recordSelection": "Select active eligible records for new links; preserve visible historical inactive links. Validate tenant and association compatibility at command boundary.",
+        "file": "Accept real PDF, PNG, JPEG, TXT and CSV; demo limit 5 MB; metadata commits only with stored bytes.",
+        "readOnly": "Values remain selectable; commands cannot mutate."
+      },
+      "copyReferences": [
+        "validation",
+        "fields",
+        "documents.uploadHelp"
+      ],
+      "variantCount": 20
+    },
+    {
+      "name": "NavigationItem",
+      "figmaName": "NavigationItem",
+      "purpose": "Navigate one route while maintaining a single active module.",
+      "anatomy": [
+        "active rail or underline",
+        "line icon",
+        "label"
+      ],
+      "defaultVariant": "sidebar/idle",
+      "variants": [
+        {
+          "id": "sidebar/idle",
+          "properties": {
+            "scope": "sidebar",
+            "state": "idle"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "left"
+          }
+        },
+        {
+          "id": "sidebar/hover",
+          "properties": {
+            "scope": "sidebar",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-selected",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "left"
+          }
+        },
+        {
+          "id": "sidebar/focus",
+          "properties": {
+            "scope": "sidebar",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": true,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "left"
+          }
+        },
+        {
+          "id": "sidebar/selected",
+          "properties": {
+            "scope": "sidebar",
+            "state": "selected"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-selected",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": "color.semantic.accent-decoration",
+            "activeRailWidthToken": "border.width.active-rail",
+            "activeRailEdge": "left"
+          }
+        },
+        {
+          "id": "sidebar/disabled",
+          "properties": {
+            "scope": "sidebar",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.surface-page",
+            "radiusToken": "radius.control",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "left"
+          }
+        },
+        {
+          "id": "header/idle",
+          "properties": {
+            "scope": "header",
+            "state": "idle"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-header",
+            "foregroundToken": "color.semantic.text-inverse",
+            "borderToken": "color.semantic.surface-header",
+            "radiusToken": "radius.none",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "bottom"
+          }
+        },
+        {
+          "id": "header/hover",
+          "properties": {
+            "scope": "header",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-header",
+            "foregroundToken": "color.semantic.text-inverse",
+            "borderToken": "color.semantic.surface-header",
+            "radiusToken": "radius.none",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "bottom"
+          }
+        },
+        {
+          "id": "header/focus",
+          "properties": {
+            "scope": "header",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-header",
+            "foregroundToken": "color.semantic.text-inverse",
+            "borderToken": "color.semantic.surface-header",
+            "radiusToken": "radius.none",
+            "fontStyle": "label",
+            "focusRing": true,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "bottom"
+          }
+        },
+        {
+          "id": "header/selected",
+          "properties": {
+            "scope": "header",
+            "state": "selected"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-header",
+            "foregroundToken": "color.semantic.text-inverse",
+            "borderToken": "color.semantic.surface-header",
+            "radiusToken": "radius.none",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": "color.semantic.accent-decoration",
+            "activeRailWidthToken": "border.width.active-rail",
+            "activeRailEdge": "bottom"
+          }
+        },
+        {
+          "id": "header/disabled",
+          "properties": {
+            "scope": "header",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-header",
+            "foregroundToken": "color.semantic.text-inverse-secondary",
+            "borderToken": "color.semantic.surface-header",
+            "radiusToken": "radius.none",
+            "fontStyle": "label",
+            "focusRing": false,
+            "activeRailToken": null,
+            "activeRailWidthToken": null,
+            "activeRailEdge": "bottom"
+          }
+        }
+      ],
+      "sizing": {
+        "heightToken": "layout.control",
+        "gapToken": "space.3",
+        "paddingToken": "space.3"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use links with real hrefs, aria-current=\"page\" for the active destination, and a labeled nav landmark.",
+        "A collapsed icon-only menu keeps accessible names. Mobile menu button announces expanded state."
+      ],
+      "responsive": {
+        "desktop": "248px fixed sidebar under 72px header.",
+        "tablet": "Collapsible sidebar.",
+        "mobile": "Menu drawer with focus containment, close control and focus return; no permanent sidebar."
+      },
+      "behavior": {
+        "routeMatching": "Sidebar uses exact module routes including detail descendants. Header Assets maps to /assets; Finances to /income-expenses; Facilities is active on /facilities and /maintenance.",
+        "history": "Support refresh, back/forward and stable detail URLs. Restore local filters and scroll on return.",
+        "activeIndicator": "Header selection uses a gold bottom border with square corners. Sidebar selection uses a gold left rail and control-radius corners."
+      },
+      "copyReferences": [
+        "navigation"
+      ],
+      "variantCount": 10
+    },
+    {
+      "name": "StatusBadge",
+      "figmaName": "StatusBadge",
+      "purpose": "Show a lifecycle, condition or computed indicator using text and color.",
+      "anatomy": [
+        "optional line icon",
+        "label"
+      ],
+      "defaultVariant": "neutral/sm",
+      "variants": [
+        {
+          "id": "neutral/sm",
+          "properties": {
+            "tone": "neutral",
+            "size": "sm"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-neutral-bg",
+            "foregroundToken": "color.semantic.status-neutral-text",
+            "borderToken": "color.semantic.status-neutral-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "neutral/md",
+          "properties": {
+            "tone": "neutral",
+            "size": "md"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-neutral-bg",
+            "foregroundToken": "color.semantic.status-neutral-text",
+            "borderToken": "color.semantic.status-neutral-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "success/sm",
+          "properties": {
+            "tone": "success",
+            "size": "sm"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-success-bg",
+            "foregroundToken": "color.semantic.status-success-text",
+            "borderToken": "color.semantic.status-success-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "success/md",
+          "properties": {
+            "tone": "success",
+            "size": "md"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-success-bg",
+            "foregroundToken": "color.semantic.status-success-text",
+            "borderToken": "color.semantic.status-success-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "warning/sm",
+          "properties": {
+            "tone": "warning",
+            "size": "sm"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-warning-bg",
+            "foregroundToken": "color.semantic.status-warning-text",
+            "borderToken": "color.semantic.status-warning-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "warning/md",
+          "properties": {
+            "tone": "warning",
+            "size": "md"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-warning-bg",
+            "foregroundToken": "color.semantic.status-warning-text",
+            "borderToken": "color.semantic.status-warning-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "danger/sm",
+          "properties": {
+            "tone": "danger",
+            "size": "sm"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-danger-bg",
+            "foregroundToken": "color.semantic.status-danger-text",
+            "borderToken": "color.semantic.status-danger-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "danger/md",
+          "properties": {
+            "tone": "danger",
+            "size": "md"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-danger-bg",
+            "foregroundToken": "color.semantic.status-danger-text",
+            "borderToken": "color.semantic.status-danger-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "info/sm",
+          "properties": {
+            "tone": "info",
+            "size": "sm"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-info-bg",
+            "foregroundToken": "color.semantic.status-info-text",
+            "borderToken": "color.semantic.status-info-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        },
+        {
+          "id": "info/md",
+          "properties": {
+            "tone": "info",
+            "size": "md"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-info-bg",
+            "foregroundToken": "color.semantic.status-info-text",
+            "borderToken": "color.semantic.status-info-bg",
+            "radiusToken": "radius.pill",
+            "fontStyle": "label"
+          }
+        }
+      ],
+      "properties": {
+        "label": {
+          "type": "text",
+          "required": true
+        },
+        "icon": {
+          "type": "optional-instance"
+        },
+        "semanticKind": {
+          "type": "enum",
+          "values": [
+            "lifecycle",
+            "condition",
+            "computed-indicator"
+          ]
+        }
+      },
+      "sizing": {
+        "paddingHorizontalToken": "space.2",
+        "paddingVerticalToken": "space.1"
+      },
+      "accessibility": [
+        "Never encode meaning by color alone. Use visible labels and optional icons.",
+        "Badges are noninteractive; add a separate labeled action if filtering is required."
+      ],
+      "responsive": {
+        "all": "Wrap badge groups without truncating lifecycle or attention labels."
+      },
+      "behavior": {
+        "toneByValue": {
+          "active": "success",
+          "inactive": "neutral",
+          "good": "success",
+          "fair": "warning",
+          "poor": "danger",
+          "needs_repair": "warning",
+          "retired": "neutral",
+          "disposed": "neutral",
+          "open": "neutral",
+          "in_progress": "info",
+          "completed": "success",
+          "cancelled": "neutral",
+          "posted": "success",
+          "void": "neutral",
+          "overdue": "danger",
+          "due_this_week": "info",
+          "needs_attention": "warning"
+        },
+        "separation": "An In progress task may also show Overdue. An Active facility may also show Needs attention. Computed badges never become persisted lifecycle states."
+      },
+      "copyReferences": [
+        "statusLabels"
+      ],
+      "variantCount": 10
+    },
+    {
+      "name": "MetricCard",
+      "figmaName": "MetricCard",
+      "purpose": "Display a derived value with its scope and matching drill-down.",
+      "anatomy": [
+        "metric label",
+        "value",
+        "unit when needed",
+        "period or as-of context",
+        "optional applied-filter label",
+        "supporting description",
+        "optional drill-down affordance"
+      ],
+      "defaultVariant": "financial/default",
+      "variants": [
+        {
+          "id": "financial/default",
+          "properties": {
+            "kind": "financial",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "financial/hover",
+          "properties": {
+            "kind": "financial",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "financial/focus",
+          "properties": {
+            "kind": "financial",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": true,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "financial/loading",
+          "properties": {
+            "kind": "financial",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": true,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "financial/error",
+          "properties": {
+            "kind": "financial",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.status-danger-text"
+          }
+        },
+        {
+          "id": "operational/default",
+          "properties": {
+            "kind": "operational",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "operational/hover",
+          "properties": {
+            "kind": "operational",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "operational/focus",
+          "properties": {
+            "kind": "operational",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": true,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "operational/loading",
+          "properties": {
+            "kind": "operational",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": true,
+            "iconToken": "color.semantic.accent-text"
+          }
+        },
+        {
+          "id": "operational/error",
+          "properties": {
+            "kind": "operational",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "metric-value",
+            "skeleton": false,
+            "iconToken": "color.semantic.status-danger-text"
+          }
+        }
+      ],
+      "properties": {
+        "label": {
+          "type": "text",
+          "required": true
+        },
+        "value": {
+          "type": "formatted-derived-value",
+          "required": true
+        },
+        "context": {
+          "type": "text",
+          "required": true
+        },
+        "href": {
+          "type": "optional-route"
+        }
+      },
+      "sizing": {
+        "paddingToken": "space.6",
+        "gapToken": "space.2"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use one accessible link per clickable card, including metric label and context.",
+        "A skeleton is aria-hidden; the card region announces a concise loading/error state. Never display zero as a loading placeholder."
+      ],
+      "responsive": {
+        "desktop": "Three financial cards; allow four Overview cards.",
+        "mobile": "Single column or two only if long labels and values fit without clipping."
+      },
+      "behavior": {
+        "source": "Compute from shared selectors, never hardcode a visible count separately from underlying rows.",
+        "scope": "Financial period is global; register filters are local and visibly labeled; Overview finance shows full selected month. Operational date uses Nov 4, 2026.",
+        "drillDown": "Carry exact applicable period, status and filters to contributing records. Exclude void entries from posted totals.",
+        "quantity": "Distinguish asset record count from quantity and units."
+      },
+      "copyReferences": [
+        "metrics",
+        "context"
+      ],
+      "variantCount": 10
+    },
+    {
+      "name": "FacilityCard",
+      "figmaName": "FacilityCard",
+      "purpose": "Open a parish property and summarize linked operational context.",
+      "anatomy": [
+        "property line icon",
+        "facility name",
+        "type or short description",
+        "lifecycle badge",
+        "separate optional attention badge",
+        "asset/task/document counts",
+        "View facility link"
+      ],
+      "defaultVariant": "active/default",
+      "variants": [
+        {
+          "id": "active/default",
+          "properties": {
+            "appearance": "active",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "active",
+            "attentionBadge": false
+          }
+        },
+        {
+          "id": "active/hover",
+          "properties": {
+            "appearance": "active",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "active",
+            "attentionBadge": false
+          }
+        },
+        {
+          "id": "active/focus",
+          "properties": {
+            "appearance": "active",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": true,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "active",
+            "attentionBadge": false
+          }
+        },
+        {
+          "id": "active_attention/default",
+          "properties": {
+            "appearance": "active_attention",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "active",
+            "attentionBadge": true
+          }
+        },
+        {
+          "id": "active_attention/hover",
+          "properties": {
+            "appearance": "active_attention",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "active",
+            "attentionBadge": true
+          }
+        },
+        {
+          "id": "active_attention/focus",
+          "properties": {
+            "appearance": "active_attention",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": true,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "active",
+            "attentionBadge": true
+          }
+        },
+        {
+          "id": "inactive/default",
+          "properties": {
+            "appearance": "inactive",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "inactive",
+            "attentionBadge": false
+          }
+        },
+        {
+          "id": "inactive/hover",
+          "properties": {
+            "appearance": "inactive",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": false,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "inactive",
+            "attentionBadge": false
+          }
+        },
+        {
+          "id": "inactive/focus",
+          "properties": {
+            "appearance": "inactive",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "focusRing": true,
+            "fontStyle": "section-title",
+            "lifecycleBadge": "inactive",
+            "attentionBadge": false
+          }
+        },
+        {
+          "id": "loading",
+          "properties": {
+            "appearance": "loading",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "skeleton": true
+          }
+        }
+      ],
+      "sizing": {
+        "paddingToken": "space.6",
+        "gapToken": "space.3"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use a named link for the destination; avoid nested buttons inside a whole-card button.",
+        "Expose counts with entity names, such as 2 open tasks; never rely on icon-only numbers."
+      ],
+      "responsive": {
+        "desktop": "Three-column grid when space allows, naturally wrapping five initial facilities.",
+        "tablet": "Two columns.",
+        "mobile": "One column."
+      },
+      "behavior": {
+        "source": "Resolve counts from shared records. Open tasks include open and in_progress; document count excludes soft-deleted documents.",
+        "attention": "Computed separately from active/inactive lifecycle.",
+        "navigation": "Open /facilities/:id. Detail tabs show shared records with facility prefilled on contextual create actions.",
+        "inactivation": "Block while active assets or unresolved tasks remain; offer dependency links."
+      },
+      "copyReferences": [
+        "pages.facilities",
+        "metrics.facilities",
+        "facilities"
+      ],
+      "variantCount": 10
+    },
+    {
+      "name": "PageHeader",
+      "figmaName": "PageHeader",
+      "purpose": "Orient the visitor and make the module\u2019s main action easy to find.",
+      "anatomy": [
+        "breadcrumb",
+        "h1 title",
+        "subtitle",
+        "optional context label",
+        "primary action",
+        "optional secondary actions"
+      ],
+      "defaultVariant": "wide/with_action/default",
+      "variants": [
+        {
+          "id": "wide/with_action/default",
+          "properties": {
+            "layout": "wide",
+            "action": "with_action",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title",
+            "skeleton": false
+          }
+        },
+        {
+          "id": "wide/with_action/loading",
+          "properties": {
+            "layout": "wide",
+            "action": "with_action",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title",
+            "skeleton": true
+          }
+        },
+        {
+          "id": "wide/without_action/default",
+          "properties": {
+            "layout": "wide",
+            "action": "without_action",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title",
+            "skeleton": false
+          }
+        },
+        {
+          "id": "wide/without_action/loading",
+          "properties": {
+            "layout": "wide",
+            "action": "without_action",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title",
+            "skeleton": true
+          }
+        },
+        {
+          "id": "compact/with_action/default",
+          "properties": {
+            "layout": "compact",
+            "action": "with_action",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title-compact",
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/with_action/loading",
+          "properties": {
+            "layout": "compact",
+            "action": "with_action",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title-compact",
+            "skeleton": true
+          }
+        },
+        {
+          "id": "compact/without_action/default",
+          "properties": {
+            "layout": "compact",
+            "action": "without_action",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title-compact",
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/without_action/loading",
+          "properties": {
+            "layout": "compact",
+            "action": "without_action",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-page",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.surface-page",
+            "fontStyle": "page-title-compact",
+            "skeleton": true
+          }
+        }
+      ],
+      "sizing": {
+        "bottomGapToken": "space.6",
+        "internalGapToken": "space.2"
+      },
+      "accessibility": [
+        "Exactly one h1 per route; title and breadcrumb identify the current record or module.",
+        "Loading a route sets an informative document title and moves focus only after intentional navigation, not background refresh."
+      ],
+      "responsive": {
+        "desktop": "Title/subtitle left, primary action right.",
+        "mobile": "Stack title and actions; preserve meaningful label text, use compact typography."
+      },
+      "behavior": {
+        "permissions": "Hide unavailable creation action in read-only view and display the preset notice; command boundary still enforces denial.",
+        "context": "State period/as-of context near metrics and tables. Breadcrumbs use actual routes."
+      },
+      "copyReferences": [
+        "pages",
+        "context"
+      ],
+      "variantCount": 8
+    },
+    {
+      "name": "TableRow",
+      "figmaName": "TableRow",
+      "purpose": "Show a record with a stable linked identity and aligned fields.",
+      "anatomy": [
+        "primary linked cell",
+        "typed data cells",
+        "status/indicator cells",
+        "optional overflow menu"
+      ],
+      "defaultVariant": "comfortable/default",
+      "variants": [
+        {
+          "id": "comfortable/default",
+          "properties": {
+            "density": "comfortable",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "comfortable/hover",
+          "properties": {
+            "density": "comfortable",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "comfortable/focus",
+          "properties": {
+            "density": "comfortable",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": true,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "comfortable/selected",
+          "properties": {
+            "density": "comfortable",
+            "state": "selected"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "comfortable/disabled",
+          "properties": {
+            "density": "comfortable",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "comfortable/loading",
+          "properties": {
+            "density": "comfortable",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": true
+          }
+        },
+        {
+          "id": "compact/default",
+          "properties": {
+            "density": "compact",
+            "state": "default"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/hover",
+          "properties": {
+            "density": "compact",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/focus",
+          "properties": {
+            "density": "compact",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": true,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/selected",
+          "properties": {
+            "density": "compact",
+            "state": "selected"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-selected",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/disabled",
+          "properties": {
+            "density": "compact",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": false
+          }
+        },
+        {
+          "id": "compact/loading",
+          "properties": {
+            "density": "compact",
+            "state": "loading"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "table",
+            "focusRing": false,
+            "skeleton": true
+          }
+        }
+      ],
+      "sizing": {
+        "comfortableHeightToken": "layout.table-row",
+        "compactHeightToken": "layout.table-row-compact",
+        "cellPaddingToken": "space.4"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use semantic table, caption, header cells and scope. Sort controls announce aria-sort.",
+        "Primary record name is a real link; overflow menu has record-specific accessible name. Do not make every cell a focus target.",
+        "Announce result count after committed filtering without repeatedly interrupting typing."
+      ],
+      "responsive": {
+        "desktop": "Align numeric quantities and currency consistently; keep header labels visible.",
+        "mobile": "Use horizontally scrollable labeled table or record cards that repeat field labels; preserve all required data and actions."
+      },
+      "behavior": {
+        "filters": "Search, filters, clear filters, stable sort and matching result count. View all opens complete register.",
+        "selected": "Selection is a presentation state only; does not mutate record lifecycle.",
+        "errors": "Show an error region with retry instead of fabricated empty rows.",
+        "history": "Historical inactive/void/removed references remain readable."
+      },
+      "copyReferences": [
+        "table",
+        "common",
+        "emptyStates"
+      ],
+      "variantCount": 12
+    },
+    {
+      "name": "Tabs",
+      "figmaName": "Tabs",
+      "purpose": "Switch related views without creating duplicate record datasets.",
+      "anatomy": [
+        "tab list",
+        "tab label",
+        "optional count",
+        "selected underline",
+        "tab panel"
+      ],
+      "defaultVariant": "detail/selected",
+      "variants": [
+        {
+          "id": "page/idle",
+          "properties": {
+            "kind": "page",
+            "state": "idle"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": false
+          }
+        },
+        {
+          "id": "page/hover",
+          "properties": {
+            "kind": "page",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": false
+          }
+        },
+        {
+          "id": "page/focus",
+          "properties": {
+            "kind": "page",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": true,
+            "selected": false
+          }
+        },
+        {
+          "id": "page/selected",
+          "properties": {
+            "kind": "page",
+            "state": "selected"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-selected",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": true
+          }
+        },
+        {
+          "id": "page/disabled",
+          "properties": {
+            "kind": "page",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": false
+          }
+        },
+        {
+          "id": "detail/idle",
+          "properties": {
+            "kind": "detail",
+            "state": "idle"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": false
+          }
+        },
+        {
+          "id": "detail/hover",
+          "properties": {
+            "kind": "detail",
+            "state": "hover"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": false
+          }
+        },
+        {
+          "id": "detail/focus",
+          "properties": {
+            "kind": "detail",
+            "state": "focus"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": true,
+            "selected": false
+          }
+        },
+        {
+          "id": "detail/selected",
+          "properties": {
+            "kind": "detail",
+            "state": "selected"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-selected",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": true
+          }
+        },
+        {
+          "id": "detail/disabled",
+          "properties": {
+            "kind": "detail",
+            "state": "disabled"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-disabled",
+            "borderToken": "color.semantic.border-panel",
+            "fontStyle": "label",
+            "focusRing": false,
+            "selected": false
+          }
+        }
+      ],
+      "sizing": {
+        "minimumHeightToken": "layout.control",
+        "gapToken": "space.2"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use tablist/tab/tabpanel semantics, aria-selected and matching IDs.",
+        "Arrow keys move among tabs; Home/End supported. Use manual activation if panel loading is asynchronous; Enter/Space activates."
+      ],
+      "responsive": {
+        "all": "Horizontal overflow for long tab sets, visible selected tab and touch scrolling; never truncate required labels to ambiguous words."
+      },
+      "behavior": {
+        "facilityTabs": [
+          "Overview",
+          "Assets",
+          "Maintenance",
+          "Documents",
+          "Financial activity"
+        ],
+        "persistence": "Keep selected tab, view filters and scroll in route/view state. Contextual creation returns to the corresponding linked tab after save.",
+        "counts": "Computed from the same shared records displayed in each panel."
+      },
+      "copyReferences": [
+        "tabs"
+      ],
+      "variantCount": 10
+    },
+    {
+      "name": "EmptyState",
+      "figmaName": "EmptyState",
+      "purpose": "Explain why content is absent and offer one useful next action.",
+      "anatomy": [
+        "optional line illustration/icon",
+        "heading",
+        "explanation",
+        "one primary recovery action",
+        "optional secondary action"
+      ],
+      "defaultVariant": "empty/panel",
+      "variants": [
+        {
+          "id": "empty/panel",
+          "properties": {
+            "kind": "empty",
+            "layout": "panel"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "empty/inline",
+          "properties": {
+            "kind": "empty",
+            "layout": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "no_results/panel",
+          "properties": {
+            "kind": "no_results",
+            "layout": "panel"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "no_results/inline",
+          "properties": {
+            "kind": "no_results",
+            "layout": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "not_found/panel",
+          "properties": {
+            "kind": "not_found",
+            "layout": "panel"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "not_found/inline",
+          "properties": {
+            "kind": "not_found",
+            "layout": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "permission_denied/panel",
+          "properties": {
+            "kind": "permission_denied",
+            "layout": "panel"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "permission_denied/inline",
+          "properties": {
+            "kind": "permission_denied",
+            "layout": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "storage_unavailable/panel",
+          "properties": {
+            "kind": "storage_unavailable",
+            "layout": "panel"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "storage_unavailable/inline",
+          "properties": {
+            "kind": "storage_unavailable",
+            "layout": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-secondary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.card",
+            "fontStyle": "body"
+          }
+        }
+      ],
+      "sizing": {
+        "paddingToken": "space.8",
+        "gapToken": "space.3"
+      },
+      "accessibility": [
+        "Use heading hierarchy and textual explanation. Decorative graphics are aria-hidden.",
+        "Only announce changes caused by user filters or recovery; do not trap focus."
+      ],
+      "responsive": {
+        "all": "Centered compact content; actions wrap or stack."
+      },
+      "behavior": {
+        "empty": "Offer contextual create/upload action only with administrator access.",
+        "no_results": "Offer Clear filters; preserve search values until activated.",
+        "not_found": "Offer Back to register; never silently create a replacement record.",
+        "permission_denied": "Explain read-only demo view; optional Switch demo view action stays in Demo menu.",
+        "storage_unavailable": "State session-only mode honestly and expose recovery. This is different from a truly empty dataset."
+      },
+      "copyReferences": [
+        "emptyStates",
+        "errors"
+      ],
+      "variantCount": 10
+    },
+    {
+      "name": "ConfirmDialog",
+      "figmaName": "ConfirmDialog",
+      "purpose": "Review an explicit consequential operation and its affected records before committing.",
+      "anatomy": [
+        "dialog title",
+        "plain-language consequence",
+        "record summary",
+        "optional dependency list or required reason",
+        "inline failure",
+        "Cancel",
+        "specific commit action"
+      ],
+      "defaultVariant": "discard/ready",
+      "variants": [
+        {
+          "id": "discard/ready",
+          "properties": {
+            "intent": "discard",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "discard/pending",
+          "properties": {
+            "intent": "discard",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "discard/error",
+          "properties": {
+            "intent": "discard",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        },
+        {
+          "id": "reset/ready",
+          "properties": {
+            "intent": "reset",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "reset/pending",
+          "properties": {
+            "intent": "reset",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "reset/error",
+          "properties": {
+            "intent": "reset",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        },
+        {
+          "id": "record_lifecycle/ready",
+          "properties": {
+            "intent": "record_lifecycle",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "record_lifecycle/pending",
+          "properties": {
+            "intent": "record_lifecycle",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "record_lifecycle/error",
+          "properties": {
+            "intent": "record_lifecycle",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        },
+        {
+          "id": "void_entry/ready",
+          "properties": {
+            "intent": "void_entry",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "void_entry/pending",
+          "properties": {
+            "intent": "void_entry",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "void_entry/error",
+          "properties": {
+            "intent": "void_entry",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        },
+        {
+          "id": "asset_move/ready",
+          "properties": {
+            "intent": "asset_move",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "asset_move/pending",
+          "properties": {
+            "intent": "asset_move",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "asset_move/error",
+          "properties": {
+            "intent": "asset_move",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        },
+        {
+          "id": "facility_inactivate/ready",
+          "properties": {
+            "intent": "facility_inactivate",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "facility_inactivate/pending",
+          "properties": {
+            "intent": "facility_inactivate",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "facility_inactivate/error",
+          "properties": {
+            "intent": "facility_inactivate",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        },
+        {
+          "id": "task_reopen/ready",
+          "properties": {
+            "intent": "task_reopen",
+            "state": "ready"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "task_reopen/pending",
+          "properties": {
+            "intent": "task_reopen",
+            "state": "pending"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": true,
+            "errorVisible": false
+          }
+        },
+        {
+          "id": "task_reopen/error",
+          "properties": {
+            "intent": "task_reopen",
+            "state": "error"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.surface-panel",
+            "foregroundToken": "color.semantic.text-primary",
+            "borderToken": "color.semantic.border-panel",
+            "radiusToken": "radius.dialog",
+            "fontStyle": "body",
+            "busy": false,
+            "errorVisible": true
+          }
+        }
+      ],
+      "sizing": {
+        "widthToken": "layout.dialog",
+        "maxWidth": "calc(100vw - 32px)",
+        "paddingToken": "space.6",
+        "gapToken": "space.4"
+      },
+      "accessibility": [
+        "Every interactive control has an accessible name and a visible keyboard focus indicator.",
+        "Focus uses border.width.focus with color.semantic.focus-ring and color.semantic.focus-halo.",
+        "A disabled visual state matches actual command availability; styling alone never authorizes or blocks a mutation.",
+        "Use modal dialog semantics with title/description association, focus containment and focus return.",
+        "Place initial focus on the least destructive reasonable control for reset/void/discard.",
+        "Escape cancels only before commit begins. Pending operations cannot be dismissed into a misleading success state."
+      ],
+      "responsive": {
+        "desktop": "Centered dialog.",
+        "mobile": "Fit viewport with internal scroll; action bar remains reachable and labels wrap."
+      },
+      "behavior": {
+        "discard": "Cancel keeps edits; Discard changes leaves without mutating.",
+        "reset": "Confirm clears only the demo namespace and restores seed records, file bytes, filters, date context, access preview and walkthrough progress.",
+        "record_lifecycle": "Retire/dispose/inactivate/soft-delete preserve history; explain exact selected operation.",
+        "void_entry": "Require reason. Preserve posted content and evidence; exclude voided record from totals only after atomic success.",
+        "asset_move": "Preview unresolved tasks affected. Explicitly reconcile asset and those task facility links atomically. Preserve completed/cancelled task and document context.",
+        "facility_inactivate": "If active assets or unresolved tasks exist, disable commit and link to those dependencies.",
+        "task_reopen": "Resolve inactive facility and current asset-location compatibility before changing to open and clearing completed_at atomically.",
+        "retry": "Retain all inputs; reuse command identity. Invoice correction retries use voided transaction ID and return the same replacement."
+      },
+      "copyReferences": [
+        "confirmations",
+        "validation",
+        "errors"
+      ],
+      "variantCount": 21
+    },
+    {
+      "name": "Notice",
+      "figmaName": "Notice",
+      "purpose": "Communicate a truthful state, completed result or recoverable failure.",
+      "anatomy": [
+        "meaningful icon",
+        "heading or concise message",
+        "optional supporting text",
+        "optional action",
+        "optional dismiss control"
+      ],
+      "defaultVariant": "info/inline",
+      "variants": [
+        {
+          "id": "info/inline",
+          "properties": {
+            "tone": "info",
+            "placement": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-info-bg",
+            "foregroundToken": "color.semantic.status-info-text",
+            "borderToken": "color.semantic.status-info-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "info/banner",
+          "properties": {
+            "tone": "info",
+            "placement": "banner"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-info-bg",
+            "foregroundToken": "color.semantic.status-info-text",
+            "borderToken": "color.semantic.status-info-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "info/toast",
+          "properties": {
+            "tone": "info",
+            "placement": "toast"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-info-bg",
+            "foregroundToken": "color.semantic.status-info-text",
+            "borderToken": "color.semantic.status-info-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "success/inline",
+          "properties": {
+            "tone": "success",
+            "placement": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-success-bg",
+            "foregroundToken": "color.semantic.status-success-text",
+            "borderToken": "color.semantic.status-success-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "success/banner",
+          "properties": {
+            "tone": "success",
+            "placement": "banner"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-success-bg",
+            "foregroundToken": "color.semantic.status-success-text",
+            "borderToken": "color.semantic.status-success-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "success/toast",
+          "properties": {
+            "tone": "success",
+            "placement": "toast"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-success-bg",
+            "foregroundToken": "color.semantic.status-success-text",
+            "borderToken": "color.semantic.status-success-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "warning/inline",
+          "properties": {
+            "tone": "warning",
+            "placement": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-warning-bg",
+            "foregroundToken": "color.semantic.status-warning-text",
+            "borderToken": "color.semantic.status-warning-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "warning/banner",
+          "properties": {
+            "tone": "warning",
+            "placement": "banner"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-warning-bg",
+            "foregroundToken": "color.semantic.status-warning-text",
+            "borderToken": "color.semantic.status-warning-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "warning/toast",
+          "properties": {
+            "tone": "warning",
+            "placement": "toast"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-warning-bg",
+            "foregroundToken": "color.semantic.status-warning-text",
+            "borderToken": "color.semantic.status-warning-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "danger/inline",
+          "properties": {
+            "tone": "danger",
+            "placement": "inline"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-danger-bg",
+            "foregroundToken": "color.semantic.status-danger-text",
+            "borderToken": "color.semantic.status-danger-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "danger/banner",
+          "properties": {
+            "tone": "danger",
+            "placement": "banner"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-danger-bg",
+            "foregroundToken": "color.semantic.status-danger-text",
+            "borderToken": "color.semantic.status-danger-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        },
+        {
+          "id": "danger/toast",
+          "properties": {
+            "tone": "danger",
+            "placement": "toast"
+          },
+          "style": {
+            "backgroundToken": "color.semantic.status-danger-bg",
+            "foregroundToken": "color.semantic.status-danger-text",
+            "borderToken": "color.semantic.status-danger-bg",
+            "radiusToken": "radius.control",
+            "fontStyle": "body"
+          }
+        }
+      ],
+      "sizing": {
+        "paddingToken": "space.3",
+        "gapToken": "space.2"
+      },
+      "accessibility": [
+        "Use role=status/aria-live=polite for nonurgent confirmations and role=alert for blocking errors.",
+        "Do not automatically move focus to toasts. Persistent actionable notices do not vanish before they can be read.",
+        "Dismiss control has accessible name; never dismiss the only available error explanation while inputs remain invalid."
+      ],
+      "responsive": {
+        "all": "Messages wrap; toast width fits mobile viewport with safe margins and does not cover the focused form control."
+      },
+      "behavior": {
+        "success": "Only after persistence or supported operation confirms success. Out-of-month entry offers View in [month].",
+        "storage": "Persistent banner distinguishes browser-saved demo data from session-only fallback.",
+        "readonly": "Display read-only preset without suggesting production authorization exists.",
+        "download": "Say Download started only after real file bytes are handed to the browser. Never claim disk save is verified.",
+        "print": "Open real printable content; Print / Save as PDF invokes browser print. Never fake a PDF download."
+      },
+      "copyReferences": [
+        "success",
+        "errors",
+        "demo",
+        "reports"
+      ],
+      "variantCount": 12
+    }
+  ]
+}

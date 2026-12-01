@@ -1,0 +1,78 @@
+# Run OM Journey locally
+
+This is the existing OM Journey operations app expanded with a fictional Orthodox parish ChMS. It is a plain-local React/Vite project. No production deployment, live parish integration or managed hosting is configured.
+
+## Current Windows working copy
+
+The source is at `C:\Users\npars\OneDrive\Documents\manus-latest\.work\om-journey\source`. The requested preview runs at **http://192.168.1.77:5188/parish**. Original operations remain at `/overview` and in the sidebar. The upper-right fictional role selector provides nine ChMS views. It is not a sign-in screen and has no production credentials.
+
+To start it after the current preview has stopped, open PowerShell in the source directory and run:
+
+```powershell
+node node_modules\vite\bin\vite.js --host 192.168.1.77 --port 5188 --strictPort
+```
+
+Do not start a second server if port 5188 already has this preview. The address must belong to the computer running Vite. Windows firewall and LAN access remain the computer owner's configuration; this handoff does not modify them.
+
+## Install the source package on another computer
+
+Extract the complete source archive into its own directory. Keep the top-level files, hidden `.figma` configuration, `public/`, `data/`, `server/`, `src/` and `validation/` together. The archive contains source and fictional sample assets, not dependencies or live browser data.
+
+The implementation was tested with Node **24.20.0**, pnpm **10.34.3**, TypeScript **5.9.3** and Vite **8.0.5**. Install a compatible Node 24 runtime using your normal installation process. Use the pinned package manager and lockfile:
+
+```powershell
+npm exec --yes --package=pnpm@10.34.3 -- pnpm install --frozen-lockfile --ignore-scripts
+npm exec --yes --package=pnpm@10.34.3 -- pnpm run typecheck
+npm exec --yes --package=pnpm@10.34.3 -- pnpm test
+npm exec --yes --package=pnpm@10.34.3 -- pnpm run build
+```
+
+The same commands work in a Linux shell. No global pnpm replacement is necessary. On the current Windows working copy, the existing Corepack installation and task-local cache can also run `corepack.cmd pnpm@10.34.3`.
+
+For loopback-only development on the new machine:
+
+```powershell
+npm exec --yes --package=pnpm@10.34.3 -- pnpm exec vite --host 127.0.0.1 --port 5188 --strictPort
+```
+
+For LAN access, replace `127.0.0.1` with that machine's actual LAN IP. Do not expose this demonstration directly to the internet. Vite's development server is not a production deployment architecture.
+
+## Two persistence stores — preserve both
+
+Original operations use browser IndexedDB `om-journey-demo-v1`, schema 3, with real sample/uploaded file blobs. They are tied to the browser profile and origin. A different host, port, browser or browser profile has a different operations store. The LAN crypto repair preserves SHA-256 checks on plain HTTP without resetting this database.
+
+New ChMS records use `.data/chms-demo.json` on the computer running Vite. Commands are serialized and atomically replace the JSON file; the previous version is `.data/chms-demo.json.backup`. New seeds are created only when no file exists. Corrupt data fails closed rather than being deleted or reseeded. A bounded Windows rename retry handles transient file locks without deleting the committed file. This is single-process demonstration storage, not a multi-user production database.
+
+Source archives deliberately exclude both live stores. To preserve ChMS demo changes separately, stop its Vite process, then copy both JSON files to a safe local backup. Operational browser changes and uploaded blobs require a separate browser/IndexedDB backup/export process; the source ZIP does not capture them. The original operations reset control affects its original demo namespace, not the ChMS JSON file. Do not use it as a combined backup or reset operation.
+
+`OM_CHMS_STORAGE_PATH` can select an isolated ChMS JSON file for tests. Do not point test runs at the user's main `.data` file. The supplied browser test manages its own origin and temporary file.
+
+## Validation and browser acceptance
+
+`pnpm test` includes all original and ChMS service, privacy, money, workbook and HTTP/persistence suites. The original seed validator needs Python 3 with the `tzdata` package on Windows:
+
+Create a project-local Python environment on Windows if needed (the only additional validator dependency is the pinned timezone data):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r validation\requirements.txt
+.\.venv\Scripts\python.exe validation\validate_seed.py --require-files
+```
+
+On Linux, use `.venv/bin/python` instead of the Windows Scripts path.
+
+In the current task's working copy, its prepared virtual environment is `..\.tooling\python\Scripts\python.exe`; the package's inherited `validate:data` script uses `python3` and may not resolve on Windows.
+
+The browser acceptance runner uses the installed Chrome by default, creates a fresh browser context, starts Vite at `127.0.0.1:5189` with isolated ChMS storage, and stops that test server when finished:
+
+```powershell
+npm exec --yes --package=pnpm@10.34.3 -- pnpm run test:browser
+```
+
+Chrome must be installed. Set `CHMS_TEST_BROWSER=msedge` to use an installed Edge, or `CHMS_TEST_PORT` to select another free isolated port. Results, fictional screenshots and actual worksheet/CSV downloads are written under `validation/browser-artifacts/`. This does not reset or mutate the normal LAN preview's IndexedDB or ChMS store.
+
+## Important demonstration boundaries
+
+All parish names and records are fictional. Role headers are intentionally user-selectable demo identity, not authentication. Payments, email, SMS, recurring delivery, website publication and external record authorization are labeled simulations/adapters. Scheduled communications run only through an authorized manual queue command. Calendar fixtures are not an authoritative liturgical calendar. Journey stores authorized opaque OM Records references, not competing sacramental registers. Management reports are not double-entry general-ledger or certified fund accounting.
+
+See `docs/feature-matrix.md`, `docs/workflow-verification.md`, `docs/production-readiness.md`, `docs/preservation-report.md` and the eight `docs/modules/` documents for implementation evidence and remaining work.

@@ -1,0 +1,180 @@
+{
+  "check": "Reference policy applied to the reviewed complete seed graph",
+  "date": "2026-11-04",
+  "status": "PASS",
+  "environment": {
+    "node": "v24.22.1"
+  },
+  "sourceSeedVersion": "2026.11.04.1",
+  "sourceSeedSha256": "2bdaef14409306410deace52c19c8a845ee00a53d943b01f549288c44f962a03",
+  "results": [
+    {
+      "principalId": "9001",
+      "role": "parish_administrator",
+      "documentIds": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707",
+        "708",
+        "709",
+        "710",
+        "711",
+        "712"
+      ],
+      "taskIds": [
+        "501",
+        "502",
+        "503",
+        "504",
+        "505",
+        "506",
+        "507",
+        "508",
+        "509",
+        "510",
+        "511",
+        "512"
+      ],
+      "status": "PASS"
+    },
+    {
+      "principalId": "9002",
+      "role": "operations_coordinator",
+      "documentIds": [
+        "702",
+        "703",
+        "707",
+        "708",
+        "709",
+        "710",
+        "711"
+      ],
+      "taskIds": [
+        "501",
+        "502",
+        "503",
+        "504",
+        "505",
+        "506",
+        "507",
+        "508",
+        "509",
+        "510",
+        "511",
+        "512"
+      ],
+      "status": "PASS"
+    },
+    {
+      "principalId": "9003",
+      "role": "maintenance_team",
+      "documentIds": [
+        "709"
+      ],
+      "taskIds": [
+        "502",
+        "506",
+        "511"
+      ],
+      "status": "PASS"
+    },
+    {
+      "principalId": "demo:leadership",
+      "role": "parish_leadership",
+      "documentIds": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707",
+        "708",
+        "709",
+        "710",
+        "711",
+        "712"
+      ],
+      "taskIds": [
+        "501",
+        "502",
+        "503",
+        "504",
+        "505",
+        "506",
+        "507",
+        "508",
+        "509",
+        "510",
+        "511",
+        "512"
+      ],
+      "status": "PASS"
+    },
+    {
+      "principalId": "demo:treasurer",
+      "role": "treasurer",
+      "documentIds": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707",
+        "708",
+        "709",
+        "710",
+        "711",
+        "712"
+      ],
+      "taskIds": [
+        "501",
+        "502",
+        "503",
+        "504",
+        "505",
+        "506",
+        "507",
+        "508",
+        "509",
+        "510",
+        "511",
+        "512"
+      ],
+      "status": "PASS"
+    },
+    {
+      "principalId": "demo:viewer",
+      "role": "parish_viewer",
+      "documentIds": [
+        "702",
+        "703",
+        "707",
+        "708",
+        "709",
+        "710"
+      ],
+      "taskIds": [
+        "501",
+        "502",
+        "503",
+        "504",
+        "505",
+        "506",
+        "507",
+        "508",
+        "509",
+        "510",
+        "511",
+        "512"
+      ],
+      "status": "PASS"
+    }
+  ],
+  "limits": "Uses the earlier reviewed seed and pure policy functions, not the newly repaired Make application. No actual blobs, safe UI DTOs, browser interactions or persistence integration are tested here."
+}

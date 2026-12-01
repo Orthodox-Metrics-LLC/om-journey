@@ -1,0 +1,12 @@
+PASS: 2433 checks executed; 0 failures.
+Entity counts: oj_tenants=1, oj_facilities=5, oj_assets=12, oj_vendors=8, oj_financial_categories=9, oj_maintenance_tasks=12, oj_transactions=31, oj_documents=12
+Operational as of 2026-11-04: 8 open; 2 overdue; 5 due 2026-11-02�2026-11-08; 1 completed in November.
+2026-05: income USD 20500.00; expenses USD 14200.00; net USD 6300.00; 2 posted rows.
+2026-06: income USD 24200.00; expenses USD 15600.00; net USD 8600.00; 2 posted rows.
+2026-07: income USD 22100.00; expenses USD 14700.00; net USD 7400.00; 2 posted rows.
+2026-08: income USD 26300.00; expenses USD 18100.00; net USD 8200.00; 2 posted rows.
+2026-09: income USD 28600.00; expenses USD 16200.00; net USD 12400.00; 2 posted rows.
+2026-10: income USD 32410.00; expenses USD 18735.00; net USD 13675.00; 18 posted rows.
+2026-11: income USD 3200.00; expenses USD 200.00; net USD 3000.00; 2 posted rows.
+Documents: 12 actual files verified; 0 awaiting generation/metadata finalization.
+Fixture graph, date/lifecycle rules, numeric selectors, file consistency, and in-memory regression scenarios were executed. UI, persistence commands, and browser permissions are outside this validator.

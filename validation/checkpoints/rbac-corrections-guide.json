@@ -1,0 +1,45 @@
+{
+  "browser": "151.0.7922.173",
+  "harness": "local production dist with real Chromium and per-case temporary profiles; not a hosted Figma preview",
+  "results": [
+    {
+      "name": "Maria posts and voids the displayed 100.00 amount",
+      "status": "pass",
+      "observed": {
+        "initial": false,
+        "amountTyped": "100.00",
+        "afterPost": false,
+        "voider": "Maria Georgiou",
+        "afterVoid": true,
+        "afterSwitch": true,
+        "afterRefresh": true
+      }
+    },
+    {
+      "name": "Alex cannot earn Maria guide credit for voiding her eligible entry",
+      "status": "pass",
+      "observed": {
+        "initial": false,
+        "amountTyped": "100.00",
+        "afterPost": false,
+        "voider": "Alex Morgan",
+        "afterVoid": false,
+        "afterSwitch": false,
+        "afterRefresh": false
+      }
+    },
+    {
+      "name": "Maria earns credit when she enters the valid whole dollar amount 100",
+      "status": "pass",
+      "observed": {
+        "initial": false,
+        "amountTyped": "100",
+        "afterPost": false,
+        "voider": "Maria Georgiou",
+        "afterVoid": true,
+        "afterSwitch": true,
+        "afterRefresh": true
+      }
+    }
+  ]
+}

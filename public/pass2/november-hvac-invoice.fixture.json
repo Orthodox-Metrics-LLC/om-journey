@@ -1,0 +1,24 @@
+{
+  "fixtureId": "november-hvac-service-invoice",
+  "packagedFile": "November-HVAC-service-invoice.pdf",
+  "displayFilename": "November HVAC service invoice.pdf",
+  "title": "November HVAC service invoice",
+  "category": "Receipt",
+  "audience": "finance",
+  "mimeType": "application/pdf",
+  "sizeBytes": 65059,
+  "sha256": "56086455a1e94d78c25ee1f55db4fd4343f1f7ab3766f1949df5351e7840228f",
+  "invoiceReference": "GS-HVAC-1104",
+  "invoiceDate": "2026-11-04",
+  "amount": "650.00",
+  "currency": "USD",
+  "linksOnAttachment": {
+    "tenant_id": "1",
+    "task_id": "501",
+    "asset_id": "206",
+    "vendor_id": "301",
+    "facility_id": "102",
+    "transaction_id": null
+  },
+  "usage": "On explicit authorized attachment, persist the actual bytes and finance-classified metadata. Do not seed this invoice, create a financial transaction on attachment, or use this sample as proof of payment."
+}

@@ -1,0 +1,90 @@
+import { formatUsdCents, centsToDecimal } from '../domain/money'
+// Local demo service contract. Production identity must come from Keycloak/OM,
+// never from the role-preview controls used by this fictional demonstration.
+export const DEMO_TENANT = '1'
+export const DEMO_NOW = '2026-11-04T15:00:00Z'
+export const DEMO_DATE = '2026-11-04'
+export const ROLE_IDS = ['priest', 'administrator', 'secretary', 'treasurer', 'council', 'ministry_leader', 'operations', 'maintenance', 'parishioner'] as const
+export type ChmsRole = typeof ROLE_IDS[number]
+export const ROLE_LABELS: Record<ChmsRole, string> = { priest: 'Priest', administrator: 'Parish administrator', secretary: 'Parish secretary', treasurer: 'Treasurer', council: 'Parish council', ministry_leader: 'Ministry leader', operations: 'Operations coordinator', maintenance: 'Maintenance volunteer', parishioner: 'Parishioner' }
+export const COLLECTION_NAMES = ['people', 'households', 'relationships', 'memberships', 'corrections', 'transfers', 'contributions', 'givingBatches', 'campaigns', 'pledges', 'funds', 'recurringGifts', 'financialEntries', 'budgets', 'financialRequests', 'ministries', 'volunteers', 'assignments', 'ministryApplications', 'events', 'registrations', 'reservations', 'attendance', 'messages', 'templates', 'deliveries', 'notifications', 'worshipRequests', 'sacramentalReferences', 'councilMembers', 'forms', 'submissions', 'workflowRuns'] as const
+export type CollectionName = typeof COLLECTION_NAMES[number]
+// Individual modules define and validate their explicit fields. This shared
+// JSON envelope carries extensible/custom fields without inventing SQL columns.
+export interface ChmsRow { id: string; tenantId: string; createdAt: string; updatedAt: string; [field: string]: any }
+export type Collections = Record<CollectionName, ChmsRow[]>
+export interface ChmsContext { tenantId: string; actorId: string; role: ChmsRole; personId: string; householdId: string; ministryId: string }
+export interface ChmsAudit { id: string; tenantId: string; actorId: string; role: ChmsRole; action: string; recordIds: string[]; at: string; summary: string }
+export interface CommandResult { message: string; record?: ChmsRow; ids?: string[]; [key: string]: any }
+export interface ChmsState { schemaVersion: 1; tenantId: string; revision: number; collections: Collections; audit: ChmsAudit[]; receipts: Record<string, { actorId: string; action: string; fingerprint: string; result: CommandResult }>; settings: { parishName: string; jurisdiction: string; calendar: 'new' | 'old'; timezone: string; demo: true; [key: string]: any } }
+export interface CommandDefinition { capability: string; run: (state: ChmsState, context: ChmsContext, payload: Record<string, any>) => CommandResult }
+export interface DomainModule { id: string; collections: CollectionName[]; seed: () => Partial<Collections>; commands: Record<string, CommandDefinition>; project: (state: ChmsState, context: ChmsContext) => Partial<Collections> }
+export class ChmsError extends Error { constructor(public status: number, message: string) { super(message); this.name = 'ChmsError' } }
+const grants: Record<ChmsRole, string[]> = {
+  administrator: ['*'],
+  priest: ['people.read', 'people.manage', 'people.directory', 'giving.read', 'finance.read', 'finance.approve', 'ministries.read', 'ministries.manage', 'events.read', 'events.manage', 'communications.read', 'communications.manage', 'worship.read', 'worship.clergy', 'forms.read', 'forms.manage', 'portal.self'],
+  secretary: ['people.read', 'people.manage', 'people.directory', 'ministries.read', 'events.read', 'events.manage', 'communications.read', 'communications.manage', 'worship.read', 'forms.read', 'forms.manage', 'portal.self'],
+  treasurer: ['people.directory', 'giving.read', 'giving.manage', 'giving.self', 'finance.read', 'finance.manage', 'ministries.read', 'events.read', 'communications.read', 'forms.read', 'portal.self'],
+  council: ['people.directory', 'finance.summary', 'finance.approve', 'ministries.read', 'events.read', 'communications.read', 'worship.read', 'forms.read', 'portal.self'],
+  ministry_leader: ['people.directory', 'ministries.read', 'ministries.manage', 'events.read', 'communications.read', 'communications.manage', 'worship.read', 'forms.self', 'portal.self'],
+  operations: ['people.directory', 'ministries.read', 'events.read', 'events.manage', 'communications.read', 'worship.read', 'forms.read', 'forms.manage', 'operations.read', 'operations.manage', 'portal.self'],
+  maintenance: ['ministries.read', 'events.read', 'communications.read', 'worship.read', 'forms.self', 'portal.self', 'operations.assigned'],
+  parishioner: ['people.directory', 'giving.self', 'ministries.read', 'events.read', 'communications.read', 'worship.read', 'forms.self', 'portal.self'],
+}
+export function can(context: ChmsContext, capability: string): boolean { return grants[context.role]?.includes('*') || grants[context.role]?.includes(capability) || false }
+export function requireCapability(context: ChmsContext, capability: string) { if (!can(context, capability)) throw new ChmsError(403, 'This action is not available for your parish role.') }
+export function demoContext(role: ChmsRole = 'administrator'): ChmsContext {
+  if (!ROLE_IDS.includes(role)) throw new ChmsError(401, 'Choose a valid fictional demo role.')
+  const index = ROLE_IDS.indexOf(role) + 1
+  return { tenantId: DEMO_TENANT, actorId: `demo-chms:${role}`, role, personId: `p${String(index).padStart(3, '0')}`, householdId: `h${String(Math.min(index, 120)).padStart(3, '0')}`, ministryId: 'm001' }
+}
+export function emptyCollections(): Collections { return Object.fromEntries(COLLECTION_NAMES.map(name => [name, []])) as unknown as Collections }
+export function createState(modules: DomainModule[]): ChmsState {
+  const collections = emptyCollections()
+  for (const module of modules) {
+    const seed = module.seed()
+    for (const name of module.collections) collections[name] = seed[name] ?? []
+  }
+  return { schemaVersion: 1, tenantId: DEMO_TENANT, revision: 1, collections, audit: [], receipts: {}, settings: { parishName: 'St. Mark Orthodox Parish', jurisdiction: 'Fictional demonstration — configure for the real parish', calendar: 'new', timezone: 'America/New_York', demo: true } }
+}
+export function makeRow(id: string, fields: Record<string, any>): ChmsRow { return { ...fields, id, tenantId: DEMO_TENANT, createdAt: DEMO_NOW, updatedAt: DEMO_NOW } }
+export function rows(state: ChmsState, name: CollectionName, context?: ChmsContext): ChmsRow[] { return state.collections[name].filter(row => row.tenantId === (context?.tenantId ?? state.tenantId)) }
+export function findRow(state: ChmsState, name: CollectionName, id: string, context?: ChmsContext): ChmsRow { const row = rows(state, name, context).find(row => row.id === id); if (!row) throw new ChmsError(404, 'This parish record is unavailable.'); return row }
+export function newId(state: ChmsState, name: CollectionName, prefix = name.slice(0, 2)): string { let n = rows(state, name).length + 1; while (rows(state, name).some(row => row.id === `${prefix}${String(n).padStart(4, '0')}`)) n++; return `${prefix}${String(n).padStart(4, '0')}` }
+export function addRow(state: ChmsState, name: CollectionName, fields: Record<string, any>, prefix?: string): ChmsRow { const row = makeRow(newId(state, name, prefix), fields); state.collections[name].push(row); return row }
+export function updateRow(state: ChmsState, name: CollectionName, id: string, fields: Record<string, any>, context?: ChmsContext): ChmsRow { const row = findRow(state, name, id, context); const protectedFields = ['id', 'tenantId', 'createdAt']; if (protectedFields.some(key => key in fields && fields[key] !== row[key])) throw new ChmsError(400, 'Record identity and parish scope cannot be changed.'); Object.assign(row, fields, { updatedAt: DEMO_NOW }); return row }
+export function text(value: unknown, label = 'Value', required = false, max = 2000): string { const result = String(value ?? '').trim(); if (required && !result) throw new ChmsError(400, `${label} is required.`); if (result.length > max) throw new ChmsError(400, `${label} is too long.`); return result }
+export function businessDate(value: unknown, label = 'Date'): string { const v = text(value, label, true, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v + 'T12:00:00Z')) || new Date(v + 'T12:00:00Z').toISOString().slice(0, 10) !== v) throw new ChmsError(400, `${label} must be a valid calendar date.`); return v }
+export function moneyCents(value: unknown, allowZero = false): number { const v = text(value, 'Amount', true); if (!/^\d+(?:\.\d{1,2})?$/.test(v)) throw new ChmsError(400, 'Enter a nonnegative amount with at most two decimal places.'); const [whole, fraction = ''] = v.split('.'); const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0')); if (cents > BigInt(Number.MAX_SAFE_INTEGER) || (!allowZero && cents === 0n)) throw new ChmsError(400, 'Amount must be positive and within the supported exact-money range.'); return Number(cents) }
+export function decimal(cents: number): string { if (!Number.isSafeInteger(cents)) throw new ChmsError(400, 'Money total is outside the exact range.'); const sign = cents < 0 ? '-' : ''; const n = Math.abs(cents); return `${sign}${Math.floor(n / 100)}.${String(n % 100).padStart(2, '0')}` }
+export function usd(cents: number): string { return formatUsdCents(cents) }
+export function safeCsv(rows: unknown[][]): string { return rows.map(row => row.map(value => { let v = String(value ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replaceAll('"', '""') + '"' }).join(',')).join('\r\n') + '\r\n' }
+export function reference(state: ChmsState, name: CollectionName, id: unknown, context: ChmsContext, optional = false): ChmsRow | undefined { if (!id && optional) return undefined; return findRow(state, name, text(id, 'Related record', true), context) }
+export function assertOwn(context: ChmsContext, personId: string, householdId?: string) { if (can(context, 'people.manage') || context.personId === personId || (householdId && context.householdId === householdId)) return; throw new ChmsError(403, 'This record is outside your permitted family scope.') }
+export function applyCommand(source: ChmsState, modules: DomainModule[], context: ChmsContext, action: string, payload: Record<string, any>, commandId: string): { state: ChmsState; result: CommandResult } {
+  if (context.tenantId !== source.tenantId) throw new ChmsError(403, 'Parish scope does not match.')
+  const definition = modules.map(module => Object.hasOwn(module.commands, action) ? module.commands[action] : undefined).find(Boolean)
+  if (!definition) throw new ChmsError(404, 'This parish action is not implemented.')
+  requireCapability(context, definition.capability)
+  if (!commandId || commandId.length > 180) throw new ChmsError(400, 'A valid command identifier is required.')
+  const fingerprint = JSON.stringify(payload)
+  const prior = source.receipts[commandId]
+  if (prior) { if (prior.actorId !== context.actorId || prior.action !== action || prior.fingerprint !== fingerprint) throw new ChmsError(409, 'This command identifier was already used for another action.'); return { state: source, result: structuredClone(prior.result) } }
+  const state = structuredClone(source)
+  const result = definition.run(state, context, payload)
+  for (const name of COLLECTION_NAMES) {
+    const ids = new Set<string>()
+    for (const row of state.collections[name]) { if (!row.id || row.tenantId !== source.tenantId || ids.has(row.id)) throw new ChmsError(400, 'Record identity or parish validation failed.'); ids.add(row.id) }
+  }
+  state.revision++
+  state.receipts[commandId] = { actorId: context.actorId, action, fingerprint, result: structuredClone(result) }
+  state.audit.push({ id: `audit-${state.revision}`, tenantId: state.tenantId, actorId: context.actorId, role: context.role, action, recordIds: result.ids ?? (result.record ? [result.record.id] : []), at: DEMO_NOW, summary: result.message })
+  return { state, result }
+}
+export function projectState(state: ChmsState, modules: DomainModule[], context: ChmsContext): ChmsState {
+  if (context.tenantId !== state.tenantId) throw new ChmsError(403, 'Parish scope does not match.')
+  const clergyReferenceIds = new Set(state.collections.sacramentalReferences.map(row => row.id))
+  const result = { ...state, collections: emptyCollections(), receipts: {}, audit: state.audit.filter(row => !(context.role !== 'priest' && (row.action === 'orthodox.linkReference' || row.action === 'orthodox.revokeReference' || row.recordIds.some(id => clergyReferenceIds.has(id))))).filter(row => row.actorId === context.actorId || context.role === 'administrator' || (row.action.startsWith('people.') && can(context, 'people.read')) || (row.action.startsWith('giving.') && can(context, 'giving.read')) || (row.action.startsWith('finance.') && can(context, 'finance.read')) || (row.action.startsWith('orthodox.') && context.role === 'priest')) }
+  for (const module of modules) { const projection = module.project(state, context); for (const name of module.collections) result.collections[name] = (projection[name] ?? []).filter(row => row.tenantId === context.tenantId) }
+  return structuredClone(result)
+}

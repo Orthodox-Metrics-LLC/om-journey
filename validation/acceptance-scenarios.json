@@ -1,0 +1,327 @@
+{
+  "schemaVersion": "1.0.0",
+  "scope": "Full visitor demo acceptance with repository, supplied portable-browser, and hosted-preview outcomes recorded separately.",
+  "initialStatus": "not_run",
+  "cases": [
+    {
+      "id": "NAV-01",
+      "title": "Routes and browser history",
+      "actions": "Visit all eight routes and a record; use Back, Forward and reload.",
+      "expected": "The same record and local filters return; unknown IDs/routes show useful recovery.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "STATE-01",
+      "title": "First-use seed and refresh",
+      "actions": "Start clean, create an asset, change route, then reload.",
+      "expected": "Exactly one seed load; created ID and changes survive; no duplicate seed records.",
+      "status": "repository_pass_browser_not_run",
+      "evidence": "Repository test delayed initializer rechecked committed revision and retained the created transaction; browser reload remains untested."
+    },
+    {
+      "id": "STATE-02",
+      "title": "Storage failure",
+      "actions": "Make a save fail at the repository boundary.",
+      "expected": "Entered values remain, no success notice, no partial record mutation.",
+      "status": "repository_pass_browser_not_run",
+      "evidence": "Real repository tests aborted synchronous and asynchronous compound writes with 12 documents and no orphan blob metadata; form/browser injection remains untested."
+    },
+    {
+      "id": "STATE-03",
+      "title": "Namespace reset",
+      "actions": "Persist an unrelated origin key, create demo data, cancel reset then confirm it.",
+      "expected": "Cancel preserves everything; confirm resets only the Journey namespace and fixture bytes.",
+      "status": "repository_and_portable_browser_pass",
+      "evidence": "Repository reset rollback/namespace isolation passed; portable Chromium confirmed a reset in one tab removed Elena\u2019s open financial view in another tab without changing that tab\u2019s selected person."
+    },
+    {
+      "id": "ASSET-01",
+      "title": "Create and validate",
+      "actions": "Add ELE-020 projector; try duplicate code and a negative quantity.",
+      "expected": "One saved projector; duplicate/invalid inputs fail inline without data loss.",
+      "status": "repository_and_browser_pass",
+      "evidence": "Jordan created projector 213 with ELE-020; repository duplicate-code and idempotent retry checks passed; browser rendered the returned asset."
+    },
+    {
+      "id": "ASSET-02",
+      "title": "Link warranty and facility",
+      "actions": "Attach a real warranty to the created projector; open it from Parish Hall.",
+      "expected": "All screens resolve the same IDs; preview/download use the stored bytes.",
+      "status": "repository_and_browser_pass",
+      "evidence": "Warranty 713 stored 64,937 verified bytes against asset 213/facility 102; Chromium reopened the projector and warranty from Parish Hall."
+    },
+    {
+      "id": "ASSET-03",
+      "title": "Move with dependent work",
+      "actions": "Move an asset with an open task; review task facility resolution.",
+      "expected": "No incompatible new link; completed task history remains at its historical location.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "LIFE-01",
+      "title": "Facility inactivation",
+      "actions": "Try inactivating a facility with active assets or unresolved tasks.",
+      "expected": "Command blocks and explains actual dependencies; no misleading success.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "LIFE-02",
+      "title": "Inactive vendor history",
+      "actions": "Inactivate a vendor already linked to an open task, then create a new task.",
+      "expected": "Historical link is readable; new selection excludes that vendor; explicit replacement is available.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "TASK-01",
+      "title": "Completion and reopen",
+      "actions": "Complete an open task, then explicitly reopen it.",
+      "expected": "Completed timestamp uses injected demo clock; reopening clears it without altering expenses.",
+      "status": "scenario_completion_pass_reopen_not_run",
+      "evidence": "Sam started and completed returned task 513 with attributed notes and November 4 parish-time completion. Explicit reopen remains outside this workflow."
+    },
+    {
+      "id": "TASK-02",
+      "title": "Derived indicators",
+      "actions": "Load clean seed and inspect open, overdue, due-week and completed-month filters.",
+      "expected": "8 unresolved, 2 overdue, 5 due Nov 2\u20138, 1 completed in November; rows reconcile.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "MONEY-01",
+      "title": "Initial financial totals",
+      "actions": "Select October with no local filters.",
+      "expected": "18 posted rows; income 32410.00, expenses 18735.00, net 13675.00; void excluded.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "MONEY-02",
+      "title": "Maintenance drilldown",
+      "actions": "Choose October Maintenance expenses and open the HVAC evidence.",
+      "expected": "3 expenses total 6250.00; document706 links transaction617 and completed task509.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "MONEY-03",
+      "title": "November paid expense",
+      "actions": "On clean seed complete task501, attach a new invoice, explicitly record paid expense650.00 in November.",
+      "expected": "November expenses850.00 and net2350.00; October unchanged; task derives expense through the new document.",
+      "status": "repository_and_local_production_browser_pass",
+      "evidence": "Task 501 completed at the fixed clock; invoice 713 linked task/asset/vendor/facility; expense 632 posted once. November became 3200.00/850.00/2350.00 with 3 posted rows while October remained unchanged."
+    },
+    {
+      "id": "MONEY-04",
+      "title": "Retry and duplicate protection",
+      "actions": "Retry the same post command, double-submit, then reload and open the linked invoice.",
+      "expected": "Exactly one transaction/result; action resolves the existing entry instead of posting again.",
+      "status": "repository_and_local_production_browser_pass",
+      "evidence": "Concurrent two-repository submission, retry, refresh-backed detail, and independent verifier all returned expense 632 with exactly one new transaction and one invoice."
+    },
+    {
+      "id": "MONEY-05",
+      "title": "Atomicity failure",
+      "actions": "Fail storage between expense creation and evidence linking.",
+      "expected": "Neither partial financial record nor false guide completion persists.",
+      "status": "repository_pass_browser_not_injected",
+      "evidence": "Forced IndexedDB compound-write abort retained 12 documents and no receipt; corrupt bytes and a membership change during hashing also left no metadata. Browser failure injection was not performed."
+    },
+    {
+      "id": "MONEY-06",
+      "title": "Evidence dedup and deletion",
+      "actions": "Link another evidence document to the same task/transaction, then soft-delete one.",
+      "expected": "Expense counts once and stays in history after soft deletion.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "MONEY-07",
+      "title": "Void and correction",
+      "actions": "Void a posted expense with a reason; create replacement; repeat correction request.",
+      "expected": "Original/history retained; totals exclude void; one replacement found; evidence has distinct storage keys.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "MONEY-08",
+      "title": "Newest correction chain",
+      "actions": "Void the replacement and correct again.",
+      "expected": "Correct the newest entry; command registry does not create duplicate or disconnected replacements.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "FILES-01",
+      "title": "Real upload survives reload",
+      "actions": "Upload supported PDF/image/TXT/CSV, reload, preview and download.",
+      "expected": "Metadata and original bytes survive; MIME/size/links match; object URLs are rebuilt.",
+      "status": "repository_and_local_production_browser_pass",
+      "evidence": "The authoritative 65,059-byte invoice survived storage and browser download; downloaded SHA-256 matched 56086455a1e94d78c25ee1f55db4fd4343f1f7ab3766f1949df5351e7840228f."
+    },
+    {
+      "id": "FILES-02",
+      "title": "Upload rejection and cancellation",
+      "actions": "Try unsupported type, file over5MB, chooser cancel, and failed blob storage.",
+      "expected": "No false success or orphan document record; meaningful recovery message.",
+      "status": "repository_and_portable_browser_partial_pass",
+      "evidence": "Corrupted same-size Scenario A warranty and Scenario B invoice were rejected with no metadata/receipt; forced atomic abort and concurrent dedup passed. Existing browser cancellation and 390px form checks remain passing."
+    },
+    {
+      "id": "PERM-01",
+      "title": "Role mutation boundary",
+      "actions": "Preview Leadership, Viewer and operational roles; invoke disallowed mutation commands directly.",
+      "expected": "Role-scoped reading works; disallowed commands reject; records and guide write steps do not change.",
+      "status": "repository_and_local_production_browser_pass",
+      "evidence": "Direct commands and projections denied Jordan, Sam, and Elena the finance invoice and posting. Chromium showed neutral unavailable routes; Leadership reviewed November without write controls."
+    },
+    {
+      "id": "TENANT-01",
+      "title": "Cross-tenant association",
+      "actions": "Pass a different tenant record ID to a command.",
+      "expected": "Repository rejects it; no linked cross-tenant record is saved.",
+      "status": "repository_pass_browser_not_run",
+      "evidence": "Real addTransaction command rejected a missing/foreign facility link without adding a row. Browser invocation remains untested."
+    },
+    {
+      "id": "VIEW-01",
+      "title": "Global month and local filters",
+      "actions": "Change month in finance, inspect Overview, return to filtered register/detail.",
+      "expected": "Month is global; Overview is whole month; local filters/scroll survive detail navigation.",
+      "status": "source_and_repository_pass_browser_not_run",
+      "evidence": "Repository merges global month/access and persisted finance filters into current committed state; browser Back/Forward and scroll restoration remain untested."
+    },
+    {
+      "id": "VIEW-02",
+      "title": "Void-only and empty results",
+      "actions": "Apply void-only filter then a no-results search.",
+      "expected": "Posted totals are zero; labels explain exclusion; clear filters restores data.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "DATE-01",
+      "title": "Date and timezone stability",
+      "actions": "Render business dates in another browser timezone and test week/month boundaries.",
+      "expected": "Dates remain unchanged; operational week and completion month follow the declared demo timezone.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "EXPORT-01",
+      "title": "CSV and print agreement",
+      "actions": "Clear filters for October activity; download CSV and render print summary.",
+      "expected": "18 actual posted rows; row IDs/query/totals agree; no hardcoded export or fixture substitution.",
+      "status": "scenario_c_local_production_and_independent_verifier_pass",
+      "evidence": "Actual Chromium downloads for full October (18 rows), Maintenance (3 rows), and void-only history (row 631) passed validation/verify-scenario-c.mjs. Full screen, print DOM, CSV receipt, ordered IDs, cents, filters and source revision matched."
+    },
+    {
+      "id": "GUIDE-01",
+      "title": "Persisted progress",
+      "actions": "Start a guide, save its record, refresh, pause/resume, then restart guide only.",
+      "expected": "Captured IDs and receipts survive; clicking Next cannot fake completion; restart does not duplicate records.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "GUIDE-02",
+      "title": "Changed evidence",
+      "actions": "After a completed step, void/delete/move the required record incompatibly.",
+      "expected": "Affected step is flagged for review; no silent replacement or false success.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "A11Y-01",
+      "title": "Desktop/mobile/keyboard",
+      "actions": "Use at1440 and390px; navigate keyboard only, operate tabs and dialogs.",
+      "expected": "Readable content, no page overflow, labels/focus and Escape/focus return work; status text accompanies color.",
+      "status": "local_production_browser_partial_pass",
+      "evidence": "Scenario B confirmation required an explicit checkbox, cancellation returned safely, and Leadership review had no horizontal overflow at 390x844. Existing chooser/drawer keyboard checks remain recorded; broader screen-reader coverage is untested."
+    },
+    {
+      "id": "REPORT-01",
+      "title": "Chart alternative",
+      "actions": "Inspect financial chart and its equivalent table after edits.",
+      "expected": "Both derive from the same records and show matching categories/periods.",
+      "status": "scenario_c_local_production_browser_pass",
+      "evidence": "The November accessible report row and finance register derived 3200.00 income, 850.00 expenses, 2350.00 net and 3 posted rows from the shared transaction records."
+    },
+    {
+      "id": "DB-01",
+      "title": "Projection boundary",
+      "actions": "Review planned API writes against database-field-map.json.",
+      "expected": "104-column mapping is honored; UI-only populated address lines/notes have an explicit decision; no accidental new columns.",
+      "status": "not_run",
+      "evidence": null
+    },
+    {
+      "id": "ACCESS-01",
+      "title": "Six role projections",
+      "actions": "Resolve each seeded membership and project navigation, records, financial fields and documents.",
+      "expected": "Role-specific navigation; reviewed document counts 12/12/12/7/1/6; no financial rows or asset values in restricted projections.",
+      "status": "repository_and_portable_browser_pass",
+      "evidence": "Integrated projections and portable Chromium matched document counts 12/12/12/7/1/6 and role-specific finance controls for all six people."
+    },
+    {
+      "id": "ACCESS-02",
+      "title": "Team role changes and last administrator",
+      "actions": "Change a sample membership with expected revision; race two administrator demotions.",
+      "expected": "Shared assignment and audit revision persist; stale request rejects; one active administrator remains.",
+      "status": "repository_and_portable_browser_pass",
+      "evidence": "Repository concurrency retained one administrator. Portable Chromium confirmed a stale role editor could not overwrite an intervening saved assignment."
+    },
+    {
+      "id": "ACCESS-03",
+      "title": "Assigned maintenance work",
+      "actions": "As Sam start task502 with a note; target task501 and craft a protected-field patch.",
+      "expected": "Assigned work saves attributed status/note; unrelated and protected changes reject.",
+      "status": "repository_pass_portable_browser_partial",
+      "evidence": "Repository assigned-work/protected-field checks passed. Portable Chromium confirmed Sam can open only projected linked facility and asset details; task mutation was not repeated by the portable subset."
+    },
+    {
+      "id": "ACCESS-04",
+      "title": "Classified document scope and bytes",
+      "actions": "Read reviewed documents through application file command as Sam, Jordan and Alex.",
+      "expected": "Sam reads709 only; Operations reads seven including711 but no finance documents; byte sizes match metadata.",
+      "status": "repository_pass_browser_matrix_only",
+      "evidence": "Digest substitution, audience normalization, guarded reads and policy scope tests passed. Portable matrix confirmed file counts; download integrity was verified at repository boundary, not through the portable browser subset."
+    },
+    {
+      "id": "ACCESS-05",
+      "title": "Role-bound financial commands",
+      "actions": "Invoke add-entry as Operations, Viewer and Treasurer; change Treasurer membership during async preparation.",
+      "expected": "Only authorized current actor commits; role changes do not alter seed totals.",
+      "status": "repository_pass_browser_not_run",
+      "evidence": "Operations/Viewer finance commands rejected; Maria\u2019s exact October Utilities post-and-void is the only chain that marks guide completion. The portable browser subset did not repeat the transaction flow."
+    },
+    {
+      "id": "ACCESS-06",
+      "title": "Persona UI, direct routes and responsive access",
+      "actions": "Exercise chooser, My access, Compare roles, Team & access, denial routes, dirty/pending switches and 390px layout for all six personas.",
+      "expected": "Accessible role-adapted UI with no restricted labels, totals, filenames or counts.",
+      "status": "portable_browser_partial_pass",
+      "evidence": "Portable Chromium passed six-person controls/counts, scoped direct routes, stale editor handling, cross-tab reset, clean upload cancel, and the 390px chooser Escape/focus-return scenario. Full route, screen-reader and all-viewport coverage remains untested."
+    },
+    {
+      "id": "ACCESS-07",
+      "title": "RBAC release regressions",
+      "actions": "Substitute same-length file bytes; remove current authorization; upload transaction evidence with a broad audience; project reviewed mixed-content tasks.",
+      "expected": "Digest mismatch rejects; damaged schema3 state fails closed; effective Finance audience persists; payment history is absent from non-finance projections.",
+      "status": "pass",
+      "evidence": "Supplied validation/rbac-release-regressions.test.ts passed all 4 cases unchanged as part of pnpm test (54/54 total, including explicit-field projection and guide-attribution coverage)."
+    },
+    {
+      "id": "PASS2-A-01",
+      "title": "Projector repair handoff",
+      "actions": "As Jordan create projector/warranty, reopen from Parish Hall, mark Needs repair, assign Sam; as Sam start/note/complete; as Elena inspect.",
+      "expected": "IDs stay linked; counts move 12/3/8/12 to 13/4/9/13, then unresolved returns to8; Sam becomes2 unresolved/2 completed; asset remains Needs repair; zero transactions.",
+      "status": "repository_and_browser_pass",
+      "evidence": "Local production Chromium returned asset213/document713/task513 and completed the role handoff. Repository tests verified exact counts, unchanged tasks502/506, digest, denials, retries, rollback and unchanged October totals."
+    }
+  ]
+}

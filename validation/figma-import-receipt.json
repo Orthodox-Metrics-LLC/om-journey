@@ -1,0 +1,16 @@
+{
+  "status": "imported",
+  "fileKey": "jeivdPA5YUK7AD3YINPOhX",
+  "fileUrl": "https://www.figma.com/make/jeivdPA5YUK7AD3YINPOhX",
+  "nodeId": "1:6",
+  "importReceipt": {
+    "seedId": "d16864c5108fd4f1a0277c1c8f42d042be3797d53ddbcdc1bd92feee8c1d7362",
+    "gitRef": "main",
+    "status": "imported",
+    "repairContextAvailable": false
+  },
+  "preview": {
+    "status": "not_verified"
+  },
+  "instructions": "Imported source and preview/publish configuration into https://www.figma.com/make/jeivdPA5YUK7AD3YINPOhX. No Code agent ran. Open the file to start the preview. Dependency installation, preview readiness, and publishing have not been verified. Edit the imported app in Figma."
+}

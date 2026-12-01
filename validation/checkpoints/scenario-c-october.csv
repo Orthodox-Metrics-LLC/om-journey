@@ -1,0 +1,19 @@
+Transaction ID,Date,Direction,Category,Description,Facility,Vendor,Reference,Amount,Currency,Status
+609,2026-10-29,income,General Fund,General Fund donation,,,GF-20261029,4250.00,USD,posted
+618,2026-10-27,expense,Utilities,Electricity - Church,Church,,ELEC-20261027,1135.00,USD,posted
+608,2026-10-24,income,Rental,Parish hall rental,Parish Hall,,RENT-20261024,800.00,USD,posted
+617,2026-10-22,expense,Maintenance,HVAC service - Hall,Parish Hall,Garden State HVAC,GS-HVAC-1022,650.00,USD,posted
+607,2026-10-20,income,Offerings,Sunday offerings,Church,,OFFER-20261020,5300.00,USD,posted
+616,2026-10-18,expense,Parish programs,Food pantry supplies,Parish Hall,,PANTRY-20261018,2000.00,USD,posted
+606,2026-10-18,income,Rental,Hall rental,Parish Hall,,RENT-20261018,900.00,USD,posted
+615,2026-10-16,expense,Other,Office supplies,Rectory,Parish Office Supply,POS-20261016,545.00,USD,posted
+614,2026-10-15,expense,Maintenance,Roof repair,Rectory,Beacon Roofing,BR-20261015,3600.00,USD,posted
+605,2026-10-12,income,Offerings,Sunday offerings,Church,,OFFER-20261012,4800.00,USD,posted
+613,2026-10-10,expense,Maintenance,Grounds upkeep,Grounds,Northfield Grounds,NG-20261010,2000.00,USD,posted
+612,2026-10-08,expense,Utilities,Other parish utility charges,,,UTIL-20261008,3765.00,USD,posted
+604,2026-10-08,income,General Fund,General donations,,,GF-20261008,4100.00,USD,posted
+611,2026-10-04,expense,Parish programs,Parish program supplies,Church,Parish Office Supply,POS-20261004,1840.00,USD,posted
+603,2026-10-04,income,Candles,Candle donations,Church,,CANDLE-20261004,1260.00,USD,posted
+610,2026-10-02,expense,Other,Insurance premium,Parish Hall,,INS-2026-HALL,3200.00,USD,posted
+602,2026-10-02,income,Offerings,Sunday offerings,Church,,OFFER-20261002,5200.00,USD,posted
+601,2026-10-01,income,Stewardship,Stewardship contributions,,,STEW-20261001,5800.00,USD,posted

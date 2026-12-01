@@ -1,0 +1,32 @@
+{
+  "snapshot": "scenario-c-snapshot.json",
+  "cases": [
+    {
+      "id": "full",
+      "period": "2026-10",
+      "filters": {},
+      "csvFile": "scenario-c-october.csv",
+      "reportViewFile": "scenario-c-report.json",
+      "printViewFile": "scenario-c-print.json",
+      "receiptFile": "scenario-c-receipt.json",
+      "downloadFilename": "omj-financial-2026-10.csv"
+    },
+    {
+      "id": "maintenance",
+      "period": "2026-10",
+      "filters": {
+        "direction": "expense",
+        "categoryId": "407"
+      },
+      "csvFile": "scenario-c-maintenance.csv"
+    },
+    {
+      "id": "void-only",
+      "period": "2026-10",
+      "filters": {
+        "status": "void"
+      },
+      "csvFile": "scenario-c-void.csv"
+    }
+  ]
+}

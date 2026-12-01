@@ -1,0 +1,111 @@
+{
+  "compared": 15,
+  "unchanged": 14,
+  "checks": [
+    {
+      "path": "src/App.tsx",
+      "byteIdentical": false,
+      "checkpointSha256": "2ef62f540d46eabe610f067eb12b5581be0c2a3eec0ef17f97517f4a65509725",
+      "currentSha256": "22c9a6949555a24cdcaeb679e2b6472b878dad92f6635a22798326254f961daa",
+      "expected": "Integrated shell intentionally changed"
+    },
+    {
+      "path": "src/data/repository.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "cf7652f76929270d64b59ce76c96db4027c9cb042b032b216624595068f6ac92",
+      "currentSha256": "cf7652f76929270d64b59ce76c96db4027c9cb042b032b216624595068f6ac92",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/domain/types.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "a4edd84f936119668cd3f22e16e1990678a5a404bcb916acc1af66e546db34aa",
+      "currentSha256": "a4edd84f936119668cd3f22e16e1990678a5a404bcb916acc1af66e546db34aa",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/domain/money.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "807bc38a931ebacf5faaf66bb2f3e6ad89bb210fa7a41bfbd9f63e3339d2ba66",
+      "currentSha256": "807bc38a931ebacf5faaf66bb2f3e6ad89bb210fa7a41bfbd9f63e3339d2ba66",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/domain/rules.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "edbb544dcdaeec0e6304d9f9b903e679bc8ed613468454a02a6baf55f5d31137",
+      "currentSha256": "edbb544dcdaeec0e6304d9f9b903e679bc8ed613468454a02a6baf55f5d31137",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/domain/selectors.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "5146ef0fe41b3f7d063fdac4d1f450c2cc66a42412bf30d70892ef20b30b3728",
+      "currentSha256": "5146ef0fe41b3f7d063fdac4d1f450c2cc66a42412bf30d70892ef20b30b3728",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/domain/financial-report.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "810d3d9187f959aca1f3cd467b7f7825e96e3af2d55165bcb8a2c446324dfbb4",
+      "currentSha256": "810d3d9187f959aca1f3cd467b7f7825e96e3af2d55165bcb8a2c446324dfbb4",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/auth/access.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "91d01271b5a6c86e0a7735ace5bed708da28832b66b43a0a7e471675b8331821",
+      "currentSha256": "91d01271b5a6c86e0a7735ace5bed708da28832b66b43a0a7e471675b8331821",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/auth/role-policy.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "6782e10f6448a31738e3bc28e6b59ca4c9f987726c44bc287d05d05b43655600",
+      "currentSha256": "6782e10f6448a31738e3bc28e6b59ca4c9f987726c44bc287d05d05b43655600",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/auth/demo-access.seed.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "45b1c5aa225fc28783c2dcb8788baa7af483684fadfacc724d9246873e831e24",
+      "currentSha256": "45b1c5aa225fc28783c2dcb8788baa7af483684fadfacc724d9246873e831e24",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/data/browser-crypto.ts",
+      "byteIdentical": true,
+      "checkpointSha256": "116157657cb8bee3e90cdbdb07c062fb00a154a4cf0be675bcc1d1daf345e949",
+      "currentSha256": "116157657cb8bee3e90cdbdb07c062fb00a154a4cf0be675bcc1d1daf345e949",
+      "expected": "Preserved"
+    },
+    {
+      "path": "src/components/omj.tsx",
+      "byteIdentical": true,
+      "checkpointSha256": "b8e7e1cf9e6b5c2bf08d3c39e38dc14f0aab8b8c6a8bdf96b271edb46f79ca6b",
+      "currentSha256": "b8e7e1cf9e6b5c2bf08d3c39e38dc14f0aab8b8c6a8bdf96b271edb46f79ca6b",
+      "expected": "Preserved"
+    },
+    {
+      "path": "data/seed.json",
+      "byteIdentical": true,
+      "checkpointSha256": "2bdaef14409306410deace52c19c8a845ee00a53d943b01f549288c44f962a03",
+      "currentSha256": "2bdaef14409306410deace52c19c8a845ee00a53d943b01f549288c44f962a03",
+      "expected": "Preserved"
+    },
+    {
+      "path": "data/document-files.json",
+      "byteIdentical": true,
+      "checkpointSha256": "65b985b89c4a36eb045da0f6dc6de6d4894d42240475a33c77c170a00755446d",
+      "currentSha256": "65b985b89c4a36eb045da0f6dc6de6d4894d42240475a33c77c170a00755446d",
+      "expected": "Preserved"
+    },
+    {
+      "path": "data/database-field-map.json",
+      "byteIdentical": true,
+      "checkpointSha256": "decf74f3fad029a45c7496c98e5c83bbc8259b32df8a6a3b284ae442a93199de",
+      "currentSha256": "decf74f3fad029a45c7496c98e5c83bbc8259b32df8a6a3b284ae442a93199de",
+      "expected": "Preserved"
+    }
+  ]
+}

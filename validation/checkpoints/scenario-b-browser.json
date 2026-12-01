@@ -1,0 +1,15 @@
+{
+  "result": "PASS",
+  "runtime": "local production dist",
+  "browser": "Chromium",
+  "hostedPreview": "not tested",
+  "checks": [
+    "Jordan completed task 501 with a neutral finance handoff",
+    "Maria attached finance-only invoice and saw the unposted state",
+    "Keyboard Escape and Cancel remained unposted; explicit confirmation posted one expense",
+    "Downloaded browser bytes matched the authoritative PDF digest",
+    "November register showed $3,200 income, $850 expenses, and $2,350 net",
+    "Jordan finance evidence and Sam unrelated task routes remained neutral",
+    "Leadership review and 390px layout rendered without horizontal overflow"
+  ]
+}

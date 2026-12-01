@@ -1,0 +1,242 @@
+import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
+import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
+
+export const REQUEST_TYPES = ['memorial', 'house_blessing', 'catechumen', 'marriage_preparation', 'baptism_preparation', 'clergy_appointment', 'certificate'] as const
+export const REFERENCE_TYPES = ['baptism', 'chrismation', 'marriage', 'burial', 'certificate'] as const
+export const REQUEST_STATUSES = ['submitted', 'triaged', 'information_requested', 'approved', 'scheduled', 'completed', 'rejected', 'cancelled'] as const
+export const COUNCIL_POSITIONS = ['chair', 'vice_chair', 'secretary', 'treasurer', 'member'] as const
+const owned: DomainModule['collections'] = ['worshipRequests', 'sacramentalReferences', 'councilMembers']
+const queueRoles = ['priest', 'administrator', 'secretary']
+const administrativeDecisions = ['triage', 'request_information']
+const clergyDecisions = ['approve', 'reject', 'schedule', 'complete']
+const terminal = ['completed', 'rejected', 'cancelled']
+export const CALENDAR_DISCLAIMER = 'Sample administrative fixtures only — not an authoritative liturgical calendar, fasting rule, Paschal calculation or jurisdictional instruction. Verify with the priest and the official jurisdiction calendar.'
+export interface CalendarFixture { id: string; label: string; kind: 'feast' | 'fast' | 'name_day'; newStart: string; newEnd?: string; oldStart: string; oldEnd?: string; names?: string }
+export const CALENDAR_FIXTURES: readonly CalendarFixture[] = [
+  { id: 'sample-feast-entry', label: 'Sample: Entry of the Theotokos', kind: 'feast', newStart: '2026-11-21', oldStart: '2026-12-04' },
+  { id: 'sample-feast-nativity', label: 'Sample: Nativity', kind: 'feast', newStart: '2026-12-25', oldStart: '2027-01-07' },
+  { id: 'sample-fast-nativity', label: 'Sample: Nativity fast period', kind: 'fast', newStart: '2026-11-15', newEnd: '2026-12-24', oldStart: '2026-11-28', oldEnd: '2027-01-06' },
+  { id: 'sample-name-nicholas', label: 'Sample: Nicholas name day', kind: 'name_day', newStart: '2026-12-06', oldStart: '2026-12-19', names: 'Nicholas, Nikolaos' },
+  { id: 'sample-name-andrew', label: 'Sample: Andrew name day', kind: 'name_day', newStart: '2026-11-30', oldStart: '2026-12-13', names: 'Andrew, Andreas' },
+]
+function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
+function scope(state: ChmsState, context: ChmsContext, capability: string) {
+  if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403)
+  requireCapability(context, capability)
+}
+function priest(context: ChmsContext) { if (context.role !== 'priest') fail('Only the priest may make an ecclesiastical decision or authorize an OM Records reference. Administrator wildcard and automated assistants do not confer clergy authority.', 403) }
+function keys(payload: Record<string, any>, allowed: string[]) { for (const key of Object.keys(payload)) if (!allowed.includes(key)) fail(`Unsupported Orthodox field: ${key}.`) }
+function queue(context: ChmsContext): boolean { return queueRoles.includes(context.role) && can(context, 'worship.read') }
+function familyIds(state: ChmsState, context: ChmsContext): Set<string> {
+  const people = rows(state, 'people', context)
+  const actor = people.find(person => person.id === context.personId)
+  const household = actor && actor.householdId === context.householdId && rows(state, 'households', context).some(row => row.id === actor.householdId) ? context.householdId : ''
+  return new Set(people.filter(person => person.id === actor?.id || household && person.householdId === household).map(person => person.id))
+}
+function assertFamily(state: ChmsState, context: ChmsContext, person: ChmsRow) {
+  if (!familyIds(state, context).has(person.id)) fail('This request is outside your authoritative own-household scope.', 403)
+  assertOwn(context, person.id, person.householdId)
+}
+function validPerson(state: ChmsState, context: ChmsContext, id: unknown): ChmsRow {
+  const person = reference(state, 'people', id, context)!
+  reference(state, 'households', person.householdId, context)
+  return person
+}
+function namesList(value: unknown): string[] {
+  const input = typeof value === 'string' ? value.split(/[,;\n]/).filter(name => name.trim()) : value ?? []
+  if (!Array.isArray(input) || input.length > 50 || input.some(name => typeof name !== 'string')) fail('Use at most 50 names as text or a text array.')
+  return [...new Set(input.map(name => text(name, 'Name', true, 120)))]
+}
+function touch(row: ChmsRow) { row.updatedAt = DEMO_NOW }
+function notify(record: ChmsRow, recipient: 'family' | 'queue' | 'priest', message: string) {
+  const n = (record.notifications ?? []).length + 1
+  record.notifications = [...(record.notifications ?? []), { id: `${record.id}:notification:${n}`, at: DEMO_NOW, recipient, message, channel: 'local_in_app', readBy: [] }]
+}
+function event(record: ChmsRow, context: ChmsContext, decision: string, from: string, notes = '') {
+  record.history = [...(record.history ?? []), { at: DEMO_NOW, actorId: context.actorId, role: context.role, decision, from, to: record.status, notes }]
+  touch(record)
+}
+function pick(row: ChmsRow, fields: string[]): ChmsRow {
+  return Object.fromEntries(['id', 'tenantId', 'createdAt', 'updatedAt', ...fields].filter(key => Object.hasOwn(row, key)).map(key => [key, structuredClone(row[key])])) as ChmsRow
+}
+function visibleNotifications(row: ChmsRow, context: ChmsContext, isFamily: boolean) {
+  return (row.notifications ?? []).filter((notice: any) => notice.recipient === 'family' ? isFamily : notice.recipient === 'priest' ? context.role === 'priest' : queue(context)).map((notice: any) => ({ id: notice.id, at: notice.at, recipient: notice.recipient, message: notice.message, channel: 'local_in_app', read: (notice.readBy ?? []).includes(context.actorId) }))
+}
+function projectedRequest(row: ChmsRow, context: ChmsContext, isFamily: boolean): ChmsRow {
+  const result = pick(row, ['type', 'personId', 'householdId', 'requestedDate', 'scheduleDate', 'names', 'notes', 'status'])
+  if (queue(context)) Object.assign(result, pick(row, ['requestedBy', 'approvedBy', 'approvedAt']))
+  result.history = (row.history ?? []).map((entry: any) => context.role === 'priest' ? historyFields(entry) : { at: entry.at, decision: entry.decision, from: entry.from, to: entry.to, ...(queue(context) && administrativeDecisions.includes(entry.decision) ? { notes: entry.notes, role: entry.role } : {}) })
+  result.notifications = visibleNotifications(row, context, isFamily)
+  return result
+}
+function historyFields(entry: Record<string, any>) {
+  return Object.fromEntries(['at', 'actorId', 'role', 'decision', 'from', 'to', 'notes'].filter(key => Object.hasOwn(entry, key)).map(key => [key, structuredClone(entry[key])]))
+}
+export function orthodoxProjection(state: ChmsState, context: ChmsContext): Partial<Collections> {
+  if (state.tenantId !== context.tenantId) fail('Parish scope does not match.', 403)
+  if (!can(context, 'worship.read')) return { worshipRequests: [], sacramentalReferences: [], councilMembers: [] }
+  const family = familyIds(state, context)
+  const requests = rows(state, 'worshipRequests', context).filter(row => queue(context) || family.has(row.personId)).map(row => projectedRequest(row, context, family.has(row.personId)))
+  const references = rows(state, 'sacramentalReferences', context).filter(row => context.role === 'priest' || row.status === 'linked' && row.visibleToFamily === true && row.authorizedRole === 'priest' && row.authorizedBy && row.authorizedAt && row.authorizationReason && family.has(row.personId)).map(row => {
+    const result = pick(row, ['personId', 'recordSystem', 'externalId', 'type', 'externalRecordId', 'recordType', 'status', 'visibleToFamily', 'authorizedRole', 'authorizedAt'])
+    if (context.role === 'priest') { Object.assign(result, pick(row, ['authorizedBy', 'authorizationReason'])); result.history = (row.history ?? []).map(historyFields) }
+    result.notifications = visibleNotifications(row, context, family.has(row.personId))
+    return result
+  })
+  const council = rows(state, 'councilMembers', context).filter(row => queue(context) || row.status === 'active').map(row => {
+    const result = pick(row, ['personId', 'position', 'termStart', 'termEnd', 'status', ...(queue(context) ? ['notes'] : [])])
+    if (queue(context)) result.history = (row.history ?? []).map(historyFields)
+    return result
+  })
+  return { worshipRequests: requests, sacramentalReferences: references, councilMembers: council }
+}
+export function calendarRows(calendar: 'new' | 'old'): ChmsRow[] {
+  return CALENDAR_FIXTURES.map(fixture => makeRow(fixture.id, { title: fixture.label, kind: fixture.kind, start: calendar === 'old' ? fixture.oldStart : fixture.newStart, end: (calendar === 'old' ? fixture.oldEnd : fixture.newEnd) ?? '', names: fixture.names ?? '', sample: true }))
+}
+export function exportRequests(requests: ChmsRow[]): string {
+  const fields = ['id', 'type', 'personId', 'requestedDate', 'scheduleDate', 'status', 'names']
+  return safeCsv([fields, ...requests.map(row => fields.map(key => Array.isArray(row[key]) ? row[key].join('; ') : row[key] ?? ''))])
+}
+export function exportCouncil(council: ChmsRow[]): string {
+  const fields = ['id', 'personId', 'position', 'termStart', 'termEnd', 'status']
+  return safeCsv([fields, ...council.map(row => fields.map(key => row[key] ?? ''))])
+}
+export function exportCalendar(calendar: 'new' | 'old'): string {
+  return safeCsv([['Notice', CALENDAR_DISCLAIMER], ['Calendar convention', calendar], ['Sample ID', 'Sample title', 'Kind', 'Start', 'End', 'Names'], ...calendarRows(calendar).map(row => [row.id, row.title, row.kind, row.start, row.end, row.names])])
+}
+function seed(): Partial<Collections> {
+  const request = (id: string, type: string, personId: string, householdId: string, status: string, requestedDate: string, names: string[] = []) => makeRow(id, { type, personId, householdId, status, requestedDate, scheduleDate: status === 'scheduled' ? requestedDate : '', names, notes: 'Fictional administrative request. No live service has been requested.', requestedBy: 'demo-chms:parishioner', ...(status === 'scheduled' ? { approvedBy: 'demo-chms:priest', approvedAt: DEMO_NOW } : {}), history: [{ at: DEMO_NOW, actorId: 'fictional-seed', role: 'parishioner', decision: 'submit', from: '', to: 'submitted', notes: '' }, ...(status === 'scheduled' ? [{ at: DEMO_NOW, actorId: 'demo-chms:priest', role: 'priest', decision: 'approve', from: 'submitted', to: 'scheduled', notes: 'Fictional clergy authorization.' }] : [])], notifications: [{ id: `${id}:notification:1`, at: DEMO_NOW, recipient: 'family', message: `Fictional request ${status}.`, channel: 'local_in_app', readBy: [] }] })
+  return {
+    worshipRequests: [request('wr-demo-001', 'memorial', 'p009', 'h009', 'submitted', '2026-11-08', ['Fictional departed Anna', 'Fictional departed Peter']), request('wr-demo-002', 'house_blessing', 'p009', 'h009', 'scheduled', '2026-11-12'), request('wr-demo-003', 'catechumen', 'p017', 'h017', 'submitted', '2026-11-15'), request('wr-demo-004', 'marriage_preparation', 'p010', 'h010', 'submitted', '2026-11-20'), request('wr-demo-005', 'baptism_preparation', 'p011', 'h011', 'submitted', '2026-11-22'), request('wr-demo-006', 'clergy_appointment', 'p012', 'h012', 'submitted', '2026-11-09'), request('wr-demo-007', 'certificate', 'p009', 'h009', 'submitted', '2026-11-10')],
+    sacramentalReferences: [makeRow('sr-demo-001', { personId: 'p009', recordSystem: 'OM Records', externalId: 'FICTIONAL-OMR-REF-009', externalRecordId: 'FICTIONAL-OMR-REF-009', type: 'baptism', recordType: 'baptism', status: 'linked', visibleToFamily: true, authorizedBy: 'demo-chms:priest', authorizedRole: 'priest', authorizedAt: DEMO_NOW, authorizationReason: 'Fictional priest-approved family profile connection. Not a real sacramental record.', history: [], notifications: [] }), makeRow('sr-demo-002', { personId: 'p009', recordSystem: 'OM Records', externalId: 'FICTIONAL-OMR-PRIVATE-009', externalRecordId: 'FICTIONAL-OMR-PRIVATE-009', type: 'certificate', recordType: 'certificate', status: 'linked', visibleToFamily: false, authorizedBy: 'demo-chms:priest', authorizedRole: 'priest', authorizedAt: DEMO_NOW, authorizationReason: 'Fictional restricted reference; clergy-only.', history: [], notifications: [] }), makeRow('sr-demo-003', { personId: 'p010', recordSystem: 'OM Records', externalId: 'FICTIONAL-OMR-REF-010', externalRecordId: 'FICTIONAL-OMR-REF-010', type: 'marriage', recordType: 'marriage', status: 'linked', visibleToFamily: true, authorizedBy: 'demo-chms:priest', authorizedRole: 'priest', authorizedAt: DEMO_NOW, authorizationReason: 'Fictional authorization for a different household.', history: [], notifications: [] })],
+    councilMembers: [makeRow('cm-demo-001', { personId: 'p005', position: 'chair', termStart: '2026-01-01', termEnd: '2026-12-31', status: 'active', notes: 'Fictional elected council roster.', history: [] }), makeRow('cm-demo-002', { personId: 'p020', position: 'treasurer', termStart: '2026-01-01', termEnd: '2026-12-31', status: 'active', notes: 'Fictional council member; separate from authentication role grants.', history: [] }), makeRow('cm-demo-003', { personId: 'p021', position: 'member', termStart: '2025-01-01', termEnd: '2025-12-31', status: 'inactive', notes: 'Fictional retained historical term.', history: [] })],
+  }
+}
+export const orthodoxModule: DomainModule = {
+  id: 'orthodox', collections: owned, seed, project: orthodoxProjection,
+  commands: {
+    'orthodox.submitRequest': { capability: 'worship.read', run(state, context, payload) {
+      scope(state, context, 'worship.read'); keys(payload, ['type', 'personId', 'requestedDate', 'names', 'notes'])
+      if (!REQUEST_TYPES.includes(payload.type)) fail('Choose a supported Orthodox request type.')
+      const person = validPerson(state, context, payload.personId)
+      if (!queue(context)) assertFamily(state, context, person)
+      if (['deceased', 'transferred'].includes(person.status)) fail('Requests require a living parish-connected applicant; memorial names are separate text entries.')
+      const requestedDate = businessDate(payload.requestedDate, 'Requested date')
+      if (requestedDate < DEMO_DATE) fail('Requested date cannot precede the demo business date.')
+      const names = namesList(payload.names), notes = text(payload.notes, 'Applicant notes', false, 2000)
+      if (payload.type === 'memorial' && names.length === 0) fail('Provide at least one memorial name.')
+      const record = addRow(state, 'worshipRequests', { type: payload.type, personId: person.id, householdId: person.householdId, requestedDate, names, notes, scheduleDate: '', status: 'submitted', requestedBy: context.actorId, history: [], notifications: [] }, 'wr')
+      event(record, context, 'submit', '')
+      notify(record, 'family', 'Request submitted for parish review. A requested date is not a confirmed appointment.')
+      notify(record, 'queue', `New ${record.type.replaceAll('_', ' ')} request awaiting administrative triage.`)
+      return { message: 'Request submitted persistently for review; no live appointment or communication was sent.', record: projectedRequest(record, context, familyIds(state, context).has(person.id)) }
+    } },
+    'orthodox.reviewRequest': { capability: 'worship.read', run(state, context, payload) {
+      scope(state, context, 'worship.read'); keys(payload, ['id', 'decision', 'scheduleDate', 'notes'])
+      if (!queue(context)) fail('Only parish queue staff can process requests.', 403)
+      const decision = text(payload.decision, 'Decision', true, 40)
+      if (!administrativeDecisions.includes(decision) && !clergyDecisions.includes(decision)) fail('Choose a valid request decision.')
+      if (clergyDecisions.includes(decision)) { requireCapability(context, 'worship.clergy'); priest(context) }
+      const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context)
+      const person = validPerson(state, context, record.personId)
+      if (record.householdId !== person.householdId) fail('Applicant household changed; reconcile the request before processing.', 409)
+      if (['approve', 'schedule'].includes(decision) && ['deceased', 'transferred'].includes(person.status)) fail('Applicant is no longer living and parish-connected; approval or scheduling requires reconciliation.', 409)
+      if (terminal.includes(record.status)) fail('This request is already closed.', 409)
+      const notes = text(payload.notes, 'Review notes', true, 2000)
+      const scheduleDate = payload.scheduleDate ? businessDate(payload.scheduleDate, 'Schedule date') : ''
+      if (scheduleDate && scheduleDate < DEMO_DATE) fail('Schedule date cannot precede the demo business date.')
+      if (scheduleDate && !['approve', 'schedule'].includes(decision)) fail('Only a priest approval or scheduling decision may set a schedule date.')
+      const pending = ['submitted', 'triaged', 'information_requested'].includes(record.status)
+      if (administrativeDecisions.includes(decision) && !pending) fail('Administrative triage is limited to undecided requests.', 409)
+      if (decision === 'approve' && !pending) fail('Only an undecided request can be approved.', 409)
+      if (decision === 'reject' && !pending) fail('Only an undecided request can be rejected; use cancellation for an approved request.', 409)
+      if (decision === 'schedule' && (record.status !== 'approved' || !record.approvedBy)) fail('The request requires priest approval before scheduling.', 409)
+      if (decision === 'schedule' && !scheduleDate) fail('Provide a confirmed schedule date.')
+      if (decision === 'complete' && (record.status !== 'scheduled' || !record.approvedBy)) fail('Only an approved, scheduled request can be completed.', 409)
+      const from = record.status
+      record.status = decision === 'triage' ? 'triaged' : decision === 'request_information' ? 'information_requested' : decision === 'approve' ? scheduleDate ? 'scheduled' : 'approved' : decision === 'reject' ? 'rejected' : decision === 'schedule' ? 'scheduled' : 'completed'
+      if (decision === 'approve') { record.approvedBy = context.actorId; record.approvedAt = DEMO_NOW }
+      if (scheduleDate) record.scheduleDate = scheduleDate
+      event(record, context, decision, from, notes)
+      notify(record, 'family', `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
+      if (administrativeDecisions.includes(decision)) notify(record, 'priest', `Request ${record.id} ${record.status.replaceAll('_', ' ')}; ecclesiastical review remains with the priest.`)
+      return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(record, context, familyIds(state, context).has(record.personId)) }
+    } },
+    'orthodox.cancelRequest': { capability: 'worship.read', run(state, context, payload) {
+      scope(state, context, 'worship.read'); keys(payload, ['id', 'notes'])
+      const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context), person = validPerson(state, context, record.personId)
+      if (context.role !== 'priest') assertFamily(state, context, person)
+      if (terminal.includes(record.status)) fail('This request is already closed.', 409)
+      const notes = text(payload.notes, 'Cancellation reason', true, 1000), from = record.status
+      record.status = 'cancelled'; event(record, context, 'cancel', from, notes)
+      notify(record, 'family', 'Request cancelled; prior history retained.'); notify(record, 'queue', `Request ${record.id} cancelled.`)
+      return { message: 'Request cancelled; no external appointment was changed.', record: projectedRequest(record, context, familyIds(state, context).has(record.personId)) }
+    } },
+    'orthodox.linkReference': { capability: 'worship.clergy', run(state, context, payload) {
+      scope(state, context, 'worship.clergy'); priest(context); keys(payload, ['personId', 'recordSystem', 'externalId', 'type', 'authorizationReason', 'visibleToFamily'])
+      const person = validPerson(state, context, payload.personId)
+      const recordSystem = text(payload.recordSystem, 'Authoritative record system', true, 80), externalId = text(payload.externalId, 'External reference identifier', true, 120)
+      if (recordSystem !== 'OM Records') fail('This adapter accepts OM Records reference identifiers only.')
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(externalId)) fail('Use an opaque record identifier, not a URL, registry data or free-text record content.')
+      if (!REFERENCE_TYPES.includes(payload.type)) fail('Choose a supported reference type.')
+      if (typeof payload.visibleToFamily !== 'boolean') fail('Family visibility must be explicitly true or false.')
+      const authorizationReason = text(payload.authorizationReason, 'Priest authorization reason', true, 1000)
+      if (rows(state, 'sacramentalReferences', context).some(row => row.recordSystem === recordSystem && row.externalId === externalId)) fail('This external identifier is already retained; do not duplicate or reassign an authoritative reference.', 409)
+      const record = addRow(state, 'sacramentalReferences', { personId: person.id, recordSystem, externalId, type: payload.type, externalRecordId: externalId, recordType: payload.type, status: 'linked', visibleToFamily: payload.visibleToFamily, authorizationReason, authorizedBy: context.actorId, authorizedRole: context.role, authorizedAt: DEMO_NOW, history: [], notifications: [] }, 'sr')
+      event(record, context, 'authorize_reference', '', authorizationReason)
+      if (record.visibleToFamily) notify(record, 'family', 'The priest authorized an OM Records reference connection to this profile. Journey does not hold the official record.')
+      return { message: 'Authorized OM Records reference linked to the parish profile. No official record was copied, fetched or modified.', record }
+    } },
+    'orthodox.revokeReference': { capability: 'worship.clergy', run(state, context, payload) {
+      scope(state, context, 'worship.clergy'); priest(context); keys(payload, ['id', 'reason'])
+      const record = findRow(state, 'sacramentalReferences', text(payload.id, 'Reference', true), context)
+      validPerson(state, context, record.personId)
+      if (record.status !== 'linked') fail('This reference is already revoked.', 409)
+      const reason = text(payload.reason, 'Revocation reason', true, 1000)
+      record.status = 'revoked'; record.visibleToFamily = false; event(record, context, 'revoke_reference', 'linked', reason)
+      return { message: 'Journey reference access revoked; external OM Records data remains unchanged.', record }
+    } },
+    'orthodox.saveSettings': { capability: 'worship.read', run(state, context, payload) {
+      scope(state, context, 'worship.read'); if (!['priest', 'administrator'].includes(context.role)) fail('Only the priest or parish administrator may save administrative calendar settings.', 403)
+      keys(payload, ['calendar', 'jurisdiction'])
+      if (!['new', 'old'].includes(payload.calendar)) fail('Choose the New or Old calendar convention.')
+      const jurisdiction = text(payload.jurisdiction, 'Administrative jurisdiction label', true, 200)
+      state.settings.calendar = payload.calendar; state.settings.jurisdiction = jurisdiction
+      state.settings.orthodoxSettingsUpdatedAt = DEMO_NOW; state.settings.orthodoxSettingsUpdatedBy = context.actorId
+      return { message: 'Administrative calendar convention and jurisdiction label saved. Sample dates remain unverified; this is not a canonical jurisdiction change.' }
+    } },
+    'orthodox.saveCouncilMember': { capability: 'people.manage', run(state, context, payload) {
+      scope(state, context, 'people.manage'); if (!queue(context)) fail('Council roster administration requires parish staff.', 403)
+      keys(payload, ['id', 'personId', 'position', 'termStart', 'termEnd', 'status', 'notes'])
+      const existing = payload.id ? findRow(state, 'councilMembers', text(payload.id, 'Council record', true), context) : undefined
+      const person = validPerson(state, context, payload.personId)
+      if (existing && existing.personId !== person.id) fail('A council term cannot be reassigned to another person; close it and create a new term.')
+      if (!COUNCIL_POSITIONS.includes(payload.position)) fail('Choose a supported council position.')
+      if (!['active', 'inactive'].includes(payload.status)) fail('Choose active or inactive council status.')
+      const termStart = businessDate(payload.termStart, 'Term start'), termEnd = businessDate(payload.termEnd, 'Term end'), notes = text(payload.notes, 'Administrative roster notes', false, 1000)
+      if (termEnd < termStart) fail('Term end must be on or after term start.')
+      const adultCutoff = new Date(DEMO_DATE + 'T12:00:00Z'); adultCutoff.setUTCFullYear(adultCutoff.getUTCFullYear() - 18)
+      if (payload.status === 'active' && (person.status !== 'active' || !person.birthDate || businessDate(person.birthDate, 'Member birth date') > adultCutoff.toISOString().slice(0, 10))) fail('An active council term requires an active adult parish member with a known valid birth date.')
+      const overlap = rows(state, 'councilMembers', context).filter(row => row.id !== existing?.id && row.status === 'active' && row.termStart <= termEnd && row.termEnd >= termStart)
+      if (payload.status === 'active' && overlap.some(row => row.personId === person.id || payload.position !== 'member' && row.position === payload.position)) fail('This active term overlaps the same person or a council officer position.', 409)
+      const fields = { personId: person.id, position: payload.position, termStart, termEnd, status: payload.status, notes }
+      const from = existing?.status ?? ''
+      const record = existing ? Object.assign(existing, fields) : addRow(state, 'councilMembers', { ...fields, history: [] }, 'cm')
+      event(record, context, 'save_council_term', from, notes)
+      return { message: 'Council term saved with administrative history; this does not grant a user role or record a canonical appointment.', record }
+    } },
+    'orthodox.readNotification': { capability: 'worship.read', run(state, context, payload) {
+      scope(state, context, 'worship.read'); keys(payload, ['collection', 'id', 'notificationId'])
+      if (!['worshipRequests', 'sacramentalReferences'].includes(payload.collection)) fail('Choose an Orthodox notification collection.')
+      const collection = payload.collection as 'worshipRequests' | 'sacramentalReferences'
+      const record = findRow(state, collection, text(payload.id, 'Record', true), context)
+      const person = validPerson(state, context, record.personId), isFamily = familyIds(state, context).has(person.id)
+      if (collection === 'worshipRequests' && !queue(context) && !isFamily || collection === 'sacramentalReferences' && context.role !== 'priest' && !(record.status === 'linked' && record.visibleToFamily === true && isFamily)) fail('This notification is outside your permitted scope.', 403)
+      const notificationId = text(payload.notificationId, 'Notification', true, 180)
+      if (!visibleNotifications(record, context, isFamily).some((notice: any) => notice.id === notificationId)) fail('This notification is unavailable to your role.', 404)
+      const notice = record.notifications.find((entry: any) => entry.id === notificationId)
+      notice.readBy = [...new Set([...(notice.readBy ?? []), context.actorId])]; touch(record)
+      return { message: 'Local Orthodox notification marked read.', ids: [record.id] }
+    } },
+  },
+}

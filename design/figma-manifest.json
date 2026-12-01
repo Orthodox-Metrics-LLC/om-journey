@@ -1,0 +1,595 @@
+{
+  "schemaVersion": "1.0",
+  "designFileKey": "pVSLHvGaPxeAzy39oLdDBn",
+  "designFileUrl": "https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn",
+  "makeFileUrl": "https://www.figma.com/make/jeivdPA5YUK7AD3YINPOhX",
+  "pages": {
+    "00 \u00b7 Start here": "0:1",
+    "01 \u00b7 Controls": "3:2",
+    "02 \u00b7 Data and feedback": "3:3",
+    "03 \u00b7 Screen patterns": "3:4",
+    "04 \u00b7 Reference guide": "3:5"
+  },
+  "collections": {
+    "primitives": "VariableCollectionId:3:6",
+    "semantics": "VariableCollectionId:3:7"
+  },
+  "variables": {
+    "color.primitive.navy": "VariableID:3:8",
+    "color.primitive.navy-hover": "VariableID:3:9",
+    "color.primitive.navy-pressed": "VariableID:3:10",
+    "color.primitive.gold": "VariableID:3:11",
+    "color.primitive.dark-gold": "VariableID:3:12",
+    "color.primitive.white": "VariableID:3:13",
+    "color.primitive.page": "VariableID:3:14",
+    "color.primitive.border": "VariableID:3:15",
+    "color.primitive.text": "VariableID:3:16",
+    "color.primitive.muted": "VariableID:3:17",
+    "color.primitive.control-border": "VariableID:3:18",
+    "color.primitive.selected": "VariableID:3:19",
+    "color.primitive.neutral-soft": "VariableID:3:20",
+    "color.primitive.success": "VariableID:3:21",
+    "color.primitive.success-soft": "VariableID:3:22",
+    "color.primitive.danger": "VariableID:3:23",
+    "color.primitive.danger-hover": "VariableID:3:24",
+    "color.primitive.danger-soft": "VariableID:3:25",
+    "color.primitive.warning-soft": "VariableID:3:26",
+    "color.primitive.info": "VariableID:3:27",
+    "color.primitive.info-soft": "VariableID:3:28",
+    "color.primitive.inverse-muted": "VariableID:3:29",
+    "color.primitive.disabled": "VariableID:3:30",
+    "space.0": "VariableID:3:31",
+    "space.1": "VariableID:3:32",
+    "space.2": "VariableID:3:33",
+    "space.3": "VariableID:3:34",
+    "space.4": "VariableID:3:35",
+    "space.5": "VariableID:3:36",
+    "space.6": "VariableID:3:37",
+    "space.8": "VariableID:3:38",
+    "space.10": "VariableID:3:39",
+    "space.12": "VariableID:3:40",
+    "space.16": "VariableID:3:41",
+    "radius.none": "VariableID:3:42",
+    "radius.control": "VariableID:3:43",
+    "radius.card": "VariableID:3:44",
+    "radius.dialog": "VariableID:3:45",
+    "radius.pill": "VariableID:3:46",
+    "border.width.thin": "VariableID:3:47",
+    "border.width.focus": "VariableID:3:48",
+    "border.width.active-rail": "VariableID:3:49",
+    "font.family-body": "VariableID:3:50",
+    "font.family-heading": "VariableID:3:51",
+    "font.size.caption": "VariableID:3:52",
+    "font.size.small": "VariableID:3:53",
+    "font.size.body": "VariableID:3:54",
+    "font.size.section": "VariableID:3:55",
+    "font.size.metric": "VariableID:3:56",
+    "font.size.page": "VariableID:3:57",
+    "font.size.page-compact": "VariableID:3:58",
+    "font.weight.regular": "VariableID:3:59",
+    "font.weight.medium": "VariableID:3:60",
+    "font.weight.semibold": "VariableID:3:61",
+    "font.weight.bold": "VariableID:3:62",
+    "font.line-height.tight": "VariableID:3:63",
+    "font.line-height.heading": "VariableID:3:64",
+    "font.line-height.body": "VariableID:3:65",
+    "layout.desktop-canvas": "VariableID:3:66",
+    "layout.content-max": "VariableID:3:67",
+    "layout.sidebar": "VariableID:3:68",
+    "layout.header": "VariableID:3:69",
+    "layout.control": "VariableID:3:70",
+    "layout.control-small": "VariableID:3:71",
+    "layout.control-large": "VariableID:3:72",
+    "layout.tap-target": "VariableID:3:73",
+    "layout.table-row": "VariableID:3:74",
+    "layout.table-row-compact": "VariableID:3:75",
+    "layout.dialog": "VariableID:3:76",
+    "layout.dialog-wide": "VariableID:3:77",
+    "layout.drawer": "VariableID:3:78",
+    "layout.gutter-desktop": "VariableID:3:79",
+    "layout.gutter-compact": "VariableID:3:80",
+    "layout.breakpoint-mobile": "VariableID:3:81",
+    "layout.breakpoint-tablet": "VariableID:3:82",
+    "motion.duration.fast": "VariableID:3:83",
+    "motion.duration.standard": "VariableID:3:84",
+    "motion.duration.reduced": "VariableID:3:85",
+    "motion.easing": "VariableID:3:86",
+    "color.semantic.surface-page": "VariableID:3:87",
+    "color.semantic.surface-panel": "VariableID:3:88",
+    "color.semantic.surface-subtle": "VariableID:3:89",
+    "color.semantic.surface-selected": "VariableID:3:90",
+    "color.semantic.surface-header": "VariableID:3:91",
+    "color.semantic.text-primary": "VariableID:3:92",
+    "color.semantic.text-secondary": "VariableID:3:93",
+    "color.semantic.text-inverse": "VariableID:3:94",
+    "color.semantic.text-inverse-secondary": "VariableID:3:95",
+    "color.semantic.text-disabled": "VariableID:3:96",
+    "color.semantic.border-panel": "VariableID:3:97",
+    "color.semantic.border-control": "VariableID:3:98",
+    "color.semantic.border-selected": "VariableID:3:99",
+    "color.semantic.action-primary": "VariableID:3:100",
+    "color.semantic.action-primary-hover": "VariableID:3:101",
+    "color.semantic.action-primary-pressed": "VariableID:3:102",
+    "color.semantic.action-primary-text": "VariableID:3:103",
+    "color.semantic.action-secondary": "VariableID:3:104",
+    "color.semantic.action-secondary-hover": "VariableID:3:105",
+    "color.semantic.action-secondary-pressed": "VariableID:3:106",
+    "color.semantic.action-secondary-text": "VariableID:3:107",
+    "color.semantic.action-danger": "VariableID:3:108",
+    "color.semantic.action-danger-hover": "VariableID:3:109",
+    "color.semantic.action-danger-text": "VariableID:3:110",
+    "color.semantic.action-disabled": "VariableID:3:111",
+    "color.semantic.accent-decoration": "VariableID:3:112",
+    "color.semantic.accent-text": "VariableID:3:113",
+    "color.semantic.focus-ring": "VariableID:3:114",
+    "color.semantic.focus-halo": "VariableID:3:115",
+    "color.semantic.status-neutral-text": "VariableID:3:116",
+    "color.semantic.status-neutral-bg": "VariableID:3:117",
+    "color.semantic.status-success-text": "VariableID:3:118",
+    "color.semantic.status-success-bg": "VariableID:3:119",
+    "color.semantic.status-warning-text": "VariableID:3:120",
+    "color.semantic.status-warning-bg": "VariableID:3:121",
+    "color.semantic.status-danger-text": "VariableID:3:122",
+    "color.semantic.status-danger-bg": "VariableID:3:123",
+    "color.semantic.status-info-text": "VariableID:3:124",
+    "color.semantic.status-info-bg": "VariableID:3:125",
+    "color.semantic.chart-income": "VariableID:3:126",
+    "color.semantic.chart-expense": "VariableID:3:127",
+    "color.semantic.chart-grid": "VariableID:3:128"
+  },
+  "textStyles": {
+    "page-title": "S:4251e4a06f3eb0b433e2883df5e172b8b6706b23,",
+    "page-title-compact": "S:f020044d530fee0c5f98c62f4134ed6cf9e93c71,",
+    "section-title": "S:46c43f95e83b309ecd7e348d89f87356219a0187,",
+    "metric-value": "S:247e5045e4229644abd497469406c94ffeb1346d,",
+    "body": "S:c60be4307824e686bf6abe315e3e88a35db66d6b,",
+    "label": "S:ce5b84bbeadf09a4cdbffe17b44d467aa4d8a01d,",
+    "table": "S:bfa521a33677dbc6c5cde9e4a197b050d0e7d576,",
+    "caption": "S:e752b2c689d6034908aa9f46383dbd39c3224253,"
+  },
+  "effectStyles": {
+    "panel": "S:38484f0ac08038c2199136a99a4d2bc065cf038d,",
+    "dialog": "S:01abd575377bfe12e5a7b755248449ac2ba16090,"
+  },
+  "components": {
+    "Button": {
+      "setId": "5:50",
+      "variants": {
+        "primary/default": "5:2",
+        "primary/hover": "5:4",
+        "primary/pressed": "5:6",
+        "primary/focus": "5:8",
+        "primary/disabled": "5:10",
+        "primary/loading": "5:12",
+        "secondary/default": "5:14",
+        "secondary/hover": "5:16",
+        "secondary/pressed": "5:18",
+        "secondary/focus": "5:20",
+        "secondary/disabled": "5:22",
+        "secondary/loading": "5:24",
+        "quiet/default": "5:26",
+        "quiet/hover": "5:28",
+        "quiet/pressed": "5:30",
+        "quiet/focus": "5:32",
+        "quiet/disabled": "5:34",
+        "quiet/loading": "5:36",
+        "danger/default": "5:38",
+        "danger/hover": "5:40",
+        "danger/pressed": "5:42",
+        "danger/focus": "5:44",
+        "danger/disabled": "5:46",
+        "danger/loading": "5:48"
+      },
+      "properties": {
+        "label": "Label#5:0"
+      }
+    },
+    "Field": {
+      "setId": "5:151",
+      "variants": {
+        "text/default": "5:51",
+        "text/focus": "5:56",
+        "text/error": "5:61",
+        "text/disabled": "5:66",
+        "text/read_only": "5:71",
+        "select/default": "5:76",
+        "select/focus": "5:81",
+        "select/error": "5:86",
+        "select/disabled": "5:91",
+        "select/read_only": "5:96",
+        "textarea/default": "5:101",
+        "textarea/focus": "5:106",
+        "textarea/error": "5:111",
+        "textarea/disabled": "5:116",
+        "textarea/read_only": "5:121",
+        "file/default": "5:126",
+        "file/focus": "5:131",
+        "file/error": "5:136",
+        "file/disabled": "5:141",
+        "file/read_only": "5:146"
+      },
+      "properties": {
+        "label": "Label#5:25",
+        "value": "Value#5:46"
+      }
+    },
+    "NavigationItem": {
+      "setId": "5:172",
+      "variants": {
+        "sidebar/idle": "5:152",
+        "sidebar/hover": "5:154",
+        "sidebar/focus": "5:156",
+        "sidebar/selected": "5:158",
+        "sidebar/disabled": "5:160",
+        "header/idle": "5:162",
+        "header/hover": "5:164",
+        "header/focus": "5:166",
+        "header/selected": "5:168",
+        "header/disabled": "5:170"
+      },
+      "properties": {
+        "label": "Label#5:67"
+      }
+    },
+    "StatusBadge": {
+      "setId": "5:193",
+      "variants": {
+        "neutral/sm": "5:173",
+        "neutral/md": "5:175",
+        "success/sm": "5:177",
+        "success/md": "5:179",
+        "warning/sm": "5:181",
+        "warning/md": "5:183",
+        "danger/sm": "5:185",
+        "danger/md": "5:187",
+        "info/sm": "5:189",
+        "info/md": "5:191"
+      },
+      "properties": {
+        "label": "Label#5:78"
+      }
+    },
+    "Tabs": {
+      "setId": "5:214",
+      "variants": {
+        "page/idle": "5:194",
+        "page/hover": "5:196",
+        "page/focus": "5:198",
+        "page/selected": "5:200",
+        "page/disabled": "5:202",
+        "detail/idle": "5:204",
+        "detail/hover": "5:206",
+        "detail/focus": "5:208",
+        "detail/selected": "5:210",
+        "detail/disabled": "5:212"
+      },
+      "properties": {
+        "label": "Label#5:89"
+      }
+    },
+    "MetricCard": {
+      "setId": "7:40",
+      "variants": {
+        "financial/default": "7:2",
+        "financial/hover": "7:6",
+        "financial/focus": "7:10",
+        "financial/loading": "7:14",
+        "financial/error": "7:18",
+        "operational/default": "7:21",
+        "operational/hover": "7:25",
+        "operational/focus": "7:29",
+        "operational/loading": "7:33",
+        "operational/error": "7:37"
+      },
+      "properties": {
+        "Label": "Label#7:0",
+        "Value": "Value#7:11",
+        "Context": "Context#7:22"
+      }
+    },
+    "FacilityCard": {
+      "setId": "7:114",
+      "variants": {
+        "active/default": "7:41",
+        "active/hover": "7:48",
+        "active/focus": "7:55",
+        "active_attention/default": "7:62",
+        "active_attention/hover": "7:71",
+        "active_attention/focus": "7:80",
+        "inactive/default": "7:89",
+        "inactive/hover": "7:96",
+        "inactive/focus": "7:103",
+        "loading": "7:110"
+      },
+      "properties": {
+        "Title": "Title#7:33"
+      }
+    },
+    "PageHeader": {
+      "setId": "7:155",
+      "variants": {
+        "wide/with_action/default": "7:115",
+        "wide/with_action/loading": "7:121",
+        "wide/without_action/default": "7:127",
+        "wide/without_action/loading": "7:131",
+        "compact/with_action/default": "7:135",
+        "compact/with_action/loading": "7:141",
+        "compact/without_action/default": "7:147",
+        "compact/without_action/loading": "7:151"
+      },
+      "properties": {
+        "Title": "Title#7:44",
+        "Description": "Description#7:53"
+      }
+    },
+    "TableRow": {
+      "setId": "7:224",
+      "variants": {
+        "comfortable/default": "7:156",
+        "comfortable/hover": "7:162",
+        "comfortable/focus": "7:168",
+        "comfortable/selected": "7:174",
+        "comfortable/disabled": "7:180",
+        "comfortable/loading": "7:186",
+        "compact/default": "7:190",
+        "compact/hover": "7:196",
+        "compact/focus": "7:202",
+        "compact/selected": "7:208",
+        "compact/disabled": "7:214",
+        "compact/loading": "7:220"
+      },
+      "properties": {
+        "Primary": "Primary#7:62",
+        "Secondary": "Secondary#7:75",
+        "Location": "Location#7:88",
+        "Quantity": "Quantity#7:101",
+        "Status": "Status#7:114"
+      }
+    },
+    "EmptyState": {
+      "setId": "7:275",
+      "variants": {
+        "empty/panel": "7:225",
+        "empty/inline": "7:230",
+        "no_results/panel": "7:235",
+        "no_results/inline": "7:240",
+        "not_found/panel": "7:245",
+        "not_found/inline": "7:250",
+        "permission_denied/panel": "7:255",
+        "permission_denied/inline": "7:260",
+        "storage_unavailable/panel": "7:265",
+        "storage_unavailable/inline": "7:270"
+      },
+      "properties": {
+        "showMessage": "Show message#7:127"
+      }
+    },
+    "ConfirmDialog": {
+      "setId": "7:481",
+      "variants": {
+        "discard/ready": "7:276",
+        "discard/pending": "7:285",
+        "discard/error": "7:294",
+        "reset/ready": "7:304",
+        "reset/pending": "7:313",
+        "reset/error": "7:322",
+        "record_lifecycle/ready": "7:332",
+        "record_lifecycle/pending": "7:341",
+        "record_lifecycle/error": "7:350",
+        "void_entry/ready": "7:360",
+        "void_entry/pending": "7:372",
+        "void_entry/error": "7:384",
+        "asset_move/ready": "7:397",
+        "asset_move/pending": "7:406",
+        "asset_move/error": "7:415",
+        "facility_inactivate/ready": "7:425",
+        "facility_inactivate/pending": "7:434",
+        "facility_inactivate/error": "7:443",
+        "task_reopen/ready": "7:453",
+        "task_reopen/pending": "7:462",
+        "task_reopen/error": "7:471"
+      },
+      "properties": {
+        "Note": "Note#7:138"
+      }
+    },
+    "Notice": {
+      "setId": "7:518",
+      "variants": {
+        "info/inline": "7:482",
+        "info/banner": "7:485",
+        "info/toast": "7:488",
+        "success/inline": "7:491",
+        "success/banner": "7:494",
+        "success/toast": "7:497",
+        "warning/inline": "7:500",
+        "warning/banner": "7:503",
+        "warning/toast": "7:506",
+        "danger/inline": "7:509",
+        "danger/banner": "7:512",
+        "danger/toast": "7:515"
+      },
+      "properties": {
+        "showMessage": "Show message#7:160"
+      }
+    }
+  },
+  "screenPatterns": {
+    "Assets & Inventory \u00b7 Desktop 1440": {
+      "id": "8:2",
+      "width": 1440,
+      "height": 1115,
+      "descendantCount": 136,
+      "types": {
+        "FRAME": 26,
+        "TEXT": 80,
+        "INSTANCE": 25,
+        "RECTANGLE": 5
+      },
+      "imageNodes": [],
+      "fontFamilies": [
+        "Georgia",
+        "Inter"
+      ]
+    },
+    "Facilities \u00b7 Mobile 390": {
+      "id": "8:141",
+      "width": 390,
+      "height": 1443,
+      "descendantCount": 48,
+      "types": {
+        "FRAME": 8,
+        "TEXT": 28,
+        "INSTANCE": 12
+      },
+      "imageNodes": [],
+      "fontFamilies": [
+        "Georgia",
+        "Inter"
+      ]
+    }
+  },
+  "publicationStatus": "Created as native editable assets; not published as a Design library or Make kit.",
+  "codeConnectStatus": "No Code Connect bindings published. Node IDs and source contracts are a mapping handoff, not a live connection.",
+  "referenceGuide": {
+    "pageId": "3:5",
+    "id": "19:2",
+    "name": "Reference guide \u00b7 OM Journey",
+    "width": 1400,
+    "height": 1283,
+    "descendantCount": 56,
+    "types": {
+      "FRAME": 14,
+      "TEXT": 42
+    },
+    "imageNodes": [],
+    "fontFamilies": [
+      "Inter",
+      "Georgia"
+    ],
+    "sectionIds": {
+      "header": "19:3",
+      "references": "19:8",
+      "lower": "19:35",
+      "source": "19:36",
+      "status": "19:37",
+      "footer": "19:57"
+    },
+    "createdNodeIds": [
+      "19:2",
+      "19:3",
+      "19:4",
+      "19:5",
+      "19:6",
+      "19:7",
+      "19:8",
+      "19:9",
+      "19:10",
+      "19:11",
+      "19:12",
+      "19:13",
+      "19:14",
+      "19:15",
+      "19:16",
+      "19:17",
+      "19:18",
+      "19:19",
+      "19:20",
+      "19:21",
+      "19:22",
+      "19:23",
+      "19:24",
+      "19:25",
+      "19:26",
+      "19:27",
+      "19:28",
+      "19:29",
+      "19:30",
+      "19:31",
+      "19:32",
+      "19:33",
+      "19:34",
+      "19:35",
+      "19:36",
+      "19:37",
+      "19:38",
+      "19:39",
+      "19:40",
+      "19:41",
+      "19:42",
+      "19:43",
+      "19:44",
+      "19:45",
+      "19:46",
+      "19:47",
+      "19:48",
+      "19:49",
+      "19:50",
+      "19:51",
+      "19:52",
+      "19:53",
+      "19:54",
+      "19:55",
+      "19:56",
+      "19:57",
+      "19:58"
+    ],
+    "referenceFilenames": [
+      "OM_Journey_01_assets_inventory.png",
+      "OM_Journey_02_income_expenses.png",
+      "OM_Journey_03_facilities.png",
+      "OM_Journey_04_maintenance.png",
+      "OM_Journey_05_vendors.png",
+      "OM_Journey_06_reports.png",
+      "OM_Journey_07_documents.png"
+    ],
+    "visualQa": "passed"
+  },
+  "finalStructuralChecks": {
+    "componentSets": 12,
+    "variantMains": 157,
+    "fieldVariantsFixed": 20,
+    "responsiveFieldNodes": 80,
+    "searchInstanceWidth": 480,
+    "searchInputWidth": 480,
+    "variableCount": 121,
+    "invalidVariableScopes": [],
+    "invalidVariableWebSyntax": [],
+    "semanticAliasSamplesVerified": 3,
+    "addedComponents": 0
+  },
+  "handoffStatus": {
+    "sourceWorkbench": "supplied",
+    "hostedPreview": "requires verification",
+    "fullVisitorCrud": "requires ordered build passes",
+    "nativeMakeSkills": "installation and publication not performed",
+    "personalChatGPTSkill": "om-journey-figma installed",
+    "designLibraryPublication": "not performed",
+    "makeKitPublication": "not performed",
+    "codeConnectPublication": "not performed",
+    "browserVerificationNote": "The available browser could not initialize Figma WebGL; recheck native skill setup and publication in a supported browser."
+  },
+  "finalVisualQa": {
+    "status": "passed",
+    "verifiedOn": "2026-11-04",
+    "method": "MCP screenshots inspected at native resolution; URL transfer was unavailable, so inline image fallback was used.",
+    "desktop": {
+      "nodeId": "8:2",
+      "width": 1440,
+      "height": 1115,
+      "result": "Search input fills 480px; Good is success, Fair neutral, Needs Repair warning; no clipping or overlap."
+    },
+    "referenceGuide": {
+      "nodeId": "19:2",
+      "width": 1400,
+      "height": 1283,
+      "result": "All seven references, source paths, mapping and handoff status visible; native editable text; no image nodes or clipping."
+    },
+    "fieldReview": {
+      "nodeId": "5:258",
+      "width": 1320,
+      "height": 352,
+      "result": "Field controls and feedback remain readable after responsive fill changes; no clipping or overlap."
+    }
+  }
+}

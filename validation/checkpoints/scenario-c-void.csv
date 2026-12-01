@@ -1,0 +1,2 @@
+Transaction ID,Date,Direction,Category,Description,Facility,Vendor,Reference,Amount,Currency,Status
+631,2026-10-27,expense,Utilities,Duplicate utility entry (void),Church,,VOID-UTIL-20261027,100.00,USD,void

@@ -1,0 +1,45 @@
+{
+  "name": "OM Journey role access reference verification",
+  "date": "2026-11-04",
+  "referenceVersion": "0.1.0",
+  "scope": "Pure reference policy and fixture checks only; no current Figma Make source or live app was modified.",
+  "environment": {
+    "node": "24.22.1",
+    "typescript": "5.9.3",
+    "tsx": "4.21.0",
+    "typesNode": "22.19.17",
+    "dependencySource": "Existing installed pinned tools from the preceding review environment; not a clean install."
+  },
+  "tests": {
+    "status": "PASS",
+    "passed": 23,
+    "failed": 0,
+    "command": "node --import /workspace/scratch/9df743eeacf0/omj_pass1_review/test_tools/node_modules/tsx/dist/loader.mjs --test omj_role_access/kit/tests/role-policy.test.ts",
+    "output": "\u2714 six defaults expose role-specific capabilities with no leadership/viewer mutation (1.985918ms)\n\u2714 unknown action, unknown role, revoked membership and duplicate membership deny (0.277297ms)\n\u2714 suspended parish and tenant mismatch deny even administrator (0.553823ms)\n\u2714 unsupported policy/schema versions and malformed revisions fail closed (0.562126ms)\n\u2714 financial categories are managed by finance writers and only read by leadership (0.628115ms)\n\u2714 maintenance reads its assigned history and direct context without facility-wide expansion (0.513853ms)\n\u2714 task reassignment is evaluated from the current state on every call (0.29227ms)\n\u2714 guards return identity references without passing through hidden raw fields (0.414544ms)\n\u2714 documents with a transaction link remain financial despite an operational label (0.341083ms)\n\u2714 explicit audiences protect unlinked financial and cost-bearing operational documents (2.449125ms)\n\u2714 missing, unknown, duplicated or changed-byte classification denies every normal reader (0.327102ms)\n\u2714 every document parent must exist and remain within the same bounded task context (0.522005ms)\n\u2714 document edits authorize before and after scopes and cannot declassify silently (0.207302ms)\n\u2714 Treasurer writes finance documents only and cannot take over operational evidence (0.380643ms)\n\u2714 new assigned operational evidence is allowed after completion but never for cancelled or unrelated work (0.735867ms)\n\u2714 mutation guards reject a read-action substitution and duplicate upload identifier (0.1661ms)\n\u2714 deleted evidence is excluded from normal lists but remains guarded in finance history (0.195083ms)\n\u2714 maintenance work permits narrow progress and append-note payloads (0.606382ms)\n\u2714 last active administrator cannot be removed or demoted (0.68461ms)\n\u2714 sequential fresh membership commits prevent two administrators from removing the final one (0.191798ms)\n\u2714 blank principal memberships cannot be counted as remaining administrators (0.201904ms)\n\u2714 permissions revoked during preparation must be rechecked against the changed snapshot (0.130316ms)\n\u2714 demo sidecar preserves existing identities and reviewed content classifications (0.364238ms)\n\u2139 tests 23\n\u2139 suites 0\n\u2139 pass 23\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 325.061987\n"
+  },
+  "typecheck": {
+    "status": "PASS",
+    "command": "omj_pass1_review/source/node_modules/.bin/tsc --project omj_role_access/kit/tsconfig.json --typeRoots /workspace/scratch/9df743eeacf0/omj_pass1_review/source/node_modules/@types",
+    "output": ""
+  },
+  "acceptanceLimits": {
+    "FigmaIntegration": "NOT_RUN",
+    "browserBehavior": "NOT_RUN",
+    "IndexedDBIntegration": "NOT_RUN",
+    "safeApplicationDTOs": "NOT_IMPLEMENTED_BY_REFERENCE",
+    "privateFileOrPublicURLProtection": "NOT_PROVIDED",
+    "declaredNode22Toolchain": "NOT_RUN",
+    "cleanInstall": "NOT_RUN"
+  },
+  "interpretation": "Sequential snapshot tests establish the policy invariant only. The actual repository must load current state and enforce that invariant inside its serialized transaction. Frontend behavior does not establish production authorization or confidentiality of public/bundled assets.",
+  "sourceSha256": {
+    "src/auth/role-policy.ts": "6782e10f6448a31738e3bc28e6b59ca4c9f987726c44bc287d05d05b43655600",
+    "src/auth/demo-access.seed.ts": "8edae0d3ac14d5e6c480c09527853fc1ee9ba1176c3d35e7abc319498b48b2ff",
+    "tests/role-policy.test.ts": "9ed6a69d5071d20abb564adbdf310b0ce0e966de730d5cf5b2792e2d0f2bfcf1",
+    "scripts/export-catalog.ts": "72a147e7a2b9494fc54c11e47725526279e348d12691305fad17a2ee43d8d4cd",
+    "data/role-access.manifest.json": "ac824130448407f1221c6bb7bd5b971abdcdd077d8f544cd49272075719eab13",
+    "package.json": "a85ff8b2d35780fe8b5e3cb9c9a61d45a77444a2dc8c3cb0f25d4354dfa1670e",
+    "tsconfig.json": "dc3833856fb8ffb2847e1d74af6539748ab13ab4b11ac28d61f20a3eb86f2a49",
+    "README.txt": "650020b653be33a7edde0e488c872e32bc77d8da915c0ee24452730d951bdfc4"
+  }
+}

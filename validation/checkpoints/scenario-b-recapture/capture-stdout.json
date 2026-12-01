@@ -1,0 +1,7 @@
+{
+  "output": "validation/checkpoints/scenario-b-recapture",
+  "invoiceId": "713",
+  "expenseId": "632",
+  "retryExpenseId": "632",
+  "buildDigest": "b50e5586b6aac2e423533556dc525f649512c7a2986d7568a8ab463d4f31851f"
+}

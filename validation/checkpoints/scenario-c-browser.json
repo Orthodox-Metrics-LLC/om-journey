@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "runtime": "local production dist",
+  "browser": "Chromium",
+  "nativePrint": "window.print invocation observed; native dialog and PDF save not claimed",
+  "hostedPreview": "not tested",
+  "checks": [
+    "Maria reviewed 18 posted October rows and exact totals",
+    "Maintenance drilldown survived refresh and traced transaction 617 to invoice 706 and task 509",
+    "Actual full CSV contained the 18 visible rows and persisted a query receipt",
+    "Printable DOM matched October and the browser print function was invoked",
+    "Leadership exported Maintenance and void-only selections without write controls",
+    "Operations, Viewer, and Sam direct financial report access stayed neutral",
+    "Leadership report remained usable at 390px without page overflow"
+  ]
+}

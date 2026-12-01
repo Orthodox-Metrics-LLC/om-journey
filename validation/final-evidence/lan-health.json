@@ -1,0 +1,14 @@
+{
+  "at": "2026-12-01T16:57:49.574131+00:00",
+  "preview": "http://192.168.1.77:5188/parish",
+  "httpStatus": 200,
+  "health": {
+    "status": "ok",
+    "demo": true,
+    "authentication": "FICTIONAL ROLE PREVIEW — NOT PRODUCTION AUTHENTICATION",
+    "storage": "Local atomic JSON",
+    "tenant": "1"
+  },
+  "listenerReused": true,
+  "runtimeReset": false
+}

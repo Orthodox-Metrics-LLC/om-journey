@@ -1,0 +1,123 @@
+{
+  "result": "PASS",
+  "scope": "Downloaded CSV byte content versus captured raw source records; DOM observations only where supplied. No claim of app execution, permissions, receipt atomicity, visual/native print or hosted behavior.",
+  "cases": [
+    {
+      "id": "full",
+      "period": "2026-10",
+      "filters": {
+        "status": "posted"
+      },
+      "result": "PASS",
+      "rowIds": [
+        "609",
+        "618",
+        "608",
+        "617",
+        "607",
+        "616",
+        "606",
+        "615",
+        "614",
+        "605",
+        "613",
+        "612",
+        "604",
+        "611",
+        "603",
+        "610",
+        "602",
+        "601"
+      ],
+      "rowCount": 18,
+      "totalsUSD": {
+        "income": "32410.00",
+        "expenses": "18735.00",
+        "net": "13675.00"
+      },
+      "csvBytes": 1878,
+      "csvSha256": "ef273ca367d63f80726bf645e77bf16fe0c8468b4eaaa1f33f2c3162d7acd235",
+      "report": {
+        "idsAndTotals": "MATCH",
+        "observedRowFields": [
+          "id",
+          "date",
+          "description",
+          "category",
+          "direction",
+          "facility",
+          "amount",
+          "status"
+        ],
+        "scope": "DOM observation values, not native print dialog or visual result"
+      },
+      "print": {
+        "idsAndTotals": "MATCH",
+        "observedRowFields": [
+          "id",
+          "date",
+          "description",
+          "category",
+          "direction",
+          "facility",
+          "amount",
+          "status"
+        ],
+        "scope": "DOM observation values, not native print dialog or visual result"
+      },
+      "csvReceipt": {
+        "fields": "MATCH",
+        "revisionComparedToSnapshot": true,
+        "scope": "Checks receipt fields; does not observe the user agent initiating or saving a file"
+      }
+    },
+    {
+      "id": "maintenance",
+      "period": "2026-10",
+      "filters": {
+        "status": "posted",
+        "direction": "expense",
+        "categoryId": "407"
+      },
+      "result": "PASS",
+      "rowIds": [
+        "617",
+        "614",
+        "613"
+      ],
+      "rowCount": 3,
+      "totalsUSD": {
+        "income": "0.00",
+        "expenses": "6250.00",
+        "net": "-6250.00"
+      },
+      "csvBytes": 429,
+      "csvSha256": "b6509deb5473ebfe65c1c49931218abb22c342633edfca49c0a821d9c42d44e4",
+      "report": "NOT CAPTURED",
+      "print": "NOT CAPTURED",
+      "csvReceipt": "NOT CAPTURED"
+    },
+    {
+      "id": "void-only",
+      "period": "2026-10",
+      "filters": {
+        "status": "void"
+      },
+      "result": "PASS",
+      "rowIds": [
+        "631"
+      ],
+      "rowCount": 1,
+      "totalsUSD": {
+        "income": "0.00",
+        "expenses": "0.00",
+        "net": "0.00"
+      },
+      "csvBytes": 209,
+      "csvSha256": "feb3a9ecfb0d1100c87627c3de23a4aaaf6ff5f1a7b117695cf01583115c0292",
+      "report": "NOT CAPTURED",
+      "print": "NOT CAPTURED",
+      "csvReceipt": "NOT CAPTURED"
+    }
+  ]
+}

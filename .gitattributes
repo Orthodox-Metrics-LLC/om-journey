@@ -1,0 +1,3 @@
+# OM Journey source and small fictional fixture assets are stored directly in Git.
+# Do not require Git LFS; preserve exact source/file bytes for manifest verification.
+* -text

@@ -1,0 +1,4 @@
+Transaction ID,Date,Direction,Category,Description,Facility,Vendor,Reference,Amount,Currency,Status
+617,2026-10-22,expense,Maintenance,HVAC service - Hall,Parish Hall,Garden State HVAC,GS-HVAC-1022,650.00,USD,posted
+614,2026-10-15,expense,Maintenance,Roof repair,Rectory,Beacon Roofing,BR-20261015,3600.00,USD,posted
+613,2026-10-10,expense,Maintenance,Grounds upkeep,Grounds,Northfield Grounds,NG-20261010,2000.00,USD,posted

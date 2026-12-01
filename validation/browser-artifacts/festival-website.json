@@ -1,0 +1,18 @@
+{
+  "adapter": "OM Workshop/public website",
+  "mode": "simulation",
+  "exportedAt": "2026-11-04T15:00:00Z",
+  "events": [
+    {
+      "id": "e0026",
+      "title": "Browser fictional parish festival",
+      "description": "",
+      "start": "2026-11-28T15:00:00.000Z",
+      "end": "2026-11-28T19:00:00.000Z",
+      "type": "community",
+      "facilityId": "102",
+      "fee": "15.00",
+      "currency": "USD"
+    }
+  ]
+}

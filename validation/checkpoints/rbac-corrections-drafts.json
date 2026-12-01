@@ -1,0 +1,48 @@
+{
+  "browser": "151.0.7922.173",
+  "target": "independent local production dist in temporary native IndexedDB profiles",
+  "results": [
+    {
+      "name": "A work-note draft stays with its task or is explicitly discarded before navigation",
+      "status": "pass",
+      "details": {
+        "source": "502 Grounds care",
+        "destination": "506 Cemetery gate latch",
+        "cancelKeptDraft": true,
+        "confirmedNavigationClearedDraft": true,
+        "historyBackAndForward": true,
+        "correctTaskSaveAfterReload": true
+      }
+    },
+    {
+      "name": "Unrelated membership and resume do not disable an active draft guard",
+      "status": "pass",
+      "details": {
+        "changedMember": "Elena",
+        "draftOwner": "Sam",
+        "sourceTask": "502",
+        "realCrossTabBroadcast": true,
+        "simulatedResumeEvent": true,
+        "keptAfterBothRevalidations": true
+      }
+    },
+    {
+      "name": "Desktop header only offers destinations the persona can open",
+      "status": "pass",
+      "details": {
+        "headerDestinations": [
+          "/overview"
+        ],
+        "assignedFacilityStillOpens": true
+      }
+    },
+    {
+      "name": "Return to administrator uses current role holders after Alex is demoted",
+      "status": "pass",
+      "details": {
+        "formerAdmin": "Alex Morgan",
+        "returnedTo": "Maria Georgiou"
+      }
+    }
+  ]
+}

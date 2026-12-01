@@ -1,0 +1,189 @@
+{
+  "at": "2026-12-01T16:51:16.935Z",
+  "base": "http://127.0.0.1:5189",
+  "storage": "C:\\Users\\npars\\OneDrive\\Documents\\manus-latest\\.work\\om-journey\\source\\validation\\.tmp\\browser-idXLhu\\state.json",
+  "results": [
+    {
+      "name": "01 Register a new family through persistent UI controls",
+      "pass": true,
+      "evidence": {
+        "personId": "p0301",
+        "childId": "p0302",
+        "householdId": "h0121",
+        "noAccount": true
+      }
+    },
+    {
+      "name": "02 Real Excel import, duplicate review, approved merge and export",
+      "pass": true,
+      "evidence": {
+        "workbook": "Real XLSX",
+        "review": "ready then duplicate",
+        "mergedInto": "p0301",
+        "exportRows": 302
+      }
+    },
+    {
+      "name": "03 Create a ministry, approve a volunteer and assign service",
+      "pass": true,
+      "evidence": {
+        "ministryId": "m0013",
+        "applicationId": "ma0001",
+        "assignmentId": "as0030",
+        "eventId": "e016"
+      }
+    },
+    {
+      "name": "04 Schedule a five-ministry Divine Liturgy team",
+      "pass": true,
+      "evidence": {
+        "eventId": "e001",
+        "teamAssignments": [
+          "as0031",
+          "as0032",
+          "as0033",
+          "as0034",
+          "as0035"
+        ]
+      }
+    },
+    {
+      "name": "05 Organize a festival, reserve resources, register a family and simulate fees",
+      "pass": true,
+      "evidence": {
+        "eventId": "e0026",
+        "registrationId": "reg0085",
+        "feeCents": 3000,
+        "payment": "simulation only"
+      }
+    },
+    {
+      "name": "06 Record and reconcile Sunday cash with unique source postings",
+      "pass": true,
+      "evidence": {
+        "batchId": "batch0025",
+        "totalCents": 30,
+        "giftIds": [
+          "gift3628",
+          "gift3629"
+        ]
+      }
+    },
+    {
+      "name": "07 Generate personal and household annual statement downloads",
+      "pass": true,
+      "evidence": {
+        "personalCents": 62637,
+        "householdCents": 232947,
+        "downloadedCsv": true
+      }
+    },
+    {
+      "name": "08 Submit, triage and priest-schedule a memorial request",
+      "pass": true,
+      "evidence": {
+        "requestId": "wr0008",
+        "status": "scheduled",
+        "roles": [
+          "parishioner",
+          "secretary",
+          "priest"
+        ]
+      }
+    },
+    {
+      "name": "09 Compose, preview and explicitly simulate a targeted ministry announcement",
+      "pass": true,
+      "evidence": {
+        "messageId": "msg0005",
+        "recipients": 5,
+        "mode": "SIMULATED"
+      }
+    },
+    {
+      "name": "10 Produce donor-free monthly council report from actual postings",
+      "pass": true,
+      "evidence": {
+        "month": "2026-10",
+        "incomeCents": 2566793,
+        "expenseCents": 705000,
+        "netCents": 1861793,
+        "donorFree": true
+      }
+    },
+    {
+      "name": "11 Request and independently approve a family profile correction",
+      "pass": true,
+      "evidence": {
+        "correctionId": "cor0001",
+        "independentReviewer": "secretary",
+        "status": "approved"
+      }
+    },
+    {
+      "name": "12 Priest-authorize an opaque OM Records reference and verify family scope",
+      "pass": true,
+      "evidence": {
+        "referenceId": "sr0004",
+        "authority": "OM Records",
+        "familyVisible": true,
+        "administratorAuditHidden": true
+      }
+    },
+    {
+      "name": "Reusable intake, private staff review and explicit owner-domain handoff",
+      "pass": true,
+      "evidence": {
+        "submissionId": "sub0004",
+        "workflowRunId": "run0004",
+        "applicationId": "ma0002",
+        "status": "completed",
+        "privateNotesRedacted": true,
+        "domainApprovalSeparate": true
+      }
+    },
+    {
+      "name": "Responsive desktop/tablet/mobile, dark mode, nine roles and preserved routes",
+      "pass": true,
+      "evidence": {
+        "viewports": [
+          1440,
+          768,
+          390
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "roles": 9,
+        "routes": 21,
+        "primaryButtonContrast": {
+          "light": 14.06,
+          "dark": 7.51
+        }
+      }
+    },
+    {
+      "name": "Disk persistence through isolated API process restart",
+      "pass": true,
+      "evidence": {
+        "revision": 50,
+        "persistedRecords": 22,
+        "storage": "isolated local JSON",
+        "userRuntimeUntouched": true
+      }
+    }
+  ],
+  "pageErrors": [],
+  "downloads": [
+    "directory-export.xlsx",
+    "festival-website.json",
+    "personal-statement.csv",
+    "household-statement.csv",
+    "council-october.csv"
+  ],
+  "passed": 15,
+  "failed": 0,
+  "expectedChecks": 15,
+  "complete": true
+}

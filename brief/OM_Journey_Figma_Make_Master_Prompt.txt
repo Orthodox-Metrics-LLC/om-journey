@@ -1,0 +1,315 @@
+OM JOURNEY FIGMA MAKE MASTER PROMPT
+Version 1.0 | November 4, 2026
+
+01 Build outcome
+
+Build a runnable, hands-on OM Journey demo for Orthodox Metrics. It must let a parish administrator experience the seven basic product modules and complete connected workflows using realistic fictional parish data. Deliver a working application and a reusable frontend foundation, including the shared components, data models, validation, relationships, and service boundaries that developers can carry forward.
+
+OM Journey is a simple parish operations and stewardship workspace. Its initial modules are Assets & Inventory, Income & Expenses, Facilities, Maintenance, Vendors, Reports, and Documents. Add an Overview page that brings these modules together. Keep the experience approachable for a priest, parish administrator, or volunteer with ordinary computer skills. Use plain language, modest summary cards, clear tables, and one obvious primary action per section.
+
+Implement this brief completely through ordered build passes. Make the controls operate on shared application state. Every displayed total must reconcile with accessible records, every navigation item must open its intended page, and every primary action must complete a usable workflow. A success message appears only after the operation succeeds.
+
+Use a self-contained demonstration with browser persistence and sample identities. The deliverable is a runnable demo and frontend foundation; production authentication, authorization, APIs, database deployment, and protected file storage remain explicit integration work.
+
+02 Reference images and design fidelity
+
+Use these attached images as the visual references:
+- OM_Journey_01_assets_inventory.png
+- OM_Journey_02_income_expenses.png
+- OM_Journey_03_facilities.png
+- OM_Journey_04_maintenance.png
+- OM_Journey_05_vendors.png
+- OM_Journey_06_reports.png
+- OM_Journey_07_documents.png
+- OM_Journey_Seven_Section_Mockups_Contact_Sheet.png
+
+Preserve the navy and gold OM Journey identity, pale workspace, white rounded panels, serif headings, sans-serif body text, left sidebar, concise summaries, and restrained line icons. Rebuild these as real interface elements. The screenshots are references for composition and appearance, not images to place over the application.
+
+Suggested starting tokens, adjusted to match the references: navy #0B2D4C; gold #DDAA43; page #F5F7FB; white #FFFFFF; border #D9E3EF; selected navigation #E5EFF9; primary text #173654; secondary text #657B95. Use Georgia or a close serif for headings and a readable sans-serif for body text. At desktop size, use approximately 32-36 px page titles, 14-16 px body text, 24 px content gaps, 12 px card radii, and a 240-260 px sidebar. Favor readability over copying the screenshots' small text.
+
+Use the supplied OM Journey wordmark where available. If no separate logo asset is supplied, reproduce the text wordmark and simple church outline from the reference; do not invent a new logo or cross design. Use text labels as well as color for statuses.
+
+Retain the recognizable page compositions: inventory table with location breakdown; finance table with expense categories; facility card grid; maintenance queue with status summary; vendor table; financial trend with report choices; document library. Add search, filters, detail screens, and forms within that visual system.
+
+Use a small persistent label, "Interactive demo - Sample parish data." Put "Guided demos," "Reset demo," and the demo access preview in a compact Demo menu. Keep implementation notes out of normal parish workflows.
+
+03 Navigation and common interaction patterns
+
+Sidebar order: Overview; Assets & Inventory; Income & Expenses; Facilities; Maintenance; Vendors; Reports; Documents. Use real routes, browser Back/Forward, refresh-safe navigation, and a sensible not-found state.
+
+Route map: /overview, /assets, /income-expenses, /facilities, /maintenance, /vendors, /reports, /documents. Record details have stable routes such as /assets/:id and /maintenance/:id. Preserve filters and scroll position when returning from a detail view.
+
+The header shortcuts match the reference: Overview, Assets, Finances, Facilities, Reports. Assets opens /assets; Finances opens /income-expenses. The Facilities shortcut remains active on Facilities and Maintenance. Vendors and Documents remain individually selected in the sidebar. Do not create duplicate pages for the shorter header names.
+
+All list pages support relevant search, filters, clear filters, sorting, empty states, and pagination or a complete small list. Show the number of matching records. A "View all" link must reveal the full relevant register. Clicking a summary card opens the matching filtered records when that is useful.
+
+Use a consistent detail page and form pattern. Forms support clear required-field labels, inline validation, Save and Cancel, a saving state, and a warning before discarding unsaved edits. Cancel does not change data. Failed persistence keeps the entered values and displays a useful error. Prevent repeat submissions.
+
+Make related facility, asset, task, vendor, transaction, and document labels open the same underlying records wherever they appear. Selecting a record by name must store its stable ID, so renaming it updates labels across the application without breaking links.
+
+Desktop at 1440 px is the primary layout. Support a usable tablet layout and a 390 px mobile width with a collapsible sidebar, stacked cards, and readable tables or row cards. Provide keyboard navigation, visible focus, labeled controls, accessible dialogs with focus return, readable contrast, and a table alternative to charts.
+
+04 Demo context and persistence
+
+Create one fictional tenant named St. Mark Parish. Use a synthetic external church key such as demo-st-mark, never a real parish's production identifier. Use USD and America/New_York as the demo display timezone. Open directly to Overview in the administrator demo view without a registration or login gate.
+
+Fix the demo date at November 4, 2026 and show it in the Demo menu. Initial financial period is October 2026. The financial month is global; register and report filters are local to their views and persist when returning from details. Overview financial cards show the full selected month. Register cards reflect that register's filters and display an applied-filter label. Report drill-down carries its month and applicable filters into the ledger. A void-only view shows zero posted totals and explains the exclusion.
+
+Operational metrics use the fixed demo date and label that context separately. "This week" means Monday through Sunday; the initial week is November 2-8, 2026. Use a shared demo clock with a timestamp on November 4, 2026 in America/New_York for all new domain timestamps, including completed_at and voided_at. Assign historical seed timestamps explicitly. Date-only business dates must not shift when displayed in another timezone.
+
+Persist domain records, file metadata, file bytes, selected financial period, and walkthrough progress in a versioned IndexedDB namespace dedicated to this demo. Keep an in-memory application cache for rendering. Seed only on first use; refreshing or changing routes must preserve edits and uploaded file contents. Recreate temporary object URLs from stored blobs after reload.
+
+Reset demo requires confirmation, clears only this demo's stored data and view state, and restores the original records, relationships, file bytes, date context, permissions preview, filters, and walkthrough progress. Explain that changes are saved in this browser. If storage is unavailable, show an honest session-only state rather than claiming persistence.
+
+Use an administrator demo view and a read-only demo view. These are presentation/testing presets, not new production roles. Read-only mode must block mutation commands as well as hide or disable controls. Demo reset and view switching remain in the Demo menu. The future permission adapter will use existing OM authorization.
+
+05 Domain model and lifecycle rules
+
+Align with the proposed OM Journey Database Design Specification OMJ-DB-001 v0.1 dated November 2, 2026. Target the existing eight-entity design for the future om_journey_db MariaDB service:
+
+| Entity | Baseline table | Main relationships |
+| Tenant mapping | oj_tenants | External OM church identity |
+| Facility | oj_facilities | Tenant |
+| Asset | oj_assets | Tenant and optional facility |
+| Vendor | oj_vendors | Tenant |
+| Financial category | oj_financial_categories | Tenant and income or expense direction |
+| Maintenance task | oj_maintenance_tasks | Tenant and optional facility, asset, vendor, OM assignee |
+| Transaction | oj_transactions | Tenant, category, optional facility and vendor |
+| Document metadata | oj_documents | Tenant and optional facility, asset, vendor, task, transaction |
+
+Reports are derived queries over these records. Reuse upstream OM identities and permissions in the future integration; do not create a Journey-owned user directory or authentication database.
+
+Use string IDs at the frontend/service boundary to accommodate future BIGINT identifiers. Validate same-tenant relationships even in the mock repository. Every tenant-owned domain record carries tenant_id; the tenant mapping record uses tenant_id as its own primary key. Tenant scope is part of repository context, not an editable form field.
+
+Persist only these lifecycle values:
+- Facilities and vendors: active, inactive.
+- Asset condition: good, fair, poor, needs_repair.
+- Asset lifecycle: active, retired, disposed.
+- Maintenance: open, in_progress, completed, cancelled.
+- Transactions: posted, void.
+- Documents: a nullable deleted_at timestamp for soft deletion.
+
+Overdue, Due this week, and Needs attention are computed indicators. A task can be both In progress and Overdue. The screenshot label Scheduled is represented by an open task with a due date, not a new persisted status. The screenshot labels Review and Service map to clear baseline condition/attention labels. A facility remains Active while needing attention.
+
+Transaction amounts are positive magnitudes with separate income/expense direction and must exceed zero. An entry records money received or paid on its transaction date; an unpaid invoice is only a document until an explicit paid expense is recorded. Optional asset acquisition value is nonnegative, has no direction, and never posts an entry. Currency inputs support at most two decimal places. Calculate using integer cents in the demo and map to decimal strings at the future API boundary. Net activity is posted income minus posted expenses for the selected period. It is a period activity figure, not a bank balance. Exclude void entries from totals but retain them in history.
+
+Use YYYY-MM-DD business dates and UTC timestamps for created_at, updated_at, completed_at, and voided_at. Apply date boundaries consistently. Preserve decimal, nonnegative asset quantities. Show quantities with units; do not combine different units into one unlabeled quantity total.
+
+Documents may reference one record of each supported entity type at the same time. Keep file bytes separate from document metadata. The transaction baseline has no task_id or asset_id. A task's related expense is derived through a document containing both task_id and transaction_id. Do not silently change that model.
+
+06 Seed data and numeric truth
+
+Seed five active facilities: Church, Parish Hall, Rectory, Grounds, and Cemetery. The parish office is part of Rectory for this demo, not an unexplained sixth facility. Cemetery is a property location for upkeep.
+
+Use twelve active asset records, all with unit "each":
+
+| Asset | Inventory code | Facility | Quantity | Condition |
+| Altar candle stands | AST-001 | Church | 2 | good |
+| Folding chairs | FUR-024 | Parish Hall | 120 | good |
+| Portable sound system | ELE-009 | Church | 1 | fair |
+| Grounds mower | EQP-018 | Grounds | 1 | good |
+| Office printer | OFF-041 | Rectory | 1 | needs_repair |
+| Parish Hall HVAC unit | HVAC-001 | Parish Hall | 1 | good |
+| Rectory furnace | HVAC-002 | Rectory | 1 | fair |
+| Exterior lighting | ELE-010 | Church | 6 | poor |
+| Cemetery gate | GND-003 | Cemetery | 1 | needs_repair |
+| Kitchen refrigerator | KIT-001 | Parish Hall | 1 | good |
+| Communion linen sets | LIT-012 | Church | 12 | good |
+| Grounds hand tools | EQP-019 | Grounds | 8 | good |
+
+This is 12 records, 155 units of "each," and 3 active records needing attention. A row of 120 chairs is one asset record. The initial Assets page should show 12 asset records, 5 locations, and 3 needing attention. Do not copy the screenshot's 1,248 count without corresponding data.
+
+Seed seven active vendors: Garden State HVAC; Trinity Electrical; Northfield Grounds; Beacon Roofing; Parish Office Supply; Sanctuary Audio; Parish Safety Services. Add Legacy Heating as inactive. Use plausible fictional contacts at example.com and no live outbound messages. Service categories match the names. Derive associated facilities from tasks and transactions; vendors have no persisted primary-facility field.
+
+Seed twelve tasks:
+
+| Task | Facility | Initial state | Due or completion date |
+| HVAC filter replacement | Parish Hall | in_progress | Due Nov 4 |
+| Grounds care | Grounds | open | Due Nov 5 |
+| Safety inspection | Church | open | Due Nov 6 |
+| Roof gutter cleaning | Rectory | open | Due Nov 12 |
+| Exterior light repair | Church | open | Due Oct 30 |
+| Cemetery gate latch | Cemetery | open | Due Nov 7 |
+| Rectory furnace inspection | Rectory | open | Due Nov 9 |
+| Church sound system check | Church | open | Due Nov 3 |
+| Parish Hall HVAC service | Parish Hall | completed | Completed Oct 22 |
+| Annual safety inspection | Church | completed | Completed Oct 24 |
+| Grounds cleanup | Grounds | completed | Completed Nov 2 |
+| Replace office printer | Rectory | cancelled | Due Oct 28 |
+
+All dates are in 2026. Link the relevant assets and vendors by ID. Use a few clearly fictional OM assignee references. Initial open work is 8 tasks, with 2 overdue and 5 due in the November 2-8 week. One task was completed in November. All 8 open tasks are facility-linked, so Facilities and Maintenance must agree.
+
+Preserve the screenshots' October financial totals with these actual posted entries:
+
+| Date | Direction | Description | Category | Amount USD |
+| Oct 1 | Income | Stewardship contributions | Stewardship | 5800 |
+| Oct 2 | Income | Sunday offerings | Offerings | 5200 |
+| Oct 4 | Income | Candle donations | Candles | 1260 |
+| Oct 8 | Income | General donations | General Fund | 4100 |
+| Oct 12 | Income | Sunday offerings | Offerings | 4800 |
+| Oct 18 | Income | Hall rental | Rental | 900 |
+| Oct 20 | Income | Sunday offerings | Offerings | 5300 |
+| Oct 24 | Income | Parish hall rental | Rental | 800 |
+| Oct 29 | Income | General Fund donation | General Fund | 4250 |
+| Oct 2 | Expense | Insurance premium | Other | 3200 |
+| Oct 4 | Expense | Parish program supplies | Parish programs | 1840 |
+| Oct 8 | Expense | Other parish utility charges | Utilities | 3765 |
+| Oct 10 | Expense | Grounds upkeep | Maintenance | 2000 |
+| Oct 15 | Expense | Roof repair | Maintenance | 3600 |
+| Oct 16 | Expense | Office supplies | Other | 545 |
+| Oct 18 | Expense | Food pantry supplies | Parish programs | 2000 |
+| Oct 22 | Expense | HVAC service - Hall | Maintenance | 650 |
+| Oct 27 | Expense | Electricity - Church | Utilities | 1135 |
+
+Assign meaningful facility/vendor links where applicable; optional links may remain empty. October income must be $32,410; expenses $18,735; net activity $13,675. Expense categories must reconcile to Utilities $4,900, Maintenance $6,250, Parish programs $3,840, Other $3,745.
+
+For the six-month chart, create two clearly labeled illustrative aggregate entries per prior month, one income and one expense: May $20,500/$14,200; June $24,200/$15,600; July $22,100/$14,700; August $26,300/$18,100; September $28,600/$16,200. These are demo values, not figures read from the screenshots. Use appropriate existing categories and actual dated rows.
+
+Seed November with income $3,200 on Nov 1 and a $200 Church utility expense on Nov 3. Also include a voided October $100 duplicate utility entry with a reason and void timestamp; it is excluded from totals. There are 30 posted transactions plus this one void entry.
+
+Seed twelve documents with real, readable sample file bytes. Include the pictured Hall insurance certificate, Rectory furnace warranty, Annual safety inspection, Grounds care agreement, and an October expense summary. Use a genuine CSV for the expense summary and label its filename accordingly. The other files can be valid sample PDFs: October HVAC service invoice, Hall HVAC warranty, Office printer warranty, Cemetery gate inspection, Exterior lighting inspection, Grounds tools warranty, and November utility receipt.
+
+Use six document categories: Insurance, Warranty, Inspection, Contract, Finance, Receipt. Link files to the applicable records. The October HVAC invoice links to the completed October task, Hall HVAC asset, Garden State HVAC, Parish Hall, and the existing $650 October transaction. The summary CSV is a labeled snapshot of the seed data; live reporting remains in Reports. Dates, counts, and file sizes must be real properties of the generated fixtures.
+
+07 Overview
+
+Create an Overview consistent with the supplied visual system. Show parish identity, a compact welcome, and "Start guided demo" as the main action, with "Explore on my own" as a secondary action.
+
+Show useful cards for selected-period income, expenses, net activity, and open maintenance now. Explicitly label the financial period and the operational date. Include a short attention list of overdue tasks and assets needing repair, a facility summary, and recent records. Cards and records open their actual destinations.
+
+Offer three guided experiences: Register a parish asset; Complete a maintenance and expense workflow; Review monthly parish activity. A walkthrough uses an unobtrusive checklist and contextual guidance. It advances only after the required record change actually happens. It can be paused, resumed, or restarted without pretending that actions were completed.
+
+08 Assets and Inventory
+
+Primary action: Add Asset. Fields: name, optional inventory code, category, quantity, unit of measure, optional facility, condition, lifecycle, optional purchase date and acquisition value, and notes. Map these to the baseline fields. An inventory code must be unique within the tenant when supplied. Quantity and acquisition value cannot be negative.
+
+Show columns for asset, code, category, facility, quantity/unit, and condition; expose lifecycle via a filter and details. Default to active assets. Detail sections show core information, linked tasks, and linked documents. Support edit, move to another facility, retire, and mark disposed with clear confirmation and preserved history. Existing links remain intact.
+
+Create maintenance from the asset detail with that asset and its current facility prefilled. If an asset moves while it has open tasks, explain and explicitly reconcile those open task facility associations in one operation; historical completed/cancelled tasks and documents retain their original context. That historical context may differ from the asset's current location. Reopening historical work must explicitly reconcile its facility with the asset's current location and resolve any inactive facility before the task becomes unresolved again.
+
+The location breakdown counts active records, not quantities. Needs attention counts active assets with poor or needs_repair condition. Buying or registering an asset does not automatically create a financial entry.
+
+09 Income and Expenses
+
+Primary action: Add Entry. Preserve the three summary cards, recent ledger, and expense-category breakdown. Add a visible month selector and search/type/category/facility/status filters. The summary cards and category breakdown must use the same documented month and active filters as the displayed register; show when filters are applied.
+
+Fields: income or expense, transaction date, description, direction-compatible category, positive amount, optional facility, vendor, reference number, and payment method. An optional supporting document can be selected or added. No customer billing, bank connectivity, payable/receivable balance, or payment execution is part of this workflow.
+
+Saving creates a posted entry and updates the shared totals. Unsaved form state does not create a persisted Draft status. Posted amount, date, direction, category, and associations are immutable in this demo. To correct an entry, use Void with a required reason, then a deliberate prefilled replacement entry. Preserve the original record and void timestamp. Voids never physically delete financial history.
+
+A linked invoice's action is "View expense" once posted. If its transaction is void, show the voided record and a deliberate correction action. Correcting that invoice creates a replacement transaction and a new supporting document with copied file bytes and its own unique storage key; retain the original document-to-voided-transaction association.
+
+Persist a demo command/result record keyed by the voided transaction ID. Creating its replacement transaction, replacement evidence file/metadata, and command result is one atomic operation. Repeating the correction returns the existing replacement, including after refresh. The original invoice then offers View replacement. If that replacement is voided, correct the latest transaction using its own ID. Do not infer correction history by parsing editable text. This registry is demo infrastructure, not an extra Journey domain entity; document the future durable correction/idempotency mapping requirement.
+
+If a transaction date falls outside the selected period, show a clear success message with "View in [month]" and navigate to that period when selected. A November entry must not change October totals.
+
+10 Facilities
+
+Primary action: Add Facility. Preserve the five-card parish property layout. Fields: name, type, description, address fields, and active/inactive status. Types: church, hall, rectory, grounds, cemetery, other.
+
+Facility details show Overview, Assets, Maintenance, Documents, and Financial activity. Each section reads the same underlying records as its main module. Display the financial period explicitly. Add Asset, New Task, and Add Document within a facility prefill its ID and return to the relevant detail context after saving.
+
+Cards show active status separately from computed attention indicators. Summaries show active facilities, unresolved facility-linked tasks, and nondeleted documents with a facility link, counting each document once.
+
+Block facility inactivation while active assets or open/in-progress tasks remain assigned. Explain the dependency and provide links to resolve it. Inactivation preserves historical records and excludes the facility from new selections. The Cemetery location supports property maintenance only; cemetery mapping remains outside this demo.
+
+11 Maintenance
+
+Primary action: New Task. Fields: title, description, optional facility, asset, vendor, OM assignee, due date, and priority low/normal/high. Assignee is the parish person responsible; vendor is the outside service provider. Do not conflate them.
+
+When both asset and facility are selected, validate their compatibility; an asset without a facility may be assigned explicitly. Show active facilities/vendors and active assets for new associations. Existing historical associations remain readable. Filter by lifecycle, overdue, due date, priority, facility, vendor, and assignee.
+
+Support open to in_progress, completion from either unresolved state, cancellation, and explicit reopening of completed/cancelled work. Completion writes status and completed_at together. Reopening sets open and clears completed_at. Optional completion commentary can be appended deliberately to the existing description with a visible dated heading; do not invent a completion_notes database column.
+
+Open tasks means open plus in_progress. Overdue means unresolved and due before the demo date. Due this week means unresolved and due in Nov 2-8 inclusive. Completed in November uses completed_at, not due_date. Completing an overdue task immediately removes it from open and overdue counts.
+
+Task detail includes linked records and supporting documents. Allow "Add sample invoice" for the demo as well as uploading a file. From an invoice, "Record expense from this invoice" opens an explicit entry form prefilled with facility, vendor, and task context in the description. The amount belongs to the financial entry, not an invented task actual-cost field.
+
+Create the transaction and set the invoice document's transaction_id atomically. Derive related expenses from documents with both task_id and transaction_id, collecting distinct transaction IDs so multiple supporting documents never multiply an expense. Include retained soft-deleted evidence; display void transactions as history and exclude them from totals. One invoice document cannot post twice; several distinct invoice documents can support several legitimate expenses for the same task. Include retained soft-deleted document metadata in duplicate-posting checks. Completing a task or attaching a file alone never posts an expense.
+
+12 Vendors
+
+Primary action: Add Vendor. Fields: name, service category, contact name, phone, email, website, notes, and active/inactive status. Validate optional contact fields when entered. Keep sample contacts fictional; use copy controls for contact details in the demo.
+
+Vendor details show contact information, related tasks, recorded expenses, associated facilities, and linked documents. Derive facilities from related tasks and transactions instead of inventing a primary_facility_id. Financial history states its selected period or explicitly says All time.
+
+Allow editing and inactivation. Renaming updates labels through stable IDs. Inactive vendors remain on historical records but cannot be newly assigned. An existing open task can retain its now-inactive vendor visibly and allow an explicit replacement.
+
+Cards calculate active vendors, distinct nonblank service categories among active vendors, and distinct facilities linked through tasks/transactions involving active vendors. Do not copy the screenshot's 24 vendors without records to support it.
+
+13 Reports
+
+Primary action: Export Summary. Preserve the financial trend and three report choices: Financial activity, Asset inventory, Maintenance status. All results derive from the shared store and state their time/filter context.
+
+Financial activity shows income, expenses, net activity, category totals, and contributing rows for the selected period, excluding void entries. Its six-month chart ends with the selected month. Chart tooltips and an accessible table show exact amounts. Clicking a total/category opens the corresponding filtered financial register with matching period and filters.
+
+Asset inventory shows active/retired/disposed records by facility, category, condition, and unit. Separate record counts from quantities. Maintenance status shows current lifecycle, overdue work, due dates, assignees, and completions within a selected completion period. Current open work and period completions have distinct labels.
+
+Export Summary opens a real print-friendly summary including parish, financial period, operational as-of date, filters, figures, and underlying rows. Provide a working Print / Save as PDF action. Provide actual CSV downloads of the selected report rows using correct escaping and safe handling of spreadsheet text fields. The exported content must reconcile with the visible results. Do not label a toast as a completed export or offer a fictitious XLSX/PDF download.
+
+14 Documents
+
+Primary action: Upload File. Provide a searchable library with category, facility, and date filters; filename/title, category, related records, size, and added date; and a document detail/preview view. Summaries count nondeleted documents, their distinct categories, and files added in the explicitly labeled month.
+
+Support real local PDF, PNG, JPEG, TXT, and CSV files, with a clearly labeled demo limit of 5 MB per file. Provide working bundled sample files for visitors who do not want to select a file. Validate type and size, handle cancellation and storage errors, and create metadata only when file storage succeeds. These demo limits are not a production storage policy.
+
+For PDFs/images, show a genuine preview when supported. For TXT/CSV, render the actual text/table safely. If a browser cannot preview a format, explain that and provide a working download. Never claim to parse an uploaded file when only its metadata was read. Sample PDFs must be valid downloadable PDFs with readable contents.
+
+Metadata fields include title, category, original filename, MIME type, byte size, and optional facility, asset, vendor, task, and transaction associations. Use a generated storage key and stable IDs. A file can have one link of each supported type simultaneously. Validate same-tenant links and compatible context without forcing every document to have a facility.
+
+Allow metadata edits, download, soft deletion, and restoration. Nonfinancial document links can be edited. A document used as financial evidence retains its transaction and task associations after posting, including after voiding or soft deletion. Corrections create replacement evidence links. Soft deletion hides a document from the default library while retaining metadata, stored bytes, financial history, and duplicate-posting protection. Show "Document removed from library" in historical views and a Restore action for the administrator demo view.
+
+15 Connected guided workflows
+
+Workflow A - Register a parish asset
+Start at Assets. Create "Parish Hall projector," code ELE-020, quantity 1 each, category Electronics, Parish Hall, condition Good. Save. Show the new record and updated count of 13. Add a sample warranty linked to the projector and Parish Hall. Open Parish Hall and find the same asset and document. Mark the projector Needs repair and create a task from it. Confirm the prefilled links and updated attention/open-work counts.
+
+Workflow B - Resolve maintenance and record its expense
+Start from the seeded Parish Hall HVAC filter-replacement task due Nov 4. Open its facility and HVAC asset, return to the task, confirm Garden State HVAC and a parish assignee, and complete it on Nov 4. Add a new sample "November HVAC service invoice.pdf" linked to this task, asset, vendor, and facility. Choose Record expense from this invoice; enter $650, date Nov 4, category Maintenance, and save. Open the resulting transaction, vendor history, and facility financial activity. Switch the shared financial period to November and confirm income $3,200, expenses $850, and net $2,350 from a clean reset. The separate October $650 service is already recorded and must never be duplicated. Reopening the new invoice offers View expense.
+
+Workflow C - Review monthly parish activity
+Select October 2026. Review income $32,410, expenses $18,735, and net $13,675. Open the three Maintenance expense rows and verify $6,250. Inspect the existing October HVAC expense and its source invoice/task. Return to the full October financial report, clear category filters, and export its 18 posted transactions as CSV. Open the printable summary with the same full-month totals. In read-only demo view, inspect the same information with mutation controls unavailable. Walkthrough completion requires the actual navigation and export actions.
+
+Each walkthrough starts from a known state or clearly explains any existing demo changes. Offer a confirmed reset when exact seed totals are needed. Restarting guidance must not silently reset records or create duplicate examples. Track the IDs created during each walkthrough and reopen them on resume. Free exploration remains available at every stage.
+
+16 Frontend foundation and integration boundaries
+
+Use React and TypeScript with the runtime supported by Figma Make. Organize a reusable application shell, shared components, module pages, typed domain models, repository/service interfaces, selectors, validators, demo fixtures, persistence, and permission adapter. Follow existing Minimal UI/MUI components if an actual compatible component library is supplied; otherwise use maintainable components matching the references and document the later adapter point. Do not claim proprietary donor components were used unless supplied.
+
+Suggested structure: app/shell and routing; components/shared; features/overview, assets, finance, facilities, maintenance, vendors, reports, documents; domain/models and validators; data/repositories and demo seeds; services/documents and permissions; styles/tokens. Avoid a monolithic component, independent duplicate datasets per page, or screen-specific copies of domain records.
+
+Use shared selectors for totals, financial category breakdowns, asset counts, open/overdue work, and related-record lookups. Model repository calls asynchronously so loading, saving, failure, and retry states are real. Check permissions, tenant scope, references, and lifecycle rules at the command boundary as well as in forms. Use atomic IndexedDB transactions for related writes, including invoice posting, and reuse a command identity for retries.
+
+Document the future API mapping to /journey/facilities, /journey/assets, /journey/transactions, /journey/maintenance, /journey/vendors, /journey/documents, and /journey/reports/summary as proposed paths, not deployed endpoints. Production will resolve tenant and identity from the authenticated OM session, enforce permissions and same-tenant references server-side, use protected file storage, and provide request deduplication and centralized audit logging. Browser behavior demonstrates the intended UX; it is not the production security boundary.
+
+Keep v0.1 focused. Deferred scope includes double-entry accounting, reconciliation, bank feeds, payroll, payment collection, approval engines, purchase orders, budgets, depreciation, recurring maintenance, facility bookings, stock-movement history, OCR/full-text document indexing, cross-parish analytics, cemetery plot mapping, and parish-history timelines. Do not add new product modules or backend infrastructure to make the demo appear larger.
+
+17 Acceptance criteria
+
+Verify the following in the running application. Report Pass, Fail, or Not tested with concise evidence; do not claim tests were executed if they were only inspected in code.
+
+1. All eight routes, header shortcuts, record links, Back/Forward navigation, and refresh work. Primary buttons, View all, filters, sorting, and dialogs behave as labeled.
+2. A fresh seed shows 12 active asset records, 5 facilities, 3 assets needing attention, 8 unresolved tasks, 2 overdue tasks, 5 tasks due Nov 2-8, and 1 task completed in November. Also verify 7 active/1 inactive vendor, 12 documents, and 30 posted/1 void transaction. Totals derive from records.
+3. Creating an asset updates inventory and its facility. Renaming a vendor/facility changes linked labels without breaking IDs. Invalid inventory codes, quantities, categories, and cross-tenant references are rejected.
+4. October totals equal $32,410 income, $18,735 expenses, and $13,675 net. Add a $100 October Utilities expense: expenses become $18,835, net $13,575, Utilities $5,000. Reports and contributing rows agree.
+5. Void that $100 entry with a reason. The original October totals return; the voided record remains accessible. A November entry changes November only.
+6. Complete and reopen a task. completed_at is set then cleared; open/overdue/completed cards immediately reflect the correct state. Cancelled tasks never count as overdue.
+7. Complete Workflow B from a reset. November expenses become $850 and net becomes $2,350. The task, facility, vendor, invoice, transaction, and report navigate to their shared linked records.
+8. Double-submit or retry posting the same invoice. Exactly one transaction is created and linked. A second invoice for the same task can create a separate legitimate expense.
+9. Soft-delete a posted invoice. Its expense remains in reports and cannot be posted again. Restore it. A voided invoice expense shows a deliberate correction path that retains the original financial evidence.
+10. Upload/link a supported file, refresh, preview, and download it. File contents and associations survive. Unsupported/oversized files and failed writes produce accurate errors, never false success.
+11. Inactivate a vendor and verify history remains readable while new assignments exclude it. Facility inactivation with active dependents is blocked with actionable links.
+12. Read-only demo mode rejects mutation commands as well as disabling controls. Switching the view does not alter business data.
+13. CSV and print output match selected records, period, filters, totals, and operational date. Downloads contain actual content.
+14. Reset restores the seed records, stored files, relationships, date and filter context, and walkthrough progress, without clearing unrelated browser data.
+15. Check keyboard navigation, validation, empty/no-results states, and desktop/tablet/mobile layouts. Resolve console/runtime errors that prevent a core workflow.
+
+18 Build sequence and final handoff
+
+Pass 1: Implement the visual shell, all routes, tokens, typed models, shared repository, persistence, seed data, and derived metrics. Make the finance register fully interactive so numeric consistency can be checked early.
+
+Pass 2: Implement asset, facility, vendor, and maintenance forms/details, lifecycle rules, and linked navigation. Complete the maintenance-to-invoice-to-expense workflow using the baseline document bridge.
+
+Pass 3: Finish document storage/previews/downloads, reports and exports, all three guided workflows, access preview, responsive behavior, and acceptance checks. Continue until all core requirements are implemented; do not stop after creating the visual shell.
+
+When finished, provide the runnable preview and a concise developer handoff with: route map; shared components and design tokens; model/table mapping; repository and permission interfaces; seed-data assumptions and exact metrics; browser persistence design; implemented workflows; acceptance results; and outstanding production integrations. Clearly identify any incomplete item rather than presenting it as working. Preserve source organization and record relationships so this demo can guide the OM Journey product implementation.

@@ -1,0 +1,123 @@
+OM JOURNEY ROLE ACCESS FEATURE PASS
+OMJ-RBAC-001 version 1.0 — 4 November 2026
+
+USE IN THE EXISTING REPAIRED FIGMA MAKE PROJECT
+
+Implement the role-access experience below in the current OM Journey demo. Preserve the repairs already made after the Pass 1 review. Inspect the actual current code before adapting paths or types. This is an additive feature pass, not a replacement project import or a rebuild of the app. Keep all existing records, file bytes, exact finance behavior, fixed clock, working storage, and honest planned-feature states.
+
+Use guidelines/Guidelines.md, guidelines/domain.md, guidelines/workflows.md, guidelines/acceptance.md, data/database-field-map.json, data/seed.json, data/document-files.json, design/tokens.json, design/component-contracts.json, src/domain/, the current repository/context, and implementation-status.json. The companion reference policy, tests, and specification may be copied or adapted into the current project; they are not a complete runnable application. These instructions are self-contained if those files are not attached. Do not assume a native slash skill is installed.
+
+EDITABLE DESIGN REFERENCES
+
+Use the new page in the existing OM Journey design kit to match the intended interaction layouts and established navy/gold identity:
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-2
+
+Administrator — Team & access:
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-25
+Operations Coordinator — Overview:
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-136
+Maintenance Team — assigned work on mobile:
+https://www.figma.com/design/pVSLHvGaPxeAzy39oLdDBn?node-id=22-220
+
+These are editable visual references, not functioning Make screens or connected prototype interactions. Implement the behaviors specified below in the current app. Reuse the existing components and tokens, and complete other roles, states and responsive layouts from this policy.
+
+OUTCOME
+
+Visitors can select a fictional team member, immediately understand that person's role, see the permitted areas and data, and try permitted actions. Parish Administrators can change the sample members' roles through Team & access and immediately preview the result. The same policy controls navigation, projections, action buttons, commands, related records, reports, and application file downloads. Keep the seven business modules plus Overview. Team & access belongs under Settings/profile, not as another business module.
+
+1. SIX DEFAULT ROLES
+
+Use stable role IDs and one active role per principal per parish:
+
+- parish_administrator — Parish Administrator: manage this parish's business records, finances, classified documents and team access, subject to all lifecycle and evidence rules.
+- parish_leadership — Parish Leadership: read parish operations, finances, permitted documents and reports; no record or membership writes.
+- treasurer — Treasurer: read operational context; create/void financial entries and manage financial categories, financial evidence and posting/corrections when those features exist. Vendors are read-only. No operational-record or team-access writes.
+- operations_coordinator — Operations Coordinator: manage assets, facilities, vendors, maintenance and operational documents; operational reports. No ledger, payment history, financial totals, financial evidence or financial reports.
+- maintenance_team — Maintenance Team: assigned tasks only, bounded related context and permitted work evidence. No general operational editing or financial access.
+- parish_viewer — Read-only Viewer: read operational records, parish-operational documents and operational reports; no edits or financial access.
+
+Operations may read and edit asset purchase_date/acquisition_value because those are inventory-management facts. Administrator may too; Leadership/Treasurer may read. Maintenance and Viewer must not receive acquisition_value or derived valuation totals. No fake zeroes. Explain Operations accurately: inventory costs are allowed; ledger/payment information is not.
+
+Read-only report exports and document downloads are allowed only for the records/report types the role can read, when the actual feature is implemented. Maintenance has no global Reports access. Role capability never enables an unfinished feature. Keep capability and feature availability as separate conditions, with truthful copy.
+
+A clergy/council title must not imply a role. Do not include OM platform Superadmin as a default parish role. Defer custom roles, per-user permission overrides and multiple-role unions.
+
+2. FICTIONAL MEMBERS AND AUTHORIZATION STATE
+
+Use tenant 1 and preserve existing upstream principal strings:
+
+9001 | Alex Morgan | parish_administrator
+9002 | Jordan Ellis | operations_coordinator
+9003 | Sam Rivera | maintenance_team
+demo:leadership | Fr. Nicholas Petrou | parish_leadership
+demo:treasurer | Maria Georgiou | treasurer
+demo:viewer | Elena Davis | parish_viewer
+
+All six begin with active Journey memberships. Keep the display adapter, memberships, role policy, document audiences and access-change history in versioned demo authorization state outside the eight business entities. Do not create oj_users/oj_roles tables or treat these fixture identities as real accounts. Production identities and memberships will come from the existing OM identity/permissions services through an adapter.
+
+Keep the selected preview person per tab/session, restoring it on refresh. Persist shared role assignments separately using the repaired versioned repository. Changing the preview in one tab must not change another tab's person. Changing a membership must invalidate that person's permissions wherever they are active. The current person and their current membership are the only authorization source: replace the old administrator/read_only authority; do not leave a second coarse canWrite flag that can bypass action-level checks.
+
+Migration must preserve business records, files, financial month and previous repairs. A legacy read_only preview can map conservatively to Elena; administrator can map to Alex. An invalid, missing or inactive selected membership after initialization must yield a no-access/person-selection state, not an automatic privilege grant. Default Alex only for the intentional first-use demo seed. Seed authorization once and never overwrite later assignments on reload.
+
+3. AUTHORIZATION AND SCOPED DATA
+
+Use one exported catalog and a typed centralized decision function. Deny unknown role/action/version, invalid membership, suspended tenant, foreign tenant, unresolved references and unauthorized resource scope. Apply policy before producing UI data, before a command, and again at its final commit boundary against current membership and current records. Capture the initiating principal and tenant for the command; recheck that same actor and never attribute a pending save to a newly selected demo person. Keep lifecycle, validation, exact-money and immutable-evidence rules in force after permission succeeds.
+
+Do not pass unrestricted DomainRecords into role-restricted screens. Provide allowlisted projections and scoped selectors. Apply them to Overview cards, charts, search suggestions/results, row counts, details, related lists, vendor spend, report datasets, CSV/print and file metadata. Hide unauthorized financial widgets entirely. Never replace them with $0, CSS-hide raw values, leak restricted filenames/counts, or display a truncated global total as though it were the parish-wide total. Include explicit scope labels such as Your assigned work.
+
+Maintenance scope requires task.tenant_id === currentTenant AND task.assigned_to_principal === activePrincipal. Sam owns tasks 502, 506 and 511: two unresolved, one completed. Task501 belongs to Jordan; do not silently reassign it. Sam's related asset/facility/vendor context comes directly from his assigned tasks; sharing a facility/vendor does not grant sibling records. Assigned history remains readable. Narrow work commands may start or complete an open/in_progress task and append an attributed work note through the repository, using its existing description field if necessary. Do not offer arbitrary description replacement or accept assignee, due date, priority, links, lifecycle reopening/cancellation, actor IDs or timestamps from this payload. Allow new work evidence for assigned open/in_progress/completed tasks; not cancelled tasks. Maintenance may not edit/delete existing evidence.
+
+4. DOCUMENT AUDIENCES AND FINANCIAL EVIDENCE
+
+Use explicit reviewed audience metadata, separate from display category:
+
+parish_operations — Parish operations: all roles, with Maintenance additionally bounded to assigned-task context.
+operations_management — Operations management: Administrator, Leadership, Treasurer, Operations.
+finance — Finance and leadership: Administrator, Leadership, Treasurer.
+administrators — Parish administrators: Administrator only.
+
+Missing or unknown audience denies normal reading/downloading for every role. It is not an implicit Administrator audience. An explicit classification workflow must first validate record, same-tenant links and file integrity. Do not claim that a permission function validates bytes.
+
+Any transaction link enforces at least the finance audience. An administrators audience stays more restrictive. Removing a link, voiding a transaction, changing category or soft deletion must not automatically broaden access. All populated parent links must be valid, same-tenant and readable within the viewer's scope; one permitted link cannot override a forbidden second parent. Maintenance documents additionally require an explicit assigned task link. Check before and after updates so a caller cannot move a document into an unauthorized scope.
+
+The reviewed seed classifications are: finance 701,704,705,706,712; operations_management 711; parish_operations 702,703,707,708,709,710. Bind each classification to verified ID, tenant, source version and actual content digest. Reinspect changed/new files; do not blindly reuse the mapping when bytes differ. Document704 contains ledger-payment details despite a null transaction link. Document711 includes acquisition cost. Categories and filenames are insufficient authorization evidence.
+
+Administrator may manage classified documents within domain rules. Leadership/Viewer cannot upload or edit. Treasurer may create/manage financial documents and finance links, but cannot broaden them into operational audiences. Operations may create/manage its permitted operational audiences and links, never transaction links. Maintenance may add only constrained parish-operational task evidence; the repository supplies trusted context. Make audiences easy: show a readable Visible to summary, expose only permitted choices, and explain the choice before save. Any change to an existing document's audience requires Administrator and explicit review of its impact; posted evidence remains immutable.
+
+Task509's original description contains the $650 payment and invoice reference. Non-finance projections must use a reviewed operational summary, for example: Service the Parish Hall HVAC unit and inspect operating temperatures. Completed October 22, 2026 by Garden State HVAC. Bind that summary to the reviewed source text/version; on mismatch omit unapproved raw narrative until reviewed. Do not use keyword or currency regexes as a redaction policy. Future posting must keep payment details in authorized transaction/document history rather than appending them to shared task instructions.
+
+5. THE VISITOR EXPERIENCE
+
+Header: Demo · View as [person], current role badge, My access. Preserve the real storage-mode indicator separately. Use a compact chooser on desktop and accessible dialog on mobile. Show people with their current roles and a one-sentence explanation. Include Compare roles and Return to administrator as clearly demo-only controls. Return chooses an active administrator; it is never a production permission.
+
+My access: show the assigned role, Can manage, View only, Assigned work only or Related records only, and areas available to other roles. Do not display technical permission keys. Sidebar shows authorized destinations. Role comparison explains all six defaults even if no current demo member has a particular role. Mobile shows a selected role's stacked permissions rather than forcing six columns onto the screen.
+
+Overview: Administrator full authorized view; Leadership broad read-only view; Treasurer finance first; Operations resources/workload; Maintenance Your assigned work; Viewer operational review. Keep the same product shell and typography. Show financial period controls only where meaningful; changing people must not change the stored period or reset records.
+
+Team & access: Administrator-only settings screen showing Person, Role, Access summary and Change role. Open a focused dialog/panel with one preset choice, clear before/after impact, financial-access notice where relevant, Save role and Cancel. Use existing fictional members; no real invitations, emails, passwords, upstream account deletion or user-directory CRUD. On success offer Preview as [person] and append an access-change event with actor, target, old/new role, tenant, fixed demo timestamp, sequence and policy/membership revision. Never rewrite existing record authorship.
+
+Protect the last active Administrator in both UI and current-state atomic commands, including two concurrent demotions. Role changes and business writes must serialize against the same current membership state. Handle a revision conflict by refreshing and showing the current assignment; never silently overwrite it.
+
+6. SWITCHING AND DENIAL STATES
+
+Clean switch: resolve current membership; close stale panels; clear permission-dependent projections, blob URLs and caches; keep the route only if still permitted, otherwise replace with Overview; restore useful focus; announce the new person and role. Store filters per person/tenant and sanitize references to inaccessible fields or records. Reject late async responses that belong to an older access context.
+
+Dirty form: Change demo person? You have unsaved changes. Buttons Keep editing and Discard draft and switch. Do not silently save/discard. During a pending save, disable local switching with Finish saving before changing people. This UI behavior does not replace current-state authorization. If membership is revoked elsewhere before commit, reject without side effects; if the commit already completed, retain its real result. Remove newly inaccessible content immediately.
+
+Known denied module: This area isn't available to your role. Offer Overview, My access and Change demo person. Inaccessible or unknown record: This record is unavailable. Use the same neutral state without its title, owner, filename, amount or existence. Back/Forward, refresh, direct URLs and application download commands must follow the same policy.
+
+7. EXPLORE ACCESS GUIDE
+
+Use a short guide through existing working actions: Alex views Team & access; Jordan explores operational work without ledger data; Sam sees assigned work and permitted document709; Maria creates the existing $100 October expense and voids it with a reason; Elena sees the read-only operational view; Alex changes Elena to Operations Coordinator and previews the actual result. Track mutations from actual command outcomes. Keep future commands informational/planned until implemented; clicking Next is not evidence of completed work.
+
+8. VERIFICATION AND HANDOFF
+
+Run separate typecheck/build, existing domain/fixture checks and focused permission tests. Test every role/action pair, unknown roles/actions, foreign tenants, protected Maintenance fields, before/after document scopes, missing classifications, transaction-linked documents and last-admin concurrency. Verify guards against direct commands as well as visible controls.
+
+Browser-check all six personas at desktop and 390px; role-adapted counts; direct URLs; restricted searches/related lists/exports; current-role badge after assignment; refresh persistence; independent tab previews; cross-tab membership revocation; dirty/pending forms; keyboard behavior; reset/cancel/failure preservation. As initial document-scope targets under the unchanged reviewed seed: Admin/Leadership/Treasurer see12; Operations7; Viewer6; Sam1 (709). Recompute from scoped selectors rather than hardcoding these counts.
+
+October must remain $32,410 income/$18,735 expenses/$13,675 net except deliberate test mutations. Add $100 Utilities -> $18,835 expenses/$13,575 net/$5,000 Utilities; reasoned void restores seed totals. Role changes alone never alter amounts, records or files.
+
+State the actual boundary: this is Role preview with fictional parish data. Client-side policy and bundled public /documents fixtures are not production confidentiality. Production requires trusted OM identity/membership resolution plus server-authorized record and private-file access. Do not claim raw public fixture URLs are protected by these UI guards. Do not introduce production impersonation from query parameters or local role selection.
+
+Finish with changed files, source/policy version, executed test/browser outcomes, remaining planned features and integration limits. Update implementation-status.json and applicable acceptance cases. Preserve earlier repair evidence accurately. Do not claim the role experience is complete merely because the reference policy tests or build pass.
