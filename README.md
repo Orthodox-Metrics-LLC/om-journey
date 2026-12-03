@@ -4,6 +4,8 @@ The original OM Journey React operations app is expanded in place with a connect
 
 **Start here:** [RUN_LOCAL.md](RUN_LOCAL.md) for installation, local/LAN start commands, two-store backups and validation. The current requested preview is **http://192.168.1.77:5188/parish**, with original operations at `/overview`.
 
+**Linux LAN deployment:** [DEPLOYMENT.md](DEPLOYMENT.md) explains installation at `192.168.1.203:/var/www/om-journey`, the systemd/Nginx templates, the built UI plus local API, storage preservation, updates and rollback. This is a fictional LAN demonstration, not a production-security claim; no remote deployment has been performed.
+
 Read the [implementation handoff](docs/implementation-handoff.md), [feature matrix](docs/feature-matrix.md), [editable matrix](docs/feature-matrix.csv), [architecture](docs/architecture-and-data-model.md), [preservation report](docs/preservation-report.md), [domain verification](docs/domain-verification.md), [workflow verification](docs/workflow-verification.md) and [production gaps](docs/production-readiness.md). Historical Figma/project/owner documents remain retained; their dated limitations do not replace the latest authorized ChMS scope or final evidence.
 
 ## Current local verification

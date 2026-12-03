@@ -1,0 +1,30 @@
+[Unit]
+Description=OM Journey LAN demonstration (built UI and local ChMS API)
+After=network.target
+
+[Service]
+Type=simple
+User=omjourney
+Group=omjourney
+WorkingDirectory=/var/www/om-journey
+Environment=NODE_ENV=production
+Environment=OM_CHMS_STORAGE_PATH=/var/lib/om-journey/chms-demo.json
+# Verify /usr/bin/node is Node 24 on the target. Adjust this path if needed.
+# Vite preview is used deliberately for the current LAN demo, not public production.
+ExecStart=/usr/bin/node /var/www/om-journey/node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5188 --strictPort
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+StateDirectory=om-journey
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# Vite bundles its TypeScript config here. Create this service-writable cache first.
+ReadWritePaths=/var/lib/om-journey /var/www/om-journey/node_modules/.vite-temp
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

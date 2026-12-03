@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "at": "2026-12-01T17:24:34.200421+00:00",
-  "artifact": "OMJ-CHMS-FOUNDATION GitHub source snapshot",
+  "at": "2026-12-03T19:39:58.200Z",
+  "artifact": "OM Journey GitHub source snapshot with Linux LAN deployment",
   "archiveRoot": "om-journey-chms",
-  "payloadFileCount": 248,
-  "payloadBytes": 6756465,
+  "payloadFileCount": 252,
+  "payloadBytes": 6777378,
   "exclusions": [
     ".cache",
     ".data",
@@ -93,9 +93,14 @@
       "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
     },
     {
+      "path": "DEPLOYMENT.md",
+      "bytes": 12521,
+      "sha256": "75118cc974ab472fa5bcdd30da2ea986dfec07dc55cf23a07bfd8d5f349c3d52"
+    },
+    {
       "path": "README.md",
-      "bytes": 2564,
-      "sha256": "31bfd90e42c8d679e405bb279bbb488e92e9da36ce7938a3f760dab0d5137ccf"
+      "bytes": 2899,
+      "sha256": "b2e7d6957c7725f86a45a77f366939fb5f6fedeb6c0c61473ace998b09caabe5"
     },
     {
       "path": "RUN_LOCAL.md",
@@ -186,6 +191,16 @@
       "path": "data/seed.json",
       "bytes": 55522,
       "sha256": "2bdaef14409306410deace52c19c8a845ee00a53d943b01f549288c44f962a03"
+    },
+    {
+      "path": "deployment/nginx-om-journey.conf",
+      "bytes": 732,
+      "sha256": "ad6813dc054b0b130b2cac8953cc0a3d1b1c7d667254fc13e1fcc799a5c6542f"
+    },
+    {
+      "path": "deployment/om-journey.service",
+      "bytes": 986,
+      "sha256": "d12b27f1ce6de07038d1a369d4d24d9b4626a6fcd9e7f4d54d3125f729715251"
     },
     {
       "path": "design/component-contracts.json",
@@ -429,8 +444,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 1720,
-      "sha256": "33c3205d311bc0132fa8e1681a071fa1e098ec69f9d9ed3aee6c6b9642cb4f2b"
+      "bytes": 1796,
+      "sha256": "79421cd13017d228d3e6170dafa4448eabc97dd22021f9169279dd6c7a627c5b"
     },
     {
       "path": "plan.md",
@@ -1166,6 +1181,11 @@
       "path": "validation/generate_document_fixtures.py",
       "bytes": 10986,
       "sha256": "0d575e0c61be389aff61dca999745d2d0ef794ae287f175ee283d013ba762b5c"
+    },
+    {
+      "path": "validation/linux-deployment.test.mjs",
+      "bytes": 6263,
+      "sha256": "f23586bb2301c4b059ffabc02026c9071c27c0e534da88ec5b8d5cf503f94c07"
     },
     {
       "path": "validation/package-source.py",
