@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decimalToCents, centsToDecimal, formatUsdCents, sumCents } from '../src/domain/money.ts';
-import { dateInTimeZone, mondayWeek, monthBounds } from '../src/domain/dates.ts';
+import { dateInTimeZone, formatParishDate, mondayWeek, monthBounds } from '../src/domain/dates.ts';
 import { assetMetrics, financialTotals, maintenanceMetrics, taskExpenses } from '../src/domain/selectors.ts';
 import {
   assertCanMutate, assertFacilityCanDeactivate, canMutateDemo, DomainRuleError,
@@ -72,6 +72,15 @@ test('a new October expense changes totals; void restores them; November remains
   assert.equal(financialTotals([...seed.oj_transactions, november], october).expenseCents, 1873500);
   const next = financialTotals([...seed.oj_transactions, november], { tenantId, period: '2026-11' });
   assert.deepEqual([next.incomeCents, next.expenseCents, next.netCents], [320000, 85000, 235000]);
+});
+
+test('parish display hides raw instants and preserves civil dates', () => {
+  const zone = 'America/New_York';
+  assert.match(formatParishDate(now, zone), /Nov 4, 2026.*10:00\s*AM/);
+  assert.equal(formatParishDate('2026-11-04T02:00:00Z', zone, 'date'), 'Nov 3, 2026');
+  assert.equal(formatParishDate('2026-11-04', zone), 'Nov 4, 2026');
+  assert.equal(formatParishDate(null, zone), '—');
+  assert.equal(formatParishDate('invalid', zone), '—');
 });
 
 test('calendar dates, leap months, week bounds, and completion timezone stay explicit', () => {

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "at": "2026-12-03T19:39:58.200Z",
+  "at": "2026-12-04T16:45:23.699Z",
   "artifact": "OM Journey GitHub source snapshot with Linux LAN deployment",
   "archiveRoot": "om-journey-chms",
   "payloadFileCount": 252,
-  "payloadBytes": 6777378,
+  "payloadBytes": 6779365,
   "exclusions": [
     ".cache",
     ".data",
@@ -599,8 +599,8 @@
     },
     {
       "path": "src/App.tsx",
-      "bytes": 140170,
-      "sha256": "22c9a6949555a24cdcaeb679e2b6472b878dad92f6635a22798326254f961daa"
+      "bytes": 140081,
+      "sha256": "ef9f6de9980ce782fec5768dca1365428c8edca04959a9b528e7f480eed6ade7"
     },
     {
       "path": "src/app.css",
@@ -624,13 +624,13 @@
     },
     {
       "path": "src/chms/ChmsApp.tsx",
-      "bytes": 14131,
-      "sha256": "fe65924edb96fd6f40c0e7a9e3da783bccc5f1306fd2017293bc5571f5f9d345"
+      "bytes": 14065,
+      "sha256": "96dc6baaf908f43ea959ea9b7819c86cce3d35b348c8966223d8d77dbdeccbd8"
     },
     {
       "path": "src/chms/OperationsBridge.tsx",
-      "bytes": 4915,
-      "sha256": "fa23580783c607cde2ae489096ecea73869ce6d9be604070b1e7561191539065"
+      "bytes": 4996,
+      "sha256": "78cc8ad67bdb1e99d7af43cfb82a04268eab5ebf566afe438611a4455e6f540c"
     },
     {
       "path": "src/chms/api.tsx",
@@ -654,13 +654,13 @@
     },
     {
       "path": "src/chms/modules/CommunicationsPage.tsx",
-      "bytes": 23212,
-      "sha256": "e4d487bce9f798fc215cd28f2e0edda3de21442f293c381ef6bfa26564ab4935"
+      "bytes": 23770,
+      "sha256": "43cceb4965bd0d5365255e5d5711fd872645930b7613ac6fc72ab71e00952eaf"
     },
     {
       "path": "src/chms/modules/EventsPage.tsx",
-      "bytes": 20384,
-      "sha256": "8ef9a9c97a9ce63d03146c886404f6392f7ca16d89796aaca8afc9741b2cfa7b"
+      "bytes": 20351,
+      "sha256": "69192982f6ecb9398506940ff6f39e7571d432f0bc13d053549c3caffe28e285"
     },
     {
       "path": "src/chms/modules/MinistriesPage.tsx",
@@ -669,8 +669,8 @@
     },
     {
       "path": "src/chms/modules/OrthodoxPage.tsx",
-      "bytes": 20721,
-      "sha256": "f918111dea5b9a2e0ff20960e3934ee14eb2441a3f0d096903a5aff4a4b6383e"
+      "bytes": 20616,
+      "sha256": "acb687430c3a30717ee12621936a5b805ff4e9d8dee239e984277efb3bb801b7"
     },
     {
       "path": "src/chms/modules/PeoplePage.tsx",
@@ -689,8 +689,8 @@
     },
     {
       "path": "src/chms/modules/WorkflowsPage.tsx",
-      "bytes": 31226,
-      "sha256": "f40bee2511ce5d9ffeb3adf88248bb776a743efbf77ac683a444adfbe91a9526"
+      "bytes": 31313,
+      "sha256": "4b08ac728f0df883534b57003ef4baebc6827a9e85d7532290e6ac7b214c5c15"
     },
     {
       "path": "src/chms/modules/communications.ts",
@@ -779,8 +779,8 @@
     },
     {
       "path": "src/domain/dates.ts",
-      "bytes": 2357,
-      "sha256": "ff9683306b3a3643481c95a4366556602a642d1b38a71485bd010f291db83472"
+      "bytes": 2996,
+      "sha256": "d53efb20c5259033266eac857ac7d0f3a1e972e7e5e8ce76932745418d5726d0"
     },
     {
       "path": "src/domain/financial-report.ts",
@@ -1049,8 +1049,8 @@
     },
     {
       "path": "validation/chms-browser.mjs",
-      "bytes": 28625,
-      "sha256": "b248c2203aeb6c9b4bd6beba4395ba5235206537f60ee9cb5729819b55bbf957"
+      "bytes": 29067,
+      "sha256": "1a313c263a345299649b349bcdaaab2169777486e04735df4dc2dc5e36fccb0c"
     },
     {
       "path": "validation/chms-communications.test.ts",
@@ -1119,8 +1119,8 @@
     },
     {
       "path": "validation/domain.test.ts",
-      "bytes": 11578,
-      "sha256": "276b3aa54eb4ce9dcc7c5989ff3e6479b6cda9d86a246dc62acb8a853fd5b7fc"
+      "bytes": 12051,
+      "sha256": "3b58c362d3db33057cbf5b6ac5ebe999a4b52e442b895631f90f89228d1349b8"
     },
     {
       "path": "validation/expected-october-seed.json",
