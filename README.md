@@ -6,11 +6,15 @@ The original OM Journey React operations app is expanded in place with a connect
 
 **Linux LAN deployment:** [DEPLOYMENT.md](DEPLOYMENT.md) explains installation at `192.168.1.203:/var/www/om-journey`, the systemd/Nginx templates, the built UI plus local API, storage preservation, updates and rollback. This is a fictional LAN demonstration, not a production-security claim; no remote deployment has been performed.
 
+**Operator UI refresh:** [Operator experience notes](docs/operator-ui-refresh.md) describe grouped navigation, keyboard workspace search, actionable dashboards, improved forms and records, sortable tables, responsive layouts, and repeatable isolated UI checks. All eight parish domains and the original operations remain available.
+
 Read the [implementation handoff](docs/implementation-handoff.md), [feature matrix](docs/feature-matrix.md), [editable matrix](docs/feature-matrix.csv), [architecture](docs/architecture-and-data-model.md), [preservation report](docs/preservation-report.md), [domain verification](docs/domain-verification.md), [workflow verification](docs/workflow-verification.md) and [production gaps](docs/production-readiness.md). Historical Figma/project/owner documents remain retained; their dated limitations do not replace the latest authorized ChMS scope or final evidence.
 
 ## Current local verification
 
-337 regression tests pass, including all 77 original tests. Typecheck/build pass; the unchanged original Python validator passes 2,433 checks and verifies twelve actual sample files. Fifteen browser checks pass: the twelve requested UI journeys, an explicit reusable-intake handoff, light/dark desktop/tablet/mobile with nine roles/21 routes, and an isolated process restart retaining 22 created records. Exact machine-readable evidence and UTF-8 logs are under `validation/`.
+342 regression tests pass, including all 77 original tests and four new table-view tests. Typecheck/build and five compiled-preview deployment checks pass; the unchanged original Python validator passes 2,433 checks and verifies twelve actual sample files. The final operator-control suite passed all 12 checks, including keyboard/navigation/table behavior and 18 routes at five viewport sizes (90 route/viewport combinations), with no page errors.
+
+An earlier complete integrated run passed all 15 business browser checks: the twelve requested UI journeys, an explicit reusable-intake handoff, light/dark desktop/tablet/mobile with nine roles/21 routes, and an isolated process restart retaining 22 created records. The final business rerun was stopped by the operator after 12 passing workflows, with no recorded failures; that rerun remains incomplete and was not restarted. Current generated UI evidence stays under ignored `validation/.tmp/` rather than replacing historical artifacts.
 
 ## Important boundaries
 
