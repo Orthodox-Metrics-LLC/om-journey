@@ -3,7 +3,7 @@ import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { can, decimal, DEMO_NOW, ROLE_LABELS } from '../core'
 import type { ChmsRow, CollectionName } from '../core'
-import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, Link, MetricCard, Notice, PageHeader, Panel, PersonName, StatusBadge, nameOf } from '../ui'
+import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, Link, Notice, PageHeader, Panel, PersonName, StatusBadge, nameOf } from '../ui'
 import { WORKFLOW_HANDOFFS, WORKFLOW_TYPES, validateWorkflowFields, workflowAnswer, workflowAssigneeRoles, workflowCanManage, workflowExport, workflowStaffAccess } from './workflows'
 import type { WorkflowField, WorkflowFieldType, WorkflowType } from './workflows'
 
@@ -37,13 +37,22 @@ function UseForm({ form, onSubmitted }: { form: ChmsRow; onSubmitted: (id: strin
   if (!people.some(row => row.id === context.personId)) people.push({ id: context.personId, tenantId: context.tenantId, createdAt: '', updatedAt: '', name: 'My parish profile', householdId: context.householdId })
   const catalogNeeded = (form.fields as WorkflowField[]).some(field => ['facility', 'asset'].includes(field.type))
   return <Panel title={form.title}>
-    <p>{form.description}</p><Notice title="Persistent local intake">The requester is determined by your parish identity, not by the person picker. Select yourself or a permitted family member. Review approval is not a financial posting, sacramental authorization or confirmed reservation.</Notice>
+    <p className="chms-intro">{form.description}</p>
+    <Actions><span className="chms-count">Form version {form.version}</span><span className="chms-muted">Staff follow-up: {ROLE_LABELS[form.assigneeRole as keyof typeof ROLE_LABELS] ?? 'Unassigned'}</span></Actions>
+    <Notice title="Persistent local intake">The requester is determined by your parish identity, not by the person picker. Select yourself or a permitted family member. Review approval is not a financial posting, sacramental authorization or confirmed reservation.</Notice>
     {catalogNeeded && !(state.settings.operationsCatalog?.facilities?.length) && <Notice tone="warning">The existing operations catalog has not been synchronized. An operations coordinator must open Events or the operations bridge to sync it before a facility request can be submitted.</Notice>}
     <form className="chms-form" onSubmit={async event => { event.preventDefault(); setError(''); try { const result = await command('workflows.submit', { formId: form.id, personId, data: values }); if (result.record) onSubmitted(result.record.id) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Request could not be submitted.') } }}>
-      <Field label="Request concerns" kind="select" value={personId} options={options(people)} required onChange={event => setPersonId(event.target.value)} help="This does not change the authenticated requester or grant another family's access." />
-      <div className="chms-form-grid">{(form.fields as WorkflowField[]).map(field => <SchemaInput key={field.key} field={field} value={values[field.key] ?? ''} onChange={value => setValues(previous => ({ ...previous, [field.key]: value }))} />)}</div>
+      <section aria-label="Person and family">
+        <h3>1. Person and family</h3>
+        <Field label="Request concerns" kind="select" value={personId} options={options(people)} required onChange={event => setPersonId(event.target.value)} help="This does not change the authenticated requester or grant another family's access." />
+      </section>
+      <section aria-label="Request details">
+        <h3>2. Request details</h3>
+        <p className="chms-inline-note">Complete the required questions marked with an asterisk. Your answers are saved with this form version.</p>
+        <div className="chms-form-grid">{(form.fields as WorkflowField[]).map(field => <SchemaInput key={field.key} field={field} value={values[field.key] ?? ''} onChange={value => setValues(previous => ({ ...previous, [field.key]: value }))} />)}</div>
+      </section>
       {error && <Notice tone="danger">{error}</Notice>}
-      <div className="chms-form-actions"><Button type="submit" busy={busy}>Submit request</Button></div>
+      <div className="chms-form-actions"><span className="chms-muted">Submit for staff review, then follow progress in your request queue.</span><Button type="submit" busy={busy}>Submit request</Button></div>
     </form>
   </Panel>
 }
@@ -70,19 +79,27 @@ function RequestDetail({ record, onBack }: { record: ChmsRow; onBack: () => void
   async function act(action: string, payload: Record<string, any>) { setActionError(''); try { return await command(action, payload) } catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Action could not be saved.'); return undefined } }
   async function createDomainRecord(action: string, payload: Record<string, any>) { const result = await act(action, payload); if (result?.record) { setRelatedId(result.record.id); setHandoffNotice(`${result.message} Related record: ${result.record.id}. Add completion notes and explicitly complete this intake when ready.`) } }
   return <>
-    <Panel title={`${record.formTitle} · ${record.id}`} action={<Button tone="quiet" onClick={onBack}>Back to request queue</Button>}>
-      <Actions><StatusBadge value={record.status} /><span>Form version {record.formVersion}</span><span>Assigned: {ROLE_LABELS[record.assigneeRole as keyof typeof ROLE_LABELS] ?? 'Unassigned'}</span></Actions>
-      <p>Request for <PersonName id={record.personId} /></p>
-      <DataTable columns={[{ key: 'label', label: 'Question' }, { key: 'answer', label: 'Submitted answer' }]} rows={(record.schemaSnapshot as WorkflowField[]).map(field => ({ id: field.key, tenantId: record.tenantId, createdAt: record.createdAt, updatedAt: record.updatedAt, label: field.label, answer: workflowAnswer(field, record.data?.[field.key]) }))} />
+    <Panel title={record.formTitle} action={<Button tone="quiet" onClick={onBack}>Back to request queue</Button>}>
+      <div className="chms-identity"><strong>{record.id}</strong><span className="chms-muted">{typeLabel(record.formType)} · Form version {record.formVersion}</span></div>
+      <div className="chms-summary-strip" aria-label="Request overview">
+        <div className="chms-summary-item"><span>Status</span><StatusBadge value={record.status} /></div>
+        <div className="chms-summary-item"><span>Request for</span><strong><PersonName id={record.personId} /></strong></div>
+        <div className="chms-summary-item"><span>Assigned staff role</span><strong>{ROLE_LABELS[record.assigneeRole as keyof typeof ROLE_LABELS] ?? 'Unassigned'}</strong></div>
+      </div>
+      <p className="chms-inline-note"><strong>Next step: </strong>{isOpen(record) ? manager ? 'Review the submitted answers, coordinate the staff assignment where permitted and record an intake decision below.' : 'Authorized parish staff will review this intake. You can follow progress and add a note below where permitted.' : record.status === 'approved' ? 'Intake review is approved. Any domain authorization remains separate; staff can document follow-up or an intake-only closure below.' : record.status === 'completed' ? 'This intake is closed. Review its completion history and any linked authoritative record below.' : 'This request is closed. The review and follow-up history remains available below.'}</p>
       {record.reviewDecision && <Notice title={record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'} tone={record.reviewDecision === 'approve' ? 'success' : 'warning'}>{record.reviewReason}</Notice>}
-      {record.relatedRecordId && <p>Related {record.relatedCollection}: <strong>{record.relatedRecordId}</strong>. <Link href={handoff.href}>Open the authoritative domain</Link></p>}
+      {record.relatedRecordId && <p className="chms-inline-note">Related {record.relatedCollection}: <strong>{record.relatedRecordId}</strong>. <Link href={handoff.href}>Open the authoritative domain</Link></p>}
       {actionError && <Notice tone="danger">{actionError}</Notice>}
     </Panel>
+    <Panel title="Submitted answers" action={<span className="chms-count">{record.schemaSnapshot.length} questions</span>}>
+      <DataTable columns={[{ key: 'label', label: 'Question' }, { key: 'answer', label: 'Submitted answer' }]} rows={(record.schemaSnapshot as WorkflowField[]).map(field => ({ id: field.key, tenantId: record.tenantId, createdAt: '', updatedAt: '', label: field.label, answer: workflowAnswer(field, record.data?.[field.key]) }))} />
+    </Panel>
     {manager && isOpen(record) && <Grid>
-      {canAssign && <Panel title="Staff assignment"><ActionForm key={`assign-${record.id}-${record.assigneeRole}`} action="workflows.assign" fields={[{ key: 'assigneeRole', label: 'Assign staff role', kind: 'select', required: true, options: workflowAssigneeRoles(record.formType).map(role => ({ value: role, label: ROLE_LABELS[role] })) }]} initialValues={{ id: record.id, assigneeRole: record.assigneeRole }} submitLabel="Save assignment" /></Panel>}
-      <Panel title="Review outcome">{['submitted', 'assigned'].includes(record.status) && <Button tone="secondary" busy={busy} onClick={() => { void act('workflows.startReview', { id: record.id }) }}>Start review</Button>}
+      {canAssign && <Panel title="Staff assignment"><p className="chms-intro">Route this open request to a staff role authorized for its form type.</p><ActionForm key={`assign-${record.id}-${record.assigneeRole}`} action="workflows.assign" fields={[{ key: 'assigneeRole', label: 'Assign staff role', kind: 'select', required: true, options: workflowAssigneeRoles(record.formType).map(role => ({ value: role, label: ROLE_LABELS[role] })) }]} initialValues={{ id: record.id, assigneeRole: record.assigneeRole }} submitLabel="Save assignment" /></Panel>}
+      <Panel title="Review outcome" action={['submitted', 'assigned'].includes(record.status) && <Button tone="secondary" busy={busy} onClick={() => { void act('workflows.startReview', { id: record.id }) }}>Start review</Button>}>
+        <p className="chms-intro">Record the intake decision and a clear explanation for the requester.</p>
         <ActionForm key={`review-${record.id}`} action="workflows.review" fields={[{ key: 'decision', label: 'Intake decision', kind: 'select', required: true, defaultValue: 'approve', options: [{ value: 'approve', label: 'Approve intake review' }, { value: 'reject', label: 'Reject request' }] }, { key: 'reason', label: 'Reason visible to requester', kind: 'textarea', required: true }]} initialValues={{ id: record.id }} submitLabel="Record review decision" />
-        <p>This is a form review outcome only. Domain approvals, conflicts, capacity and financial controls still apply.</p>
+        <p className="chms-inline-note">This is a form review outcome only. Domain approvals, conflicts, capacity and financial controls still apply.</p>
       </Panel>
     </Grid>}
     {record.status === 'approved' && <Panel title="Next action and completion">
@@ -98,12 +115,16 @@ function RequestDetail({ record, onBack }: { record: ChmsRow; onBack: () => void
       </form>}
     </Panel>}
     {!['completed', 'rejected', 'cancelled'].includes(record.status) && (manager || requester) && <Panel title="Notes and follow-up">
+      <p className="chms-intro">Add useful follow-up for the requester, or choose a private staff note when your role permits it.</p>
       <ActionForm key={`note-${record.id}`} action="workflows.note" initialValues={{ id: record.id }} fields={[{ key: 'notes', label: 'Follow-up note', kind: 'textarea', required: true }, { key: 'visibility', label: 'Note visibility', kind: 'select', defaultValue: 'requester', options: [{ value: 'requester', label: 'Visible to requester and authorized staff' }, ...(manager ? [{ value: 'staff', label: 'Private — authorized staff only' }] : [])] }]} submitLabel="Add persistent note" />
     </Panel>}
-    {requester && isOpen(record) && <Panel title="Withdraw your request"><ActionForm key={`cancel-${record.id}`} action="workflows.cancel" initialValues={{ id: record.id }} fields={[{ key: 'reason', label: 'Withdrawal reason', kind: 'textarea', required: true }]} submitLabel="Withdraw request" /></Panel>}
+    {requester && isOpen(record) && <Panel title="Withdraw your request"><p className="chms-intro">If this request is no longer needed, explain why before withdrawing it from the open queue.</p><ActionForm key={`cancel-${record.id}`} action="workflows.cancel" initialValues={{ id: record.id }} fields={[{ key: 'reason', label: 'Withdrawal reason', kind: 'textarea', required: true }]} submitLabel="Withdraw request" /></Panel>}
     <Grid>
-      <Panel title="Completion and review history"><DataTable columns={[{ key: 'at', label: 'When', render: row => formatParishDate(row.at, state.settings.timezone, 'date') }, { key: 'event', label: 'Action', render: row => String(row.event).replaceAll('_', ' ') }, { key: 'to', label: 'Status', render: row => <StatusBadge value={row.to} /> }, { key: 'notes', label: 'Notes' }, ...(staff ? [{ key: 'actorRole', label: 'Staff role' }] : [])]} rows={(run?.history ?? []).map((entry: any) => ({ ...entry, id: `${record.id}-${entry.sequence}`, tenantId: record.tenantId, createdAt: entry.at, updatedAt: entry.at }))} empty="No history is available to this identity." /></Panel>
-      <Panel title="Local request notifications"><p>Persisted in-app notices only. No email, SMS or external send occurs.</p>{(run?.notifications ?? []).length === 0 ? <p>No notifications addressed to your identity or staff role.</p> : (run?.notifications ?? []).map((notification: any) => <div key={notification.id}><p><StatusBadge label={notification.read ? 'Read' : 'Unread'} tone={notification.read ? 'neutral' : 'info'} /> {notification.message}</p>{!notification.read && <Button tone="quiet" busy={busy} onClick={() => { void act('workflows.acknowledge', { id: record.id, notificationId: notification.id }) }}>Mark notification read</Button>}</div>)}</Panel>
+      <Panel title="Completion and review history"><p className="chms-intro">Review decisions, follow-up notes and closure visible to your identity.</p><DataTable columns={[{ key: 'at', label: 'When', render: row => formatParishDate(row.at, state.settings.timezone, 'date') }, { key: 'event', label: 'Action', render: row => String(row.event).replaceAll('_', ' ') }, { key: 'to', label: 'Status', render: row => <StatusBadge value={row.to} /> }, { key: 'notes', label: 'Notes' }, ...(staff ? [{ key: 'actorRole', label: 'Staff role', render: (row: ChmsRow) => ROLE_LABELS[row.actorRole as keyof typeof ROLE_LABELS] ?? row.actorRole }] : [])]} rows={(run?.history ?? []).map((entry: any) => ({ ...entry, id: `${record.id}-${entry.sequence}`, tenantId: record.tenantId, createdAt: '', updatedAt: '' }))} empty="No history is available to this identity." /></Panel>
+      <Panel title="Local request notifications" action={<span className="chms-count">{(run?.notifications ?? []).filter((notification: any) => !notification.read).length} unread</span>}>
+        <p className="chms-inline-note">Persisted in-app notices only. No email, SMS or external send occurs.</p>
+        {(run?.notifications ?? []).length === 0 ? <div className="chms-empty-state"><h3>No local notifications</h3><p>No notifications addressed to your identity or staff role.</p></div> : (run?.notifications ?? []).map((notification: any) => <div className="chms-inline-note" key={notification.id}><Actions><StatusBadge label={notification.read ? 'Read' : 'Unread'} tone={notification.read ? 'neutral' : 'info'} />{!notification.read && <Button tone="quiet" busy={busy} onClick={() => { void act('workflows.acknowledge', { id: record.id, notificationId: notification.id }) }}>Mark notification read</Button>}</Actions><p>{notification.message}</p></div>)}
+      </Panel>
     </Grid>
   </>
 }
@@ -126,17 +147,28 @@ function FormBuilder() {
   function changeType(index: number, next: WorkflowFieldType) { setFields(previous => previous.map((field, n) => { if (n !== index) return field; const { options: oldOptions, collection, min, max, maxLength, ...basic } = field; return { ...basic, type: next, ...(next === 'select' ? { options: ['Choice 1', 'Choice 2'] } : next === 'reference' ? { collection: 'people' as const } : {}) } })) }
   async function publish(status: string) { setError(''); setSaved(''); try { const result = await command('workflows.setFormStatus', { id: editing, status }); setSaved(result.message) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Form status was not saved.') } }
   return <Panel title="Reusable schema builder">
+    <p className="chms-intro">Maintain the forms parishioners and staff use for intake. Define the purpose, choose who can submit and build the questions below.</p>
     <Notice title="Versioned forms">Use the field controls to build a real schema. Existing submissions retain their original schema version. New forms start as drafts; publication and archiving are explicit persistent actions. Form type determines sensitive access and cannot be changed after creation.</Notice>
-    <Field label="Edit an existing form or create a new one" kind="select" value={editing} options={[{ value: '', label: 'Create a new reusable form' }, ...available.map(row => ({ value: row.id, label: `${row.title} · v${row.version} · ${row.status}` }))]} onChange={event => load(event.target.value)} />
-    {selected && <Actions><StatusBadge value={selected.status} />{selected.status !== 'published' && <Button tone="secondary" busy={busy} onClick={() => { void publish('published') }}>Publish saved version</Button>}{selected.status !== 'archived' && <Button tone="quiet" busy={busy} onClick={() => { void publish('archived') }}>Archive form</Button>}{selected.status === 'published' && <Button tone="quiet" busy={busy} onClick={() => { void publish('draft') }}>Stop accepting requests</Button>}</Actions>}
+    <div className="chms-toolbar"><Field label="Edit an existing form or create a new one" kind="select" value={editing} options={[{ value: '', label: 'Create a new reusable form' }, ...available.map(row => ({ value: row.id, label: `${row.title} · v${row.version} · ${row.status}` }))]} onChange={event => load(event.target.value)} /></div>
+    {selected && <Actions><StatusBadge value={selected.status} /><span className="chms-count">Saved version {selected.version}</span>{selected.status !== 'published' && <Button tone="secondary" busy={busy} onClick={() => { void publish('published') }}>Publish saved version</Button>}{selected.status !== 'archived' && <Button tone="quiet" busy={busy} onClick={() => { void publish('archived') }}>Archive form</Button>}{selected.status === 'published' && <Button tone="quiet" busy={busy} onClick={() => { void publish('draft') }}>Stop accepting requests</Button>}</Actions>}
     <form className="chms-form" onSubmit={async event => { event.preventDefault(); setError(''); setSaved(''); try { const validated = validateWorkflowFields(fields); const result = await command('workflows.saveForm', { ...(editing ? { id: editing } : {}), type, title, description, fields: validated, isPublic, assigneeRole }); setSaved(result.message); if (result.record) setEditing(result.record.id) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Form schema was not saved.') } }}>
-      <div className="chms-form-grid">
-        <Field label="Workflow type" kind="select" value={type} disabled={Boolean(editing)} options={WORKFLOW_TYPES.filter(value => workflowStaffAccess(context, value)).map(value => ({ value, label: typeLabel(value) }))} onChange={event => { const next = event.target.value as WorkflowType; setType(next); setAssignee(workflowAssigneeRoles(next)[0]) }} />
-        <Field label="Form title" value={title} required onChange={event => setTitle(event.target.value)} />
+      <section aria-label="Form purpose">
+        <h3>1. Form purpose</h3>
+        <div className="chms-form-grid">
+          <Field label="Workflow type" kind="select" value={type} disabled={Boolean(editing)} options={WORKFLOW_TYPES.filter(value => workflowStaffAccess(context, value)).map(value => ({ value, label: typeLabel(value) }))} onChange={event => { const next = event.target.value as WorkflowType; setType(next); setAssignee(workflowAssigneeRoles(next)[0]) }} />
+          <Field label="Form title" value={title} required onChange={event => setTitle(event.target.value)} />
+        </div>
         <Field label="Description and purpose" kind="textarea" value={description} required onChange={event => setDescription(event.target.value)} />
-        <Field label="Who can submit?" kind="select" value={String(isPublic)} options={[{ value: 'true', label: 'Public to signed-in parish identities' }, { value: 'false', label: 'Authorized staff only' }]} onChange={event => setPublic(event.target.value === 'true')} />
-        <Field label="Default staff assignment" kind="select" value={assigneeRole} options={workflowAssigneeRoles(type).map(role => ({ value: role, label: ROLE_LABELS[role] }))} onChange={event => setAssignee(event.target.value)} />
-      </div>
+      </section>
+      <section aria-label="Submission access and routing">
+        <h3>2. Access and staff routing</h3>
+        <div className="chms-form-grid">
+          <Field label="Who can submit?" kind="select" value={String(isPublic)} options={[{ value: 'true', label: 'Public to signed-in parish identities' }, { value: 'false', label: 'Authorized staff only' }]} onChange={event => setPublic(event.target.value === 'true')} />
+          <Field label="Default staff assignment" kind="select" value={assigneeRole} options={workflowAssigneeRoles(type).map(role => ({ value: role, label: ROLE_LABELS[role] }))} onChange={event => setAssignee(event.target.value)} />
+        </div>
+      </section>
+      <div className="chms-panel-heading"><h3>3. Form questions</h3><span className="chms-count">{fields.length} of 30 fields</span></div>
+      <p className="chms-inline-note">Keep question labels clear for requesters. Stable keys identify answers across saved versions; the preview below shows the current unsaved questions.</p>
       {fields.map((field, index) => <Panel key={index} title={`Field ${index + 1}`} action={<Button tone="quiet" disabled={fields.length <= 1} onClick={() => setFields(previous => previous.filter((_, n) => n !== index))}>Remove field {index + 1}</Button>}>
         <div className="chms-form-grid">
           <Field label="Stable field key" value={field.key} required help="Start with a lowercase letter; letters, numbers and underscore only. Identity and status keys are forbidden." onChange={event => change(index, { key: event.target.value })} />
@@ -153,7 +185,10 @@ function FormBuilder() {
       <Actions><Button tone="secondary" disabled={fields.length >= 30} onClick={() => setFields(previous => [...previous, { key: `question${previous.length + 1}`, label: 'New question', type: 'text', required: false }])}>Add schema field</Button><Button type="submit" busy={busy}>{editing ? 'Save new form version' : 'Save reusable draft'}</Button></Actions>
       {error && <Notice tone="danger">{error}</Notice>}{saved && <Notice tone="success">{saved}</Notice>}
     </form>
-    <Panel title="Current form preview"><p>{title || 'Untitled form'} · {fields.length} schema fields</p><DataTable columns={[{ key: 'label', label: 'Question' }, { key: 'type', label: 'Input type' }, { key: 'requiredLabel', label: 'Validation' }]} rows={fields.map((field, index) => ({ ...field, id: `preview-${index}`, tenantId: context.tenantId, createdAt: '', updatedAt: '', requiredLabel: field.required ? 'Required' : 'Optional' }))} /></Panel>
+    <Panel title="Current form preview" action={<span className="chms-count">{fields.length} questions</span>}>
+      <div className="chms-identity"><strong>{title || 'Untitled form'}</strong><span className="chms-muted">{description || 'Add a description so requesters understand the purpose.'}</span></div>
+      <DataTable columns={[{ key: 'label', label: 'Question' }, { key: 'type', label: 'Input type', render: row => typeLabel(row.type) }, { key: 'requiredLabel', label: 'Validation' }]} rows={fields.map((field, index) => ({ ...field, id: `preview-${index}`, tenantId: context.tenantId, createdAt: '', updatedAt: '', requiredLabel: field.required ? 'Required' : 'Optional' }))} />
+    </Panel>
   </Panel>
 }
 export default function WorkflowsPage({ path = '/forms' }: { path?: string }) {
@@ -168,18 +203,70 @@ export default function WorkflowsPage({ path = '/forms' }: { path?: string }) {
   const forms = state.collections.forms.filter(row => row.status === 'published' && (row.isPublic || workflowStaffAccess(context, row.type)))
   const selected = records.find(row => row.id === selectedId)
   const chosen = forms.find(row => row.id === formId) ?? forms[0]
-  const filtered = records.filter(row => (!status || row.status === status) && (!formType || row.formType === formType) && `${row.id} ${row.formTitle} ${row.personId} ${row.status} ${row.assigneeRole}`.toLowerCase().includes(search.toLowerCase()))
+  const query = search.trim().toLowerCase()
+  const peopleNames = new Map(state.collections.people.map(row => [row.id, nameOf(row)]))
+  const filtered = records.filter(row => (!status || row.status === status) && (!formType || row.formType === formType) && `${row.id} ${row.formTitle} ${row.personId} ${peopleNames.get(row.personId) ?? ''} ${row.status} ${row.status.replaceAll('_', ' ')} ${row.assigneeRole} ${ROLE_LABELS[row.assigneeRole as keyof typeof ROLE_LABELS] ?? ''}`.toLowerCase().includes(query))
   const unread = state.collections.workflowRuns.reduce((total, run) => total + (run.notifications ?? []).filter((notification: any) => !notification.read).length, 0)
   const staff = can(context, 'forms.read') || context.role === 'ministry_leader' || context.role === 'maintenance'
+  const hasFilters = Boolean(search || status || formType)
+  function clearFilters() { setSearch(''); setStatus(''); setFormType('') }
+  function openSection(next: 'queue' | 'submit' | 'builder') { setSelectedId(''); setMode(next) }
   if (!can(context, 'portal.self')) return <Notice tone="danger">Forms are not available for your identity. No request data can be accessed.</Notice>
   return <>
-    <PageHeader title="Forms & Requests" subtitle={staff ? 'A shared intake foundation: schema-driven forms, authorized staff queues and visible follow-up.' : 'Submit parish requests for yourself or your family, and follow your own submissions.'} secondaryActions={<DownloadButton filename="parish-request-queue.csv" content={() => workflowExport({ submissions: filtered })}>Export visible queue</DownloadButton>} primaryAction={<Button onClick={() => { setSelectedId(''); setMode('submit') }}>New request</Button>} />
-    <Grid><MetricCard label="Open requests" value={records.filter(isOpen).length} context="Submitted, assigned or in review · authorized records only" /><MetricCard label="Reviewed, awaiting follow-up" value={records.filter(row => row.status === 'approved').length} context="Intake approval only; no domain approval implied" /><MetricCard label="Published forms" value={forms.length} context="Forms available to your parish identity" /><MetricCard label="Unread local notices" value={unread} context="Persisted notifications addressed to you or your role" /></Grid>
-    <Actions><Button tone={mode === 'queue' ? 'primary' : 'quiet'} onClick={() => { setSelectedId(''); setMode('queue') }}>Request queue</Button><Button tone={mode === 'submit' ? 'primary' : 'quiet'} onClick={() => { setSelectedId(''); setMode('submit') }}>Use a form</Button>{can(context, 'forms.manage') && <Button tone={mode === 'builder' ? 'primary' : 'quiet'} onClick={() => { setSelectedId(''); setMode('builder') }}>Build / manage forms</Button>}</Actions>
-    {selectedId ? selected ? <RequestDetail key={`${context.actorId}-${selected.id}`} record={selected} onBack={() => setSelectedId('')} /> : <Panel title="Request unavailable"><Notice tone="warning">This request is missing or outside your authorized projection. The service enforces access even if a record URL is guessed.</Notice><Button tone="secondary" onClick={() => setSelectedId('')}>Return to visible requests</Button></Panel> : mode === 'builder' && can(context, 'forms.manage') ? <FormBuilder key={context.actorId} /> : mode === 'submit' ? <><Panel title="Choose a reusable parish form"><Field label="Form" kind="select" value={chosen?.id ?? ''} options={forms.map(row => ({ value: row.id, label: row.title }))} onChange={event => setFormId(event.target.value)} /></Panel>{chosen ? <UseForm key={`${context.actorId}-${chosen.id}-${chosen.version}`} form={chosen} onSubmitted={id => { setSelectedId(id); setMode('queue') }} /> : <Notice tone="warning">No published forms are available to your role. Existing submissions are retained.</Notice>}</> : <Panel title={staff ? 'Authorized staff and own request queue' : 'My submitted requests'}>
-      <div className="chms-form-grid"><Field label="Search requests" value={search} onChange={event => setSearch(event.target.value)} /><Field label="Status filter" kind="select" value={status} options={[{ value: '', label: 'All statuses' }, ...lifecycle.map(value => ({ value, label: typeLabel(value.replaceAll('_', '-')) }))]} onChange={event => setStatus(event.target.value)} /><Field label="Form type filter" kind="select" value={formType} options={[{ value: '', label: 'All form types' }, ...WORKFLOW_TYPES.map(value => ({ value, label: typeLabel(value) }))]} onChange={event => setFormType(event.target.value)} /></div>
-      <DataTable columns={[{ key: 'id', label: 'Request' }, { key: 'formTitle', label: 'Form' }, { key: 'personId', label: 'Person', render: row => <PersonName id={row.personId} /> }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status} /> }, { key: 'assigneeRole', label: 'Staff assignment', render: row => ROLE_LABELS[row.assigneeRole as keyof typeof ROLE_LABELS] ?? 'Unassigned' }, { key: 'createdAt', label: 'Submitted', render: row => formatParishDate(row.createdAt, state.settings.timezone, 'date') }]} rows={filtered} onSelect={row => setSelectedId(row.id)} empty="No visible requests match these filters. Submit a published form to begin." />
-      <p>Finance and clergy details are restricted by the service. Parishioners receive only submissions they personally requested, including permitted family requests; they cannot browse other families or private staff notes.</p>
-    </Panel>}
+    <PageHeader
+      title="Forms & Requests"
+      subtitle={staff ? 'Review parish intake, coordinate staff follow-up and keep requesters informed.' : 'Submit a parish request for yourself or your family, then follow its progress.'}
+      breadcrumb={selectedId ? <nav className="chms-breadcrumb" aria-label="Breadcrumb"><Link href="/forms">Forms & Requests</Link><span aria-hidden="true"> / </span><span aria-current="page">{selected?.id ?? 'Request unavailable'}</span></nav> : undefined}
+      secondaryActions={<DownloadButton filename="parish-request-queue.csv" content={() => workflowExport({ submissions: filtered })}>Export visible queue</DownloadButton>}
+      primaryAction={<Button onClick={() => openSection('submit')}>New request</Button>}
+    />
+    <nav className="chms-section-tabs" aria-label="Forms and request sections">
+      <Button tone={mode === 'queue' ? 'primary' : 'quiet'} aria-pressed={mode === 'queue'} onClick={() => openSection('queue')}>Request queue</Button>
+      <Button tone={mode === 'submit' ? 'primary' : 'quiet'} aria-pressed={mode === 'submit' && !selectedId} onClick={() => openSection('submit')}>Use a form</Button>
+      {can(context, 'forms.manage') && <Button tone={mode === 'builder' ? 'primary' : 'quiet'} aria-pressed={mode === 'builder' && !selectedId} onClick={() => openSection('builder')}>Build / manage forms</Button>}
+    </nav>
+    {selectedId ? selected ? <RequestDetail key={`${context.actorId}-${selected.id}`} record={selected} onBack={() => setSelectedId('')} /> : <Panel title="Request unavailable">
+      <Notice tone="warning">This request is missing or outside your authorized projection. The service enforces access even if a record URL is guessed.</Notice>
+      <Button tone="secondary" onClick={() => setSelectedId('')}>Return to visible requests</Button>
+    </Panel> : mode === 'builder' && can(context, 'forms.manage') ? <FormBuilder key={context.actorId} /> : mode === 'submit' ? <>
+      <Panel title="Choose a reusable parish form" action={<span className="chms-count">{forms.length} available</span>}>
+        <p className="chms-intro">Choose the purpose of your request. Each form explains what parish staff will review.</p>
+        {forms.length > 0 && <div className="chms-toolbar"><Field label="Form" kind="select" value={chosen?.id ?? ''} options={forms.map(row => ({ value: row.id, label: row.title }))} onChange={event => setFormId(event.target.value)} /></div>}
+        {!chosen && <div className="chms-empty-state"><h3>No forms accepting requests</h3><p>No published forms are available to your role. Existing submissions are retained.</p><Button tone="secondary" onClick={() => openSection('queue')}>View existing requests</Button></div>}
+      </Panel>
+      {chosen && <UseForm key={`${context.actorId}-${chosen.id}-${chosen.version}`} form={chosen} onSubmitted={id => { setSelectedId(id); setMode('queue') }} />}
+    </> : <>
+      <div className="chms-summary-strip" role="group" aria-label="Visible request summary">
+        <div className="chms-summary-item"><span>Open requests</span><strong>{records.filter(isOpen).length}</strong><span>Submitted, assigned or in review</span></div>
+        <div className="chms-summary-item"><span>Reviewed, awaiting follow-up</span><strong>{records.filter(row => row.status === 'approved').length}</strong><span>Intake approval, not domain approval</span></div>
+        <div className="chms-summary-item"><span>Published forms</span><strong>{forms.length}</strong><span>Available to your parish identity</span></div>
+        <div className="chms-summary-item"><span>Unread local notices</span><strong>{unread}</strong><span>Addressed to you or your role</span></div>
+      </div>
+      <Panel title={staff ? 'Authorized staff and own request queue' : 'My submitted requests'} action={<span className="chms-count">{filtered.length} of {records.length} requests</span>}>
+        <p className="chms-intro">{staff ? 'Open a request ID to review answers, assignment and the next permitted action.' : 'Open a request ID to see its status, read staff follow-up or add a note.'} All counts and records are limited to your authorized view.</p>
+        <div className="chms-toolbar">
+          <Field label="Search requests" type="search" placeholder="Request ID, form, person or staff role" value={search} onChange={event => setSearch(event.target.value)} />
+          <Field label="Status filter" kind="select" value={status} options={[{ value: '', label: 'All statuses' }, ...lifecycle.map(value => ({ value, label: typeLabel(value.replaceAll('_', '-')) }))]} onChange={event => setStatus(event.target.value)} />
+          <Field label="Form type filter" kind="select" value={formType} options={[{ value: '', label: 'All form types' }, ...WORKFLOW_TYPES.map(value => ({ value, label: typeLabel(value) }))]} onChange={event => setFormType(event.target.value)} />
+          {hasFilters && <Button tone="quiet" onClick={clearFilters}>Clear filters</Button>}
+        </div>
+        {filtered.length > 0 ? <DataTable
+          columns={[
+            { key: 'id', label: 'Request' },
+            { key: 'formTitle', label: 'Form', render: row => <div className="chms-identity"><strong>{row.formTitle}</strong><span className="chms-muted">{typeLabel(row.formType)} · Form version {row.formVersion}</span></div> },
+            { key: 'personId', label: 'Person', render: row => <PersonName id={row.personId} /> },
+            { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status} /> },
+            { key: 'assigneeRole', label: 'Staff assignment', render: row => ROLE_LABELS[row.assigneeRole as keyof typeof ROLE_LABELS] ?? 'Unassigned' },
+          ]}
+          rows={filtered}
+          onSelect={row => setSelectedId(row.id)}
+        /> : <div className="chms-empty-state">
+          <h3>{records.length ? 'No requests match your filters' : 'No requests in your visible queue'}</h3>
+          <p>{records.length ? 'Try a different request ID, status or form type. Clearing filters shows all requests available to your identity.' : 'Submit a published parish form to begin. Requests outside your role or family scope are not shown here.'}</p>
+          {hasFilters ? <Button tone="secondary" onClick={clearFilters}>Show all visible requests</Button> : <Button tone="secondary" onClick={() => openSection('submit')}>Choose a parish form</Button>}
+        </div>}
+        <p className="chms-inline-note">Finance and clergy details are restricted by the service. Parishioners see only requests they personally submitted, including permitted family requests, and never private staff notes.</p>
+      </Panel>
+    </>}
   </>
 }

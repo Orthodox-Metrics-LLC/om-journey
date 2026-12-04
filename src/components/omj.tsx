@@ -57,6 +57,7 @@ export function NavigationItem({ label, icon, selected, disabled, scope = "sideb
 }
 
 const statusTone: Record<string, Tone> = { good: "success", active: "success", completed: "success", posted: "success", fair: "neutral", inactive: "neutral", cancelled: "neutral", retired: "neutral", disposed: "neutral", void: "neutral", open: "neutral", in_progress: "info", due_this_week: "info", poor: "warning", needs_repair: "warning", needs_attention: "warning", overdue: "danger" };
+Object.assign(statusTone, { submitted: "info", scheduled: "info", under_review: "warning", pending: "warning", pending_review: "warning", discrepancy: "danger", approved: "success", reconciled: "success", confirmed: "success", published: "success", sent: "success", paid_simulated: "success", rejected: "danger", declined: "neutral", draft: "neutral", waitlisted: "warning" });
 const statusText: Record<string, string> = { in_progress: "In progress", needs_repair: "Needs repair", needs_attention: "Needs attention", due_this_week: "Due this week" };
 export interface StatusBadgeProps { children?: React.ReactNode; label?: string; value?: string; tone?: Tone; size?: "sm" | "md"; icon?: React.ReactNode; className?: string }
 export function StatusBadge({ children, label, value, tone, size = "md", icon, className }: StatusBadgeProps) {

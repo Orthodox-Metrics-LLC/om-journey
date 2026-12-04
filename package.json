@@ -7,11 +7,12 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "test": "tsx --test --test-concurrency=1 validation/access-integration.test.ts validation/browser-crypto.test.ts validation/chms-communications.test.ts validation/chms-connected.test.ts validation/chms-events.test.ts validation/chms-excel.test.ts validation/chms-http.test.ts validation/chms-management.test.ts validation/chms-ministries.test.ts validation/chms-orthodox.test.ts validation/chms-people.test.ts validation/chms-portal.test.ts validation/chms-stewardship.test.ts validation/chms-workflows.test.ts validation/domain.test.ts validation/pass2-operations.test.ts validation/rbac-release-regressions.test.ts validation/repository.test.ts validation/role-policy.test.ts validation/scenario-b-operations.test.ts validation/scenario-c-reports.test.ts",
+    "test": "tsx --test --test-concurrency=1 validation/access-integration.test.ts validation/browser-crypto.test.ts validation/operator-ui.test.ts validation/chms-communications.test.ts validation/chms-connected.test.ts validation/chms-events.test.ts validation/chms-excel.test.ts validation/chms-http.test.ts validation/chms-management.test.ts validation/chms-ministries.test.ts validation/chms-orthodox.test.ts validation/chms-people.test.ts validation/chms-portal.test.ts validation/chms-stewardship.test.ts validation/chms-workflows.test.ts validation/domain.test.ts validation/pass2-operations.test.ts validation/rbac-release-regressions.test.ts validation/repository.test.ts validation/role-policy.test.ts validation/scenario-b-operations.test.ts validation/scenario-c-reports.test.ts",
     "validate:data": "python3 validation/validate_seed.py --require-files",
     "preview": "vite preview",
     "format": "oxfmt",
     "test:browser": "node validation/chms-browser.mjs",
+    "test:operator-ui": "node validation/operator-ui-browser.mjs",
     "test:deployment": "node --test validation/linux-deployment.test.mjs"
   },
   "dependencies": {

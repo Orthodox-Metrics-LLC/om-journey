@@ -6,7 +6,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import ExcelJS from 'exceljs/dist/exceljs.min.js'
 const root = process.cwd(), port = Number(process.env.CHMS_TEST_PORT || 5189), base = `http://127.0.0.1:${port}`
-const artifacts = path.resolve('validation/browser-artifacts')
+const artifacts = path.resolve(process.env.CHMS_TEST_ARTIFACTS || 'validation/browser-artifacts')
 await mkdir(artifacts, { recursive: true }); await mkdir('validation/.tmp', { recursive: true })
 const runtime = await mkdtemp(path.resolve('validation/.tmp/browser-'))
 const storage = path.join(runtime, 'state.json')

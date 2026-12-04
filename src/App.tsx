@@ -47,7 +47,10 @@ import './app.css'
 import { ChmsProvider, useChms } from './chms/api'
 import { CHMS_NAVIGATION, ChmsIcon, ChmsPage, ChmsRoleMenu, ThemeToggle, chmsNavAllowed, isChmsPath, operationsAllowed } from './chms/ChmsApp'
 import { FinancialBridgePanel, OperationsBridgeSync, OperationsConnections } from './chms/OperationsBridge'
-import type { ChmsRole } from './chms/core'
+import { ROLE_LABELS, type ChmsRole } from './chms/core'
+import { NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
+import './operator-ui.css'
+import './chms/operator-pages.css'
 
 type RouteKey =
   | 'overview'
@@ -68,14 +71,6 @@ const navigation: Array<{ key: RouteKey; label: string; path: string }> = [
   { key: 'vendors', label: 'Vendors', path: '/vendors' },
   { key: 'reports', label: 'Reports', path: '/reports' },
   { key: 'documents', label: 'Documents', path: '/documents' },
-]
-
-const shortcuts = [
-  { label: 'Overview', path: '/overview', keys: ['overview'] },
-  { label: 'Assets', path: '/assets', keys: ['assets'] },
-  { label: 'Finances', path: '/income-expenses', keys: ['income-expenses'] },
-  { label: 'Facilities', path: '/facilities', keys: ['facilities', 'maintenance'] },
-  { label: 'Reports', path: '/reports', keys: ['reports'] },
 ]
 
 const GUIDE_VISITS_KEY = 'omj-demo-access-guide-v1'
@@ -417,6 +412,13 @@ function Shell({ path }: { path: string }) {
     const change = () => setIsCompact(media.matches)
     media.addEventListener('change', change)
     const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' && mobileOpen && media.matches && !document.querySelector('dialog[open]')) {
+        const targets = [menuButton.current, ...document.querySelectorAll<HTMLElement>('#primary-sidebar a[href], #primary-sidebar summary, #primary-sidebar button:not(:disabled)')].filter((element): element is HTMLElement => !!element && element.getClientRects().length > 0)
+        const current = targets.indexOf(document.activeElement as HTMLElement)
+        const next = (current + (event.shiftKey ? -1 : 1) + targets.length) % targets.length
+        event.preventDefault()
+        targets[next]?.focus()
+      }
       if (event.key === 'Escape' && mobileOpen) {
         setMobileOpen(false)
         menuButton.current?.focus()
@@ -427,8 +429,19 @@ function Shell({ path }: { path: string }) {
   }, [mobileOpen])
   const route = navigation.find((item) => path === item.path || path.startsWith(`${item.path}/`))
   const allowedModules = new Set<ModuleId>(role && showOperations ? ROLE_CATALOG[role].navigation : [])
+  const parishItems = CHMS_NAVIGATION.filter(item => chmsNavAllowed(item.path, chms.context))
+  const administrationPaths = ['/stewardship', '/forms', '/connections']
+  const currentParish = parishItems.find(item => path === item.path || path.startsWith(item.path + '/'))
+  const guides = [{ path: '/projector-guide', label: 'Equipment purchase guide' }, { path: '/maintenance-expense-guide', label: 'Maintenance expense guide' }, { path: '/monthly-activity-guide', label: 'Monthly activity guide' }, { path: '/access-guide', label: 'Access guide' }]
+  const destinations = [
+    ...parishItems.map(item => ({ ...item, group: administrationPaths.includes(item.path) ? 'Administration' : 'Parish life', icon: <ChmsIcon name={item.icon} /> })),
+    ...navigation.filter(item => allowedModules.has(item.key)).map(item => ({ ...item, group: 'Parish operations', icon: icon(item.key) })),
+    ...(showOperations ? guides.map(item => ({ ...item, group: 'Guides & help', icon: icon('documents') })) : []),
+    ...(role === 'parish_administrator' && showOperations ? [{ path: '/team-access', label: 'Team & access', group: 'Settings', icon: icon('vendors') }] : []),
+  ]
   return (
     <div className="app-shell">
+      <a href="#journey-workspace" className="workspace-skip-link">Skip to workspace</a>
       <header className="topbar">
         <button ref={menuButton} className="mobile-menu" onClick={() => setMobileOpen((value) => !value)} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="primary-sidebar">
           <span />
@@ -442,17 +455,8 @@ function Shell({ path }: { path: string }) {
             <small>Orthodox Metrics</small>
           </span>
         </AppLink>
-        <nav className="shortcuts" aria-label="Page shortcuts">
-          {shortcuts.filter((item) => navigation.some((destination) => destination.path === item.path && allowedModules.has(destination.key))).map((item) => (
-            <AppLink
-              key={item.path}
-              href={item.path}
-              className={route && item.keys.includes(route.key) ? 'active' : ''}
-            >
-              {item.label}
-            </AppLink>
-          ))}
-        </nav>
+        <div className="workspace-location"><span>{onChmsPage ? 'Parish workspace' : 'Parish operations'}</span><strong>{currentParish?.label ?? route?.label ?? 'Journey'}</strong></div>
+        <WorkspaceSearch items={destinations} onNavigate={destination => { const changed = navigate(destination); if (changed) setMobileOpen(false); return changed }} />
         <ChmsRoleMenu onSwitch={(next) => switchPerson(legacyPerson[next])} />
         <ThemeToggle />
         {!onChmsPage && showOperations && <DemoMenu />}
@@ -463,26 +467,16 @@ function Shell({ path }: { path: string }) {
           <span className="parish-monogram">SM</span>
           <span>
             <strong>St. Mark Parish</strong>
-            <small>Connected parish workspace</small>
+            <small>Orthodox parish · local demo</small>
           </span>
         </div>
         <nav aria-label="Main navigation">
-          <span className="chms-nav-group-label">Parish management</span>
-          {CHMS_NAVIGATION.filter(item => chmsNavAllowed(item.path, chms.context)).map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path || path.startsWith(item.path + '/') ? 'active' : ''}`} current={path === item.path || path.startsWith(item.path + '/')} onNavigate={() => setMobileOpen(false)}><span className="side-icon"><ChmsIcon name={item.icon} /></span>{item.label}</AppLink>)}
-          {showOperations && <span className="chms-nav-group-label">Preserved parish operations</span>}
-          {navigation.filter((item) => allowedModules.has(item.key)).map((item) => (
-            <AppLink
-              key={item.key}
-              href={item.path}
-              className={`side-link ${route?.key === item.key ? 'active' : ''}`}
-              current={route?.key === item.key}
-              onNavigate={() => setMobileOpen(false)}
-            >
-              <span className="side-icon">{icon(item.key)}</span>
-              {item.label}
-            </AppLink>
-          ))}
-          {showOperations && <><span className="chms-nav-group-label">Guided operations</span>{[{path:"/projector-guide",label:"Equipment purchase guide"},{path:"/maintenance-expense-guide",label:"Maintenance expense guide"},{path:"/monthly-activity-guide",label:"Monthly activity guide"},{path:"/access-guide",label:"Access guide"}].map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path ? "active" : ""}`} current={path === item.path} onNavigate={() => setMobileOpen(false)}>{item.label}</AppLink>)}</>}
+          {['Parish life', 'Administration'].map((label, index) => {
+            const items = parishItems.filter(item => administrationPaths.includes(item.path) === (index === 1))
+            return items.length > 0 && <NavigationGroup key={label} id={index === 0 ? 'parish' : 'administration'} label={label} active={items.some(item => path === item.path || path.startsWith(item.path + '/'))}>{items.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path || path.startsWith(item.path + '/') ? 'active' : ''}`} current={path === item.path || path.startsWith(item.path + '/')} onNavigate={() => setMobileOpen(false)}><span className="side-icon"><ChmsIcon name={item.icon} /></span>{item.label}</AppLink>)}</NavigationGroup>
+          })}
+          {showOperations && <NavigationGroup id="operations" label="Parish operations" active={!!route} initiallyOpen={false}>{navigation.filter(item => allowedModules.has(item.key)).map(item => <AppLink key={item.key} href={item.path} className={`side-link ${route?.key === item.key ? 'active' : ''}`} current={route?.key === item.key} onNavigate={() => setMobileOpen(false)}><span className="side-icon">{icon(item.key)}</span>{item.label}</AppLink>)}</NavigationGroup>}
+          {showOperations && <NavigationGroup id="guides" label="Guides & help" active={guides.some(item => item.path === path)} initiallyOpen={false}>{guides.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path ? 'active' : ''}`} current={path === item.path} onNavigate={() => setMobileOpen(false)}><span className="side-icon">{icon('documents')}</span>{item.label}</AppLink>)}</NavigationGroup>}
         </nav>
         {role === 'parish_administrator' && showOperations && (
           <div className="settings-nav">
@@ -494,16 +488,16 @@ function Shell({ path }: { path: string }) {
           </div>
         )}
         <div className="sidebar-foot">
-          <span>{onChmsPage ? 'Fictional parish ChMS' : profile?.display_name ?? 'No active person'}</span>
-          <small>{onChmsPage ? chms.context.role.replaceAll('_', ' ') : role ? ROLE_CATALOG[role].label : 'No active access'}</small>
+          <span>{onChmsPage ? ROLE_LABELS[chms.role] : profile?.display_name ?? 'No active person'}</span>
+          <small>Fictional identity · not production sign-in</small>
         </div>
       </aside>
-      <main className="workspace">
+      <main id="journey-workspace" className="workspace" tabIndex={-1} inert={isCompact && mobileOpen ? true : undefined}>
         <OperationsBridgeSync />
         <div className="context-strips">
-          <div className="role-context" aria-live="polite">Role preview · fictional parish data · Viewing as {profile?.display_name ?? 'no active person'}{role ? ` — ${ROLE_CATALOG[role].label}` : ''}</div>
+          <div className="role-context" aria-live="polite"><span className="workspace-demo-label">Local demonstration</span>{onChmsPage ? `Viewing as ${ROLE_LABELS[chms.role]}` : `Viewing as ${profile?.display_name ?? 'no active person'}${role ? ` — ${ROLE_CATALOG[role].label}` : ''}`}</div>
           <div className={`storage-strip ${repository.persistent ? 'durable' : 'session'}`}>
-            {onChmsPage ? 'ChMS saved by local API · fictional data' : repository.persistent ? 'Operations saved in this browser' : 'Session-only mode — changes will not survive reload'}
+            {onChmsPage ? 'Local API storage · fictional data' : repository.persistent ? 'Saved in this browser' : 'Session-only mode — changes will not survive reload'}
           </div>
         </div>
         <Page key={`${principalId}:${role ?? 'none'}:${state.generation}:${chms.role}`} path={path} route={route?.key} />
