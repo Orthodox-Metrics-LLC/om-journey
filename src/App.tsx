@@ -949,7 +949,7 @@ function FinancePage() {
               <td>{row.transaction_date}</td><td><AppLink className="record-link" href={`/income-expenses/${row.id}`}>{row.description}</AppLink><small className="table-sub">#{row.id}</small></td>
               <td>{titleCase(row.direction)}</td><td>{categories.get(row.category_id)}</td><td>{row.facility_id ? facilities.get(row.facility_id) : '—'}</td>
               <td className={row.direction === 'expense' ? 'amount expense' : 'amount'}>{row.direction === 'expense' ? '−' : '+'}{money(decimalToCents(row.amount))}</td>
-              <td><StatusBadge value={row.status} />{row.status === 'void' && <small className="table-sub">{row.void_reason}<br />{row.voided_at}</small>}</td>
+              <td><StatusBadge value={row.status} />{row.status === 'void' && <small className="table-sub">{row.void_reason}</small>}</td>
               <td>{row.status === 'posted' && can('transactions.void') && <button className="table-action" onClick={() => setVoiding(row)}>Void</button>}</td>
             </TableRow>
           ))}
@@ -1393,7 +1393,7 @@ function DocumentsPage() {
             <td>{(() => { const policy = state.authorization.documentPolicies.find((item) => item.document_id === doc.id); return policy && ['parish_operations', 'operations_management', 'finance', 'administrators'].includes(policy.audience) ? readableAudience(policy.audience as DocumentAudience) : 'Review required' })()}</td>
             <td>{state.records.oj_facilities.find((row) => row.id === doc.facility_id)?.name ?? '—'}</td>
             <td>{(doc.size_bytes / 1024).toFixed(1)} KB</td>
-            <td>{doc.created_at.slice(0, 10)}</td>
+            <td>{parishDate(doc.created_at)}</td>
             <td><button className="table-action" onClick={() => downloadFile(doc.id, doc.original_filename, doc.size_bytes)}>Download</button></td>
           </TableRow>
         ))}
@@ -1559,7 +1559,7 @@ function TeamAccessPage() {
             const personRole = person.membership?.role as RoleId
             return <div className={targetId === person.principal_id ? 'team-row selected' : 'team-row'} key={person.principal_id}><strong>{person.display_name}</strong><span><b>{ROLE_CATALOG[personRole]?.label ?? 'No active access'}</b><small>{ROLE_CATALOG[personRole]?.summary}</small></span><Button tone="quiet" onClick={() => openChange(person.principal_id)}>Change role</Button></div>
           })}
-          {authorization.events.length > 0 && <div className="access-history"><h3>Recent access changes</h3>{[...authorization.events].reverse().slice(0, 4).map((event) => <p key={event.sequence}><strong>#{event.sequence}</strong> {profileFor(event.actor_principal_id)?.display_name ?? event.actor_principal_id} changed {profileFor(event.target_principal_id)?.display_name ?? event.target_principal_id} from {ROLE_CATALOG[event.old_role].label} to {ROLE_CATALOG[event.new_role].label}. <span>{event.changed_at}</span></p>)}</div>}
+          {authorization.events.length > 0 && <div className="access-history"><h3>Recent access changes</h3>{[...authorization.events].reverse().slice(0, 4).map((event) => <p key={event.sequence}>{profileFor(event.actor_principal_id)?.display_name ?? event.actor_principal_id} changed {profileFor(event.target_principal_id)?.display_name ?? event.target_principal_id} from {ROLE_CATALOG[event.old_role].label} to {ROLE_CATALOG[event.new_role].label}.</p>)}</div>}
         </section>
         <section className="panel role-editor">
           {target && previousRole ? <>

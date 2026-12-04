@@ -93,7 +93,16 @@ try {
     await role('priest'); await goto('/orthodox'); await button(memorial).click(); await labeled('Processing decision').selectOption('approve'); const approved=await submit('Save priest decision','orthodox.reviewRequest',{'Review reason — clergy decision notes remain priest-only':'Fictional priest authorization','Confirmed date — optional; leave empty for approval only':'2026-11-08'}); assert.equal(approved.record.status,'scheduled'); return {requestId:memorial,status:'scheduled',roles:['parishioner','secretary','priest']}
   });
   await workflow('09 Compose, preview and explicitly simulate a targeted ministry announcement',async()=>{
-    await role('administrator'); await goto('/communications/compose'); const form=formFor('Save draft (no send)'); await fields(form,{'Title':'Browser fictional choir notice','Message body':'Fictional rehearsal reminder. No live transport.','Channel':'ministry_announcement','Audience':'ministry'}); await fields(form,{'Audience reference':'m001'}); const preview=await action('communications.preview',()=>button('Preview eligible audience',form).click()); assert.ok(preview.eligibleCount>0);
+    await role('administrator')
+    await goto('/communications/campaigns')
+    const scheduled = page.getByRole('row').filter({ hasText: 'Upcoming parish bulletin' })
+    await scheduled.waitFor()
+    assert.match(await scheduled.innerText(), /Nov 5, 2026.*10:00\s*AM/)
+    for (const route of ['/communications', '/communications/history', '/communications/compose']) {
+      await goto(route)
+      assert.doesNotMatch(await page.locator('body').innerText(), /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)
+    }
+    const form=formFor('Save draft (no send)'); await fields(form,{'Title':'Browser fictional choir notice','Message body':'Fictional rehearsal reminder. No live transport.','Channel':'ministry_announcement','Audience':'ministry'}); await fields(form,{'Audience reference':'m001'}); const preview=await action('communications.preview',()=>button('Preview eligible audience',form).click()); assert.ok(preview.eligibleCount>0);
     const saved=await action('communications.compose',()=>button('Save draft (no send)',form).click()); persisted.push(['messages',saved.record.id]); const sent=await action('communications.send',()=>button('Confirm SIMULATED send').click()); const state=await snapshot(); assert.equal(state.collections.messages.find(m=>m.id===saved.record.id).status,'sent'); assert.ok(state.collections.deliveries.some(d=>d.messageId===saved.record.id&&d.mode==='SIMULATED')); await role('parishioner'); await goto('/communications'); assert.ok((await page.locator('body').innerText()).includes('Browser fictional choir notice')); return {messageId:saved.record.id,recipients:preview.eligibleCount,mode:'SIMULATED'}
   });
   await workflow('10 Produce donor-free monthly council report from actual postings',async()=>{

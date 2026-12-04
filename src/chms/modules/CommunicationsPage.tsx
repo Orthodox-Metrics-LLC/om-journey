@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useChms } from '../api'
+import { formatParishDate } from '../../domain/dates'
 import { can, DEMO_NOW } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, MetricCard, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
@@ -70,10 +71,16 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
     setCompose(previous => ({ ...previous, title: row.title, body: row.body, channel: row.channel, ...(row.channel === 'direct' ? { audienceKind: 'person', audienceId: '' } : row.channel === 'ministry_announcement' ? { audienceKind: 'ministry', audienceId: row.ministryId || (leader ? 'm001' : '') } : {}) })); setView('compose')
   }
   const matchingCampaigns = campaigns.filter(message => (filter === 'all' || message.status === filter) && [message.title, message.channel, message.audienceId].join(' ').toLowerCase().includes(search.toLowerCase()))
-  const matchingDeliveries = deliveries.filter(delivery => [delivery.id, delivery.messageId, delivery.personId, delivery.channel].join(' ').toLowerCase().includes(search.toLowerCase()))
+  const messageTitles = new Map(messages.map(message => [message.id, message.title]))
+  const recipientNames = new Map(state.collections.people.map(person => [person.id, nameOf(person)]))
+  const matchingDeliveries = deliveries.map<ChmsRow>(delivery => ({
+    ...delivery,
+    messageTitle: messageTitles.get(delivery.messageId) ?? 'Message unavailable',
+    recipientName: recipientNames.get(delivery.personId) ?? 'Protected parish identity',
+  })).filter(delivery => [delivery.messageTitle, delivery.recipientName, delivery.channel, delivery.id, delivery.messageId, delivery.personId].join(' ').toLowerCase().includes(search.toLowerCase()))
   return <>
     <PageHeader title="Communications" subtitle="Parish announcements, addressed messages, consent, and a fictional delivery queue." context={<StatusBadge tone="warning">SIMULATED · OM service not connected</StatusBadge>} />
-    <Notice tone="warning" title="No real email or SMS will be sent">{omCommunicationServiceAdapter.name}. All channels use the local simulation adapter. Scheduling uses the fixed demo clock {DEMO_NOW}; the queue runs only when an authorized user processes it.</Notice>
+    <Notice tone="warning" title="No real email or SMS will be sent">{omCommunicationServiceAdapter.name}. All channels use the local simulation adapter. An authorized user processes scheduled messages using the demo clock.</Notice>
     <Grid>
       <MetricCard label="Unread notifications" value={unread.length} context="Your projected inbox only" />
       <MetricCard label="Visible sent messages" value={sentMessages.length} context="Announcements and permitted addressed messages" />
@@ -87,7 +94,7 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
       <Panel title="Your notifications"><DataTable rows={notifications} empty="You have no addressed notifications. Public parish announcements are below." columns={[{ key: 'title', label: 'Notification' }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status} /> }, { key: 'mode', label: 'Delivery mode' }, { key: 'read', label: 'Action', render: row => <Button size="sm" tone="secondary" busy={busy} disabled={row.status === 'read'} onClick={() => { void run('communications.markRead', { id: row.id }) }}>Mark read</Button> }]} />
         {notifications.map(notification => <details key={notification.id}><summary>{notification.title}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{notification.body}</p></details>)}
       </Panel>
-      <Panel title="Announcements & addressed messages"><DataTable rows={sentMessages} onSelect={row => setSelectedMessageId(row.id)} columns={[{ key: 'title', label: 'Read message' }, { key: 'channel', label: 'Channel', render: row => channelLabels[row.channel] ?? row.channel }, { key: 'sentAt', label: 'Recorded at' }, { key: 'mode', label: 'Mode' }]} empty="No announcements or messages are available for this identity." /></Panel>
+      <Panel title="Announcements & addressed messages"><DataTable rows={sentMessages} onSelect={row => setSelectedMessageId(row.id)} columns={[{ key: 'title', label: 'Read message' }, { key: 'channel', label: 'Channel', render: row => channelLabels[row.channel] ?? row.channel }, { key: 'mode', label: 'Mode' }]} empty="No announcements or messages are available for this identity." /></Panel>
     </>}
 
     {activeView === 'compose' && manager && <>
@@ -109,13 +116,13 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
             <Field label="Title" value={compose.title} required onChange={event => updateCompose('title', event.target.value)} />
             <Field label="Audience" kind="select" value={compose.audienceKind} options={AUDIENCE_KINDS.filter(kind => !leader || ['ministry', 'person'].includes(kind)).map(kind => ({ value: kind, label: audienceLabels[kind] }))} onChange={event => updateCompose('audienceKind', event.target.value)} help={leader ? 'Only ministry m001 or a person on its active roster is permitted.' : 'Inactive, transferred, and deceased people are excluded from all new delivery.'} />
             {compose.audienceKind !== 'all' && <Field label="Audience reference" kind="select" value={compose.audienceId} required options={[{ value: '', label: 'Choose a permitted reference' }, ...referenceOptions]} onChange={event => updateCompose('audienceId', event.target.value)} help="References come from the shared parish records, not a separate recipient list." />}
-            <Field label="Scheduled time (optional)" type="datetime-local" value={compose.sendAt} onChange={event => updateCompose('sendAt', event.target.value)} help={`Your browser timezone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Blank saves a draft; future time saves a scheduled item. Demo clock: ${DEMO_NOW}.`} />
+            <Field label="Scheduled time (optional)" type="datetime-local" value={compose.sendAt} onChange={event => updateCompose('sendAt', event.target.value)} help={`Your browser timezone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Leave blank to save a draft.`} />
           </div>
           <Field label="Message body" kind="textarea" rows={8} required value={compose.body} onChange={event => updateCompose('body', event.target.value)} help="Plain text only. Email/newsletter require email consent; SMS requires SMS consent. In-app channels do not use email/SMS transports." />
           <Actions><Button type="submit" busy={busy}>{compose.sendAt ? 'Save SIMULATED scheduled message' : 'Save draft (no send)'}</Button><Button tone="secondary" busy={busy} onClick={async () => { const result = await run('communications.preview', { channel: compose.channel, audienceKind: compose.audienceKind, audienceId: compose.audienceId }); if (result) setPreview({ ...(result as unknown as Preview), revision: state.revision + 1 }) }}>Preview eligible audience</Button></Actions>
         </form>
         {savedMessage && <Notice tone="info" title={`Saved ${savedMessage.id} · ${savedMessage.status}`}>
-          <p>{savedMessage.status === 'scheduled' ? `Queued for ${savedMessage.sendAt}.` : 'Review the message before confirming a simulated send.'} This never sends real email or SMS.</p>
+          <p>{savedMessage.status === 'scheduled' ? `Queued for ${formatParishDate(savedMessage.sendAt, state.settings.timezone)} (parish time).` : 'Review the message before confirming a simulated send.'} This never sends real email or SMS.</p>
           {['draft', 'scheduled'].includes(savedMessage.status) && <Button busy={busy} disabled={Boolean(savedMessage.sendAt && Date.parse(savedMessage.sendAt) > Date.parse(DEMO_NOW))} onClick={() => { void run('communications.send', { id: savedMessage.id }) }}>Confirm SIMULATED send</Button>}
         </Notice>}
       </Panel>
@@ -125,7 +132,7 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
     {activeView === 'campaigns' && manager && <Panel title="Campaigns & scheduled queue" action={<Button busy={busy} onClick={async () => { const result = await run('communications.deliverDue'); if (result) setQueueFailures(result.failures ?? []) }}>Process due queue — SIMULATED</Button>}>
       <p>Consent and roster membership are evaluated at execution. Future messages remain queued. Blocked messages remain scheduled and are listed below.</p>
       <div className="chms-form-grid"><Field label="Search campaigns" value={search} onChange={event => setSearch(event.target.value)} /><Field label="Campaign status" kind="select" value={filter} options={['all', 'draft', 'scheduled', 'sent', 'cancelled'].map(status => ({ value: status, label: status }))} onChange={event => setFilter(event.target.value)} /></div>
-      <DataTable rows={matchingCampaigns} onSelect={row => setSelectedMessageId(row.id)} columns={[{ key: 'title', label: 'Review campaign' }, { key: 'channel', label: 'Channel', render: row => channelLabels[row.channel] }, { key: 'audienceKind', label: 'Audience', render: row => `${audienceLabels[row.audienceKind]}${row.audienceId ? ` · ${row.audienceId}` : ''}` }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status} /> }, { key: 'sendAt', label: 'Scheduled (UTC)' }, { key: 'actions', label: 'Actions', render: row => ['draft', 'scheduled'].includes(row.status) ? <Actions><Button size="sm" tone="secondary" busy={busy} disabled={Boolean(row.sendAt && Date.parse(row.sendAt) > Date.parse(DEMO_NOW))} onClick={() => setSelectedMessageId(row.id)}>Review SIMULATED send</Button><Button size="sm" tone="quiet" busy={busy} onClick={() => { void run('communications.cancel', { id: row.id }) }}>Cancel unsent</Button></Actions> : <span>No further send action</span> }]} />
+      <DataTable rows={matchingCampaigns} onSelect={row => setSelectedMessageId(row.id)} columns={[{ key: 'title', label: 'Review campaign' }, { key: 'channel', label: 'Channel', render: row => channelLabels[row.channel] }, { key: 'audienceKind', label: 'Audience', render: row => `${audienceLabels[row.audienceKind]}${row.audienceId ? ` · ${row.audienceId}` : ''}` }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status} /> }, { key: 'sendAt', label: 'Scheduled (parish time)', render: row => formatParishDate(row.sendAt, state.settings.timezone) }, { key: 'actions', label: 'Actions', render: row => ['draft', 'scheduled'].includes(row.status) ? <Actions><Button size="sm" tone="secondary" busy={busy} disabled={Boolean(row.sendAt && Date.parse(row.sendAt) > Date.parse(DEMO_NOW))} onClick={() => setSelectedMessageId(row.id)}>Review SIMULATED send</Button><Button size="sm" tone="quiet" busy={busy} onClick={() => { void run('communications.cancel', { id: row.id }) }}>Cancel unsent</Button></Actions> : <span>No further send action</span> }]} />
       {queueFailures.length > 0 && <Notice tone="warning" title="Blocked queue items">{queueFailures.map(failure => <p key={failure.id}>{failure.id}: {failure.reason}</p>)}</Notice>}
     </Panel>}
 
@@ -143,8 +150,14 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
     </Grid>}
 
     {activeView === 'history' && <Panel title="Persisted SIMULATED delivery history" action={<DownloadButton filename="communications-simulated-deliveries.csv" content={() => communicationsHistoryCsv(matchingDeliveries)}>Export visible history CSV</DownloadButton>}>
-      <Field label="Search history by delivery, message, person, or channel" value={search} onChange={event => setSearch(event.target.value)} />
-      <DataTable rows={matchingDeliveries} columns={[{ key: 'id', label: 'Delivery ID' }, { key: 'messageId', label: 'Source message' }, { key: 'personId', label: 'Permitted person ID' }, { key: 'channel', label: 'Channel' }, { key: 'mode', label: 'Mode' }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status} /> }, { key: 'deliveredAt', label: 'Recorded (UTC)' }, { key: 'readAt', label: 'Read (UTC)' }]} empty="No simulated delivery records are visible for this role." />
+      <Field label="Search history by message, recipient, or channel" value={search} onChange={event => setSearch(event.target.value)} />
+      <DataTable rows={matchingDeliveries} columns={[
+        { key: 'messageTitle', label: 'Message' },
+        { key: 'recipientName', label: 'Recipient' },
+        { key: 'channel', label: 'Channel', render: row => channelLabels[row.channel] ?? row.channel },
+        { key: 'status', label: 'Delivery status', render: row => <StatusBadge value={row.status} /> },
+        { key: 'readAt', label: 'Read status', render: row => row.readAt ? 'Read' : 'Unread' },
+      ]} empty="No simulated delivery records are visible for this role." />
     </Panel>}
 
     {activeView === 'preferences' && <Panel title="Consent & communication preferences">

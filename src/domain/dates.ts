@@ -49,3 +49,20 @@ export function dateInTimeZone(timestamp: UtcTimestamp, timeZone: string): Busin
   const part = (kind: string) => parts.find((item) => item.type === kind)!.value;
   return part('year').padStart(4, '0') + '-' + part('month') + '-' + part('day');
 }
+
+/** Calendar dates stay on their civil day. Only instants use the parish timezone. */
+export function formatParishDate(
+  value: string | null | undefined,
+  timeZone: string,
+  style: 'date' | 'dateTime' = 'dateTime',
+): string {
+  if (!value) return '—';
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(dateOnly ? value + 'T00:00:00Z' : value);
+  if (!Number.isFinite(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: !dateOnly && style === 'dateTime' ? 'short' : undefined,
+    timeZone: dateOnly ? 'UTC' : timeZone,
+  }).format(date);
+}

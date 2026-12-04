@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useChms } from '../api'
+import { formatParishDate } from '../../domain/dates'
 import { can, DEMO_DATE, DEMO_NOW, decimal, safeCsv } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, Link, MetricCard, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge, usd } from '../ui'
@@ -19,7 +20,7 @@ export default function EventsPage({ path = '/events' }: { path?: string }) {
   useEffect(() => { setSelectedId(routeId) }, [routeId])
   useEffect(() => { setActionError(''); setCreateOpen(false) }, [context.role])
   const event = allEvents.find(e => e.id === selectedId)
-  const dateTime = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: state.settings.timezone }).format(new Date(value))
+  const dateTime = (value: string) => formatParishDate(value, state.settings.timezone)
   const localDay = (value: string) => new Intl.DateTimeFormat('en-CA', { timeZone: state.settings.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value))
   const shown = allEvents.filter(e => (!search || [e.title, e.type, e.visibility].join(' ').toLowerCase().includes(search.toLowerCase())) && (time === 'all' || time === 'upcoming' && e.end > DEMO_NOW || time === 'past' && e.end <= DEMO_NOW)).sort((a, b) => a.start.localeCompare(b.start))
   const registrations = state.collections.registrations.filter(r => r.eventId === selectedId)
