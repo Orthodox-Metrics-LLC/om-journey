@@ -1,8 +1,16 @@
 import type { ChmsRow } from '../core'
-import { Button } from '../ui'
+import { Button, Notice } from '../ui'
 import type { useReferenceAccess } from './useReferenceAccess'
 
 type Props = { row:ChmsRow; access:ReturnType<typeof useReferenceAccess>; description?:string }
+
+export function ReferenceCheck({access}:{access:Props['access']}) {
+  return access.listStatus === 'checking' ? <p role="status">Checking shared records…</p> :
+    <Notice tone="warning" action={<Button tone="secondary" onClick={access.retryList}>Check again</Button>}>
+      We couldn’t verify your shared records. Check your connection and try again.
+    </Notice>
+}
+
 export function ReferenceDisclosure({row,access,description}:Props) {
   const current = access.selected?.id === row.id && !access.selected.requestId ? access.selected : undefined
   const copying = Boolean(current?.pending && current.copy)

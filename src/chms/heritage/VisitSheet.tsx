@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useChms } from '../api'
+import { printableMemorialNames } from '../home/commemorations'
 import { useProtectDraft } from '../useProtectDraft'
 import { useVisitGate } from './useVisitGate'
 import { Button, nameOf } from '../ui'
@@ -24,7 +25,10 @@ function Sheet({ entries }: { entries: RemembranceEntry[] }) {
           <h3>{register?.name ?? nameOf(person)}</h3>
           {register && <p>OM Records · Reposed {readableDate(register.repose)} · Buried {readableDate(register.burial)}</p>}
           <p>{source?.grave ? 'OM Cemetery · ' + graveLabel(source.grave) : source?.placementReview ? 'Placement needs review in OM Cemetery' : 'No confirmed grave available'}</p>
-          {scheduled.length ? scheduled.map(item => <p key={item.id}><strong>{item.names.join(', ')}</strong> · Confirmed memorial · {readableDate(item.scheduleDate)}</p>)
+          {scheduled.length ? scheduled.map(item => <p key={item.id}>
+            <strong>{printableMemorialNames(item.names) ? item.names.join(', ') : 'Check names with the parish office'}</strong>
+            {' · Confirmed memorial · '}{readableDate(item.scheduleDate)}
+          </p>)
             : <p>No confirmed memorial date</p>}
         </li>
       })}

@@ -3,7 +3,7 @@ import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { type ChmsRow, usd } from '../core'
 import { useReferenceAccess } from '../heritage/useReferenceAccess'
-import { ReferenceDisclosure } from '../heritage/ReferenceDisclosure'
+import { ReferenceCheck, ReferenceDisclosure } from '../heritage/ReferenceDisclosure'
 import { useSources } from '../heritage/useSources'
 import { graveLabel } from '../heritage/remembrance'
 import { human } from '../home/day'
@@ -49,6 +49,7 @@ function Disclosure({ icon, title, summary, children }: {
 function Records({ person, links }: { person: ChmsRow; links: ProfileLinks }) {
   const { references, priest } = links
   const access = useReferenceAccess()
+  if (access.listStatus !== 'ready') return <ReferenceCheck access={access}/>
   return <div className="profile-records">
     <div className="profile-record-heading"><ChmsIcon name="book"/><strong>OM Records</strong>
       <Link href={'/orthodox/references/' + person.id}>{priest ? 'Manage or revoke references' : 'Open shared references'} →</Link>

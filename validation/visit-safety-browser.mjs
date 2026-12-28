@@ -91,9 +91,29 @@ try {
     authorizationReason:'Private approval reason',visibleToFamily:false,
   })
   const request = await schedule('p163','p043',['Nikolai','Maria'])
-  await schedule('p009','p129',['Irene'])
+  await schedule('p009','p129',['Ruth','contact@example.invalid'])
+  // A pasted contact withholds the entire submitted group on both visit
+  // paths. It does not remove the verified stop, date, or a different group.
+  const checkNames = async () => {
+    await dialog.getByText('Check names with the parish office').waitFor()
+    const preview = await dialog.innerText()
+    const copy = await captureVisitPrint(page)
+    for (const text of [preview,copy]) {
+      assert.match(text,/Irene Iris009/)
+      assert.match(text,/St\. George.*Plot 9/)
+      assert.match(text,/Check names with the parish office · Confirmed memorial · November 8/)
+      assert.doesNotMatch(text,/Ruth|contact@|example\.invalid/)
+    }
+    await button('Close').click()
+    return copy
+  }
+  await page.goto(base+'/remembrance/p129')
+  await button('Preview visit sheet').click()
+  await checkNames()
   await page.goto(base+'/parish/sunday/'+day)
   await button('Review cemetery visits').click()
+  await button('Preview 2 stops').click()
+  assert.match(await checkNames(),/Nikolai, Maria/)
   await page.getByRole('checkbox',{name:/Irene/}).uncheck()
   await button('Preview 1 stop').click()
   await button(print).waitFor()

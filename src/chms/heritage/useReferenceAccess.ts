@@ -38,6 +38,9 @@ export function useReferenceAccess() {
   const [listChanged, reportChange] = useState(false)
   const [check, setCheck] = useState<Check>()
   const controller = useRef<AbortController | null>(null)
+  const household = role !== 'priest'
+  const [listStatus, setListStatus] = useState<'checking'|'ready'|'offline'>(household ? 'checking' : 'ready')
+  const listing = useRef<AbortController | null>(null)
   const scopeAt = (revision: number) => [role,context.actorId,context.tenantId,revision].join('/')
   const scope = scopeAt(state.revision)
   const selected = check?.scope === scope && role === context.role ? check : undefined
@@ -48,11 +51,43 @@ export function useReferenceAccess() {
     reportChange(false)
   }, [])
 
+  // A household can enter from a page that wasn't listening for withdrawals.
+  // Verify the projection before rendering even the register type or subject.
+  const checkList = useCallback(async (entering = false, denied = false) => {
+    hide()
+    listing.current?.abort()
+    listing.current = null
+    setListStatus('checking')
+    if (document.hidden) return
+    const request = new AbortController()
+    listing.current = request
+    const timer = window.setTimeout(() => request.abort(),10_000)
+    try {
+      const result = await checkWork(request.signal,entering)
+      if (listing.current !== request) return
+      if (request.signal.aborted || result === 'superseded' || (denied && result === 'current')) throw new Error()
+      setListStatus('ready')
+      if (denied) reportChange(true)
+    } catch {
+      if (listing.current === request) setListStatus('offline')
+    } finally {
+      window.clearTimeout(timer)
+      if (listing.current === request) listing.current = null
+    }
+  },[checkWork,hide])
+
+  useEffect(() => () => {
+    controller.current?.abort()
+    controller.current = null
+  },[scope])
+
   useEffect(() => {
     const onReturn = () => {
+      if (household) { void checkList(); return }
       hide()
       if (document.visibilityState === 'visible') void refresh().catch(() => {})
     }
+    const restored = (event:PageTransitionEvent) => { if (event.persisted) onReturn() }
     const cancelPending = () => { if (controller.current) hide() }
     let channel: BroadcastChannel | undefined
     try {
@@ -61,21 +96,28 @@ export function useReferenceAccess() {
     } catch { /* Browsers without channels also revalidate on return. */ }
     window.addEventListener('blur',hide)
     window.addEventListener('pagehide',hide)
+    window.addEventListener('pageshow',restored)
     window.addEventListener('beforeprint',hide)
     window.addEventListener('omj:before-route', cancelPending)
     window.addEventListener('popstate', cancelPending)
     document.addEventListener('visibilitychange',onReturn)
+    // Don't start a read if this view is replaced during the same mount.
+    let mounted = true
+    if (household) queueMicrotask(() => { if (mounted) void checkList(true) })
     return () => {
-      controller.current?.abort()
+      mounted = false
+      listing.current?.abort()
+      listing.current = null
       channel?.close()
       window.removeEventListener('blur',hide)
       window.removeEventListener('pagehide',hide)
+      window.removeEventListener('pageshow',restored)
       window.removeEventListener('beforeprint',hide)
       window.removeEventListener('omj:before-route', cancelPending)
       window.removeEventListener('popstate', cancelPending)
       document.removeEventListener('visibilitychange',onReturn)
     }
-  }, [hide,refresh,scope])
+  }, [hide,refresh,household,checkList])
 
   useEffect(() => {
     if (!selected?.externalId && !selected?.preview) return
@@ -133,6 +175,10 @@ export function useReferenceAccess() {
           ...(review ? {'X-OM-Request':review.id,'X-OM-Person':row.personId} : {})},
         cache:'no-store',signal:request.signal,
       })
+      if (household && controller.current === request && [401,403,404].includes(response.status)) {
+        void checkList(false,true)
+        return
+      }
       if (!response.ok) throw new Error()
       const data = await response.json()
       if (data.demo !== true || data.role !== role || data.tenantId !== context.tenantId ||
@@ -174,5 +220,5 @@ export function useReferenceAccess() {
 
   const reveal = (row: ChmsRow, review?: ChmsRow) => verify(row, review)
   const requestCopy = (row: ChmsRow) => verify(row, undefined, true)
-  return { selected, hide, reveal, mayRequestCopy, requestCopy, mayAsk, ask, listChanged }
+  return { selected, hide, reveal, mayRequestCopy, requestCopy, mayAsk, ask, listChanged, listStatus, retryList:() => void checkList() }
 }

@@ -99,8 +99,64 @@ try {
   await member.reload()
   await row(member,'Baptism').waitFor()
   assert.equal(await row(member,'Chrismation').count(),0)
+  // Simulate another office session without a BroadcastChannel. A route
+  // change must not display a cached family grant, even if the check fails.
+  const act = async (action,payload) => {
+    const response = await session.request.post(base+'/api/chms/command',{
+      headers:{'X-OM-Demo-Role':'priest'},data:{action,payload,commandId:crypto.randomUUID()},
+    })
+    const data = await response.json()
+    assert.equal(response.status(),200,data.error)
+    return data.result.record
+  }
+  const child = await act('orthodox.linkReference',{
+    personId:'p249',type:'chrismation',recordSystem:'OM Records',visibleToFamily:true,
+    externalId:'FICTIONAL-OMR-CHILD-RECHECK',authorizationReason:'Fictional grant for a separate parishioner',
+  })
+  await member.setViewportSize({width:1280,height:850})
+  await member.goto(base+'/my-parish/requests/service')
+  await member.getByRole('heading',{name:'Request a service'}).waitFor()
+  await act('orthodox.revokeReference',{id:'sr-demo-001',reason:'End fictional permission before opening the desk'})
+  const blocked = member.getByText(/couldn’t verify your shared records/)
+  const desk = member.locator('.reference-desk')
+  const pending = Promise.withResolvers()
+  release = pending.resolve
+  const offline = async route => {
+    await pending.promise
+    await route.fulfill({status:503}).catch(() => {})
+  }
+  await member.route('**/api/chms/state',offline)
+  await member.locator('#primary-sidebar a[href="/orthodox/references"]').click()
+  await desk.getByText('Checking shared records…').waitFor()
+  const concealed = async () => {
+    assert.equal(await member.locator('.reference-person').count(),0)
+    assert.doesNotMatch(await desk.innerText(),/Iris009|Baptism|Chrismation|FICTIONAL-OMR|Request a copy|Show ID/)
+  }
+  await concealed()
+  release()
+  await blocked.waitFor()
+  await member.unroute('**/api/chms/state',offline)
+  await concealed()
+  await button(desk,'Check again').click()
+  await copy.waitFor()
+  assert.equal(await row(member,'Baptism').count(),0)
+  assert.doesNotMatch(await desk.innerText(),/Peter Iris009/)
+  // An access denial must also conceal the list during offline recovery.
+  await member.route('**/api/chms/reference',route => route.fulfill({status:403}),{times:1})
+  await member.route('**/api/chms/state',route => route.abort(),{times:1})
+  await button(copy,/Show ID/).click()
+  await blocked.waitFor()
+  await concealed()
+  await button(desk,'Check again').click()
+  await copy.waitFor()
+  await act('orthodox.revokeReference',{id:child.id,reason:'Withdraw while this page is open'})
+  const denied = member.waitForResponse(base+'/api/chms/reference')
+  await button(copy,/Show ID/).click()
+  assert.equal((await denied).status(),404)
+  await desk.getByRole('heading',{name:'No active references'}).waitFor()
+  await concealed()
   assert.deepEqual(errors,[])
-  console.log('PASS explicit sharing, small screen, private print, retry, hidden ID and cross-tab withdrawal with a delayed response')
+  console.log('PASS explicit sharing, small screen, private print, retry, hidden ID, cross-tab withdrawal and offline recovery on arrival and denied disclosure')
 } finally {
   release?.()
   await browser?.close()

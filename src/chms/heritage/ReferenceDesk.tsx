@@ -5,7 +5,7 @@ import { human } from '../home/day'
 import { Button, Field, Link, nameOf, Panel } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
 import { useReferenceAccess } from './useReferenceAccess'
-import { ReferenceDisclosure } from './ReferenceDisclosure'
+import { ReferenceCheck, ReferenceDisclosure } from './ReferenceDisclosure'
 import ReferenceEditor from './ReferenceEditor'
 import { referenceSubjectHints } from './reference-identity'
 import { ReviewLink, useReviewArrival } from './ReviewNavigation'
@@ -37,6 +37,9 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
   const [query,search] = useState('')
   const [archive,showArchive] = useState(false)
   const [editor,edit] = useState<'new'|ChmsRow>()
+  if (access.listStatus !== 'ready') return <Panel title="Shared records" className="reference-desk">
+    <ReferenceCheck access={access}/>
+  </Panel>
   const byId = new Map(people.map(row => [row.id,row]))
   const profile = byId.get(profileId || '')
   const unavailable = profileId && !profile
@@ -62,7 +65,7 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
       <p className="chms-intro">{clergy ? 'Review links by person. OM Records keeps the official register.' :
         active.some(access.mayRequestCopy) ? 'Ask the parish office for a certificate without showing the record ID. You’ll review your request in My Parish.' :
           'A priest can share a reference with your household. The parish office can help with an official copy.'} Fictional parish data.</p>
-      {access.listChanged && <p className="chms-intro" role="status">Parish details changed. Review your current shared records before asking a question.</p>}
+      {access.listChanged && <p className="chms-intro" role="status">Parish details changed. Review the current list of shared records.</p>}
       {profileId && <div className="reference-return">
         <Link href="/orthodox/references">All permitted links</Link>
         {clergy && profile?.status === 'deceased' && <Link href={'/remembrance/' + profile.id}>Return to Remembrance</Link>}

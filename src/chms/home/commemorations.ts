@@ -13,6 +13,10 @@ function printable(value:unknown):value is string {
     !/(?:www\.|\p{L}\.\p{L}{2,}\b)/iu.test(value)
 }
 
+export function printableMemorialNames(value:unknown):value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= 50 && value.every(printable)
+}
+
 function authorized(row:ChmsRow) {
   if (!row.approvedBy || !Array.isArray(row.history) ||
       row.history.some((item:unknown) => !item || typeof item !== 'object')) return false
@@ -37,8 +41,7 @@ export function sundayCommemorations(state:ChmsState, context:ChmsContext, day:s
     const person = state.collections.people.find(item => local(item) && item.id === row.personId)
     const home = state.collections.households.find(item => local(item) && item.id === row.householdId)
     if (!authorized(row) || !currentRosterMember(person,home) || row.memorialReviewRequired ||
-        (row.departedPersonId && !subject(row)) || !Array.isArray(row.names) ||
-        !row.names.length || row.names.length > 50 || !row.names.every(printable)) {
+        (row.departedPersonId && !subject(row)) || !printableMemorialNames(row.names)) {
       list.withheld.push(row.id)
       continue
     }
