@@ -10,6 +10,49 @@ The supplied service uses the compiled `dist/` UI and the existing **Vite previe
 
 No deployment to this server has been performed by this PR. The instructions assume a Debian/Ubuntu-style Linux host with systemd and Nginx. Review existing services, ports and files first; do not overwrite another application's Nginx site or an existing Journey checkout/data store.
 
+## Automatic updates after a merge
+
+Use this option on the existing **192.168.1.203 LAN demonstration** installed below. The timer is specific to `Orthodox-Metrics-LLC/om-journey`, the `main` branch, `om-journey.service` and port 5188. It leaves Nginx, the public Journey service, the checkout at `/var/www/om-journey`, the service account and both data stores in place.
+
+### Enable once on .203
+
+After the deployment PR merges, use a terminal on .203 with sudo. Run this from a fresh checkout of the reviewed `main` revision. The installer verifies the existing service, clean checkout, Node 24, state, LAN and loopback responses and outbound GitHub access. A different service layout requires review. For a new host, complete sections 1 through 4 first.
+
+```bash
+sudo bash deployment/install-auto-deploy.sh
+```
+
+The first run starts a build immediately and waits for the result. Later checks occur about 90 seconds after the preceding run finishes. The service stays online during the build. Activation briefly stops the sole writer, so an in-flight edit may need a retry. Reload an existing browser tab to see the new interface.
+
+- The updater compares the published branch tip with the active release. GitHub must identify that exact commit as the result of a merged PR into this repository's `main`. Open PRs, unmerged closures, direct pushes and changes on other branches do not trigger activation. A direct push on top of a merge waits for the next merged tip. A newer tip during a build supersedes the candidate. The candidate must descend from the installed revision.
+- Git and the GitHub API use public read access. No webhook, inbound port, SSH key, personal token or public Actions runner is required. The host needs outbound HTTPS to GitHub and the npm registry. Protect the merge path as a release decision. The installed controller, unit files and builder are root-owned. Changes to those files require a reviewed installer rerun.
+- The separate `omjourney-build` account installs frozen dependencies with lifecycle scripts disabled. A second systemd unit runs type checking, regression tests, the build and the isolated compiled HTTP checks in a private network namespace. The builder cannot read the service's private store.
+- The controller seals the candidate under `/opt/om-journey-deploy/releases`, snapshots the stopped writer's JSON files under `/var/backups/om-journey/auto`, then switches the `current` link. It verifies the compiled page, API, readable state and release ID through both loopback and Nginx. A failed switch restores the prior code and checks its health. The next run recovers an interrupted switch before considering another release. It keeps the previous release and seven completed local snapshots. Keep independent backups as described below.
+- Existing browser data stays on the same origin. A rollback never overwrites state. Changes requiring an incompatible schema or a new host configuration need a planned migration before merging.
+
+### Check or pause
+
+```bash
+systemctl is-enabled om-journey-update.timer
+systemctl list-timers om-journey-update.timer --no-pager
+sudo journalctl -u om-journey-update.service -n 60 --no-pager
+curl -fsS http://192.168.1.203/journey-release.json
+```
+
+The release endpoint appears after the first managed build. Compare its `sha` and `pr` with the merged commit and PR number. If the timer is active but the endpoint is missing, check the journal. A failed build or activation waits 30 minutes before retrying that same revision. A different merged revision is eligible on the next check. After correcting a problem, run `sudo python3 -I /opt/om-journey-deploy/auto_deploy.py --retry` for an immediate retry.
+
+For a manual code rollback, pause the timer, wait for an in-progress update to finish and select the previous verified release. Review the cause before re-enabling the timer.
+
+```bash
+sudo systemctl disable --now om-journey-update.timer
+systemctl is-active om-journey-update.service
+sudo python3 -I /opt/om-journey-deploy/auto_deploy.py --rollback
+```
+
+Resume with `sudo systemctl enable --now om-journey-update.timer`. While managed releases are installed, the `20-managed-release.conf` override selects the runtime. Keep the original checkout unchanged as the initial fallback. Do not use section 6 alongside the updater.
+
+To test the updater locally without a web server or production data, run `python3 -B -m unittest discover -s validation -p auto_deploy_test.py` and `systemd-analyze verify deployment/om-journey-update.{service,timer}` in Bash.
+
 ## 1. Prepare the host
 
 Connect using your own SSH login:
@@ -34,7 +77,7 @@ Review the actual trusted subnet before installing `deployment/nginx-om-journey.
 
 ## 2. Get the complete source and build it
 
-After this PR is merged, use `main`. For a pre-merge review, substitute `docs/journey-linux-lan-deployment` for `main` in the clone command.
+Use the reviewed `main` branch.
 
 For a **new, unused directory**:
 
@@ -125,7 +168,7 @@ Open **`http://192.168.1.203/parish`**, then verify `/overview` and a normal fic
 
 Moving from `192.168.1.77:5188` to `http://192.168.1.203`, changing a port, or switching HTTP/HTTPS creates a different browser origin. Existing operations data will **not automatically follow**. Keep the old profile/origin available and back it up; do not use a demo-reset control as a migration. Choose the final public origin once and preserve it across code updates.
 
-## 6. Later updates and code rollback
+## 6. Manual updates and code rollback for unmanaged installations
 
 Use a maintenance window; wait for in-flight edits to finish. In the checkout, require a clean Git working tree. Do not use `git reset --hard`, `git clean`, or a force pull over local changes. Record the current commit and back up state **before** pulling/building:
 

@@ -1,6 +1,6 @@
 # A week at the parish
 
-Start the [local preview](../RUN_LOCAL.md#preview-the-parish-workspace) on the review branch. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
+Start the [local preview](../RUN_LOCAL.md#preview-the-parish-workspace) on `main`. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
 
 ## Three things to try first
 

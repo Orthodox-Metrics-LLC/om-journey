@@ -6,13 +6,13 @@ This is the existing OM Journey operations app expanded with a fictional Orthodo
 
 Use fictional data only. The local server provides both the interface and its demo API. Opening the HTML file by itself leaves the app without a parish to load.
 
-For a first look at [the ChMS draft](https://github.com/Orthodox-Metrics-LLC/om-journey/pull/5), use Node 24 and a fresh folder. While the draft is open, clone its branch from a terminal in the parent directory.
+Use Node 24 and a fresh folder. Clone the merged version from a terminal in the parent directory.
 
 ```sh
-git clone --single-branch --branch codex/chms-parish-life https://github.com/Orthodox-Metrics-LLC/om-journey.git om-chms-review
+git clone --single-branch --branch main https://github.com/Orthodox-Metrics-LLC/om-journey.git om-chms-review
 ```
 
-Open a terminal inside `om-chms-review`. If you already have a separate checkout of the review branch, start here. Use a fresh browser profile to keep this demonstration separate from previous Operations data. Leave `OM_CHMS_STORAGE_PATH` unset so the new checkout uses its own fictional parish.
+Open a terminal inside `om-chms-review`. If you already have a separate checkout of `main`, start here. Use a fresh browser profile to keep this demonstration separate from previous Operations data. Leave `OM_CHMS_STORAGE_PATH` unset so the new checkout uses its own fictional parish.
 
 ```sh
 npm exec --yes --package=pnpm@10.34.3 -- pnpm install --frozen-lockfile --ignore-scripts
