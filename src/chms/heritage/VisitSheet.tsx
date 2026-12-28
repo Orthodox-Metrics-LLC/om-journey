@@ -1,25 +1,21 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useChms } from '../api'
 import { Button, nameOf } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
+import VisitGuide, { visitStops, type VisitProgress } from './VisitGuide'
 import { graveLabel, readableDate } from './remembrance'
 
 // Render a separate print tree. No navigation, family details, internal IDs,
 // personal contact information, authorization history or staff notes.
 function Sheet({ entries }: { entries: RemembranceEntry[] }) {
   const { state, role } = useChms()
-  const ordered = [...entries].sort((a, b) => {
-    const first = a.source?.grave, second = b.source?.grave
-    if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first))
-    return graveLabel(first).localeCompare(graveLabel(second), 'en', { numeric: true })
-  })
   return <div className="rem-paper">
     <p>{state.settings.parishName} · Fictional parish</p>
-    <h2>Clergy visit sheet</h2>
+    <h2 tabIndex={-1}>Clergy visit sheet</h2>
     <p>For parish use · {entries.length === 1 ? '1 name' : entries.length + ' names'} · Grouped by grave location</p>
     <ol>
-      {ordered.map(({ person, requests, source }) => {
+      {entries.map(({ person, requests, source }) => {
         const register = role === 'priest' && source?.register?.status === 'linked' ? source.register : null
         const scheduled = requests.filter(item => item.status === 'scheduled' && item.scheduleDate)
         return <li key={person.id}>
@@ -34,25 +30,75 @@ function Sheet({ entries }: { entries: RemembranceEntry[] }) {
   </div>
 }
 
-export function VisitSheet({ entries, onClose }: { entries: RemembranceEntry[]; onClose: () => void }) {
+type VisitSheetProps = {
+  entries: RemembranceEntry[]
+  refreshing: boolean
+  error?: string
+  retry: () => Promise<void>
+  onClose: () => void
+}
+
+export function VisitSheet({ entries, refreshing, error, retry, onClose }: VisitSheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [walking,walk] = useState(false)
+  const [progress,update] = useState<VisitProgress>({visited:[],covered:false,overview:false})
+  const ordered = [...entries].sort((a, b) => {
+    const first = a.source?.grave, second = b.source?.grave
+    if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first))
+    return graveLabel(first).localeCompare(graveLabel(second), 'en', { numeric: true })
+  })
+  const stops = visitStops(ordered)
+  const begin = () => {
+    if (!progress.current && !progress.overview) update({...progress,current:stops[0]?.key})
+    walk(true)
+  }
   useEffect(() => {
     const dialog = ref.current!
     const opener = document.activeElement
     dialog.showModal()
+    const cover = () => {
+      if (document.visibilityState !== 'visible') update(previous => ({...previous,covered:true}))
+    }
+    document.addEventListener('visibilitychange',cover)
     return () => {
+      document.removeEventListener('visibilitychange',cover)
       dialog.close()
       if (opener instanceof HTMLElement) opener.focus()
     }
   }, [])
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog || (walking && !refreshing)) return
+    dialog.querySelector<HTMLElement>('h2, [role="status"]')?.focus({preventScroll:true})
+    dialog.scrollTo(0,0)
+  }, [walking, refreshing, progress.covered, error])
+  const finish = () => {
+    if (!progress.visited.length || window.confirm('Close the visit sheet and clear the visit marks on this device?')) onClose()
+  }
+  const printing = !walking && !refreshing && !progress.covered
   return createPortal(<>
-    <dialog className="rem-preview" aria-label="Clergy visit sheet" ref={ref} onCancel={onClose}>
-      <Sheet entries={entries}/>
-      <div className="rem-print-actions">
-        <Button tone="secondary" onClick={onClose}>Close</Button>
-        <Button disabled={!entries.length} onClick={() => window.print()}>Print visit sheet</Button>
-      </div>
+    <dialog className="rem-preview" aria-label={walking ? 'Cemetery visit' : 'Clergy visit sheet'} ref={ref}
+      data-visit={walking} data-hidden={progress.covered || refreshing} onCancel={e => {e.preventDefault(); finish()}}>
+      {refreshing ? <div className="visit-covered">
+        <p role="status" tabIndex={-1}>{error || 'Checking the latest parish records…'}</p>
+        {error && <Button onClick={() => void retry()}>Check again</Button>}
+        <Button tone="quiet" onClick={finish}>Close</Button>
+      </div> :
+        walking ? <VisitGuide entries={ordered} progress={progress} setProgress={update}
+          toSheet={() => {walk(false); ref.current?.scrollTo(0,0)}} finish={finish}/> :
+        progress.covered ? <div className="visit-covered">
+          <h2 tabIndex={-1}>Visit sheet hidden</h2>
+          <Button onClick={() => update({...progress,covered:false})}>Show visit sheet</Button>
+          <Button tone="quiet" onClick={finish}>Close</Button>
+        </div> : <>
+          <Sheet entries={ordered}/>
+          <div className="rem-print-actions">
+            <Button tone="quiet" onClick={finish}>Close</Button>
+            {stops.length > 0 && <Button tone="secondary" onClick={begin}>{progress.current || progress.overview ? 'Continue visit' : 'Start visit'}</Button>}
+            <Button disabled={!entries.length} onClick={() => window.print()}>Print visit sheet</Button>
+          </div>
+        </>}
     </dialog>
-    <div className="rem-print-only" aria-hidden="true"><Sheet entries={entries}/></div>
+    <div className="rem-print-only" aria-hidden="true">{printing && <Sheet entries={ordered}/>}</div>
   </>, document.body)
 }

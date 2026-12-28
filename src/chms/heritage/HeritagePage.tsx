@@ -119,7 +119,7 @@ export default function HeritagePage({ path }: { path: string }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<typeof filters[number]>('All')
   const [sheetIds, setSheetIds] = useState<string[]>([])
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState<string[]>([])
   // Keep edits while moving between names. Never save parish drafts in browser storage.
   const [drafts, setDrafts] = useState<Record<string, MemorialDraft>>({})
   const setDraft = (id: string, draft?: MemorialDraft) => setDrafts(current => {
@@ -145,7 +145,6 @@ export default function HeritagePage({ path }: { path: string }) {
       window.removeEventListener('beforeunload', unload)
     }
   }, [unsaved, busy])
-  useEffect(() => { if (error) setPreview(false) }, [error])
   const { people, worshipRequests } = state.collections
   const all = useMemo(() => prepareEntries(people, worshipRequests, entries), [people, worshipRequests, entries])
   if (context.role !== role || !can(context, 'people.read')) return <Notice>Remembrance is available to parish office staff and clergy.</Notice>
@@ -172,7 +171,7 @@ export default function HeritagePage({ path }: { path: string }) {
   return <div className={'rem-page' + (requested ? ' rem-open' : '')}>
     <PageHeader title="Remembrance" subtitle="Prepare a memorial with the family or gather names for a cemetery visit."
       context={<span>Sample parish · {readableDate(DEMO_DATE)}</span>}
-      primaryAction={<Button disabled={!visit.length || !entries} onClick={() => { recheck(); setPreview(true) }}>
+      primaryAction={<Button disabled={!visit.length || !entries} onClick={() => { recheck(); setPreview(visit.map(item => item.person.id)) }}>
         {sheet.length ? 'Visit sheet (' + sheet.length + ')' : 'Preview visit sheet'}
       </Button>} />
     {error && <Notice tone="warning" action={<Button size="sm" tone="secondary" onClick={reload}>Refresh</Button>}>{error}</Notice>}
@@ -236,6 +235,7 @@ export default function HeritagePage({ path }: { path: string }) {
         : <div className="rem-empty">Choose a name to begin.</div>}
       </div>
     </div>
-    {preview && entries && visit.length > 0 && <VisitSheet entries={visit} onClose={() => setPreview(false)}/>}
+    {preview.length > 0 && <VisitSheet key={role} refreshing={!entries} error={error} retry={reload}
+      entries={all.filter(entry => preview.includes(entry.person.id))} onClose={() => setPreview([])}/>}
   </div>
 }
