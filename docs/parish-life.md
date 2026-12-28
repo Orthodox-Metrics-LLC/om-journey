@@ -14,6 +14,8 @@ After installing the dependencies in a clean checkout, run `pnpm exec vite --hos
 
 Select **Search parish → How do I…?** to see common tasks for the current role. You can type a question in the same box. Try “Where is my service request?” to open the family’s request history or “How do I get a copy of my baptismal certificate?” to start a certificate request. “Where can I find a grave?” opens Remembrance for authorized staff. For a parishioner, it opens a blank question to the office. The shortcuts use local search rules. Choosing one opens a screen without submitting anything.
 
+In a secretary window, try “How do I find a member?” and “How do I register a member?” to compare the directory with the welcome desk. “Where are the requests?” offers both **Faith & Worship** and **Forms & Requests**. A question about a certificate or an office inquiry narrows the choice.
+
 If Journey cannot check the current role or receives an incomplete response on startup, the workspace stays hidden. A lost connection offers **Try again** and an automatic check when the browser comes back online. **Demo setup** appears when a web page comes back in place of the parish service.
 
 When a service is in progress, office staff can open check-in directly on Parish home. Try searching for “check in,” “baptism” or “deposit” with Ctrl+K or Command+K. Available actions depend on your role. From the task list, open a longer queue or a day’s agenda, open an item and use Back to return to it.
@@ -54,6 +56,10 @@ In member search, try “baptism”, “baptism certificate”, “house blessin
 
 If a reply is interrupted, choose **Retry confirmation** to reuse the original request. If you already left the editor, check **Family requests** before sending again. A matching request has a link to its details. Confirm a separate request only when you really intend another service. Recovery keys stay in memory for the current role. Reloading or switching roles clears them.
 
+In a parishioner window, open a submitted certificate request. In a priest window, review the same request and choose a decision. The family’s open request can update in place. If someone is writing a reply, the change waits. A decision adds a private link to **My Parish**, **Requests** and **Inbox**. **Mark update read** acknowledges only the decisions that person saw. A later change stays unread.
+
+If the parish declines the request, **Ask about next steps** opens a blank question. The family chooses what to include. The priest’s private reason stays out of the message and the family’s view.
+
 Office staff can use **Faith & Worship → Submit a parish request**. Search the roster and choose the living applicant explicitly. Check the receiving household and preview the names and notes before submitting. Changing applicants clears the previous household’s notes after confirmation. If the applicant moves, the office must review the new household.
 
 In **My Parish → Requests**, expand the request and check its reference before choosing **Withdraw request**. A new question or decision pauses the withdrawal so you can compare it with your draft. The reason and history stay with the request. Contact the office separately about any arrangements outside Journey.
@@ -68,6 +74,8 @@ In **Prepare for Sunday**, select **Prepare bulletin** as the secretary, priest 
 
 ## Welcome a family
 
+In the parishioner demonstration, search “I’m visiting” or “How do I register my family?” to open the corresponding published form. “I’m new here” opens the form picker. These forms send an inquiry from the signed-in household. The parish office verifies the family before creating or reconciling profiles.
+
 1. As the secretary, choose **Register a family** in People & Households. Use the matching profiles to find an existing family or start one. Add a child and a second adult before saving.
 2. Set a follow-up, owner and due date. The family appears in the office queue with a direct link to the profile. Open the task there to complete it or change the plan.
 3. Try this from an approved family registration in Forms & Requests as well. The intake can finish with the new family in one save. A duplicate warning or failed save leaves the request open.
@@ -77,6 +85,8 @@ Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical
 Search by name or phone, then choose how many people to see per page. Sorting and export apply to all matching rows. Open a person in the directory and expand their connections. Registrations belong to named participants, and contributions belong to the actual donor. A household booking or gift alone does not establish that a particular family member took part. For departed parishioners, the office can open the verified location and begin memorial preparation. Close the profile to return to the same row. Escape from search returns to the field and cursor position where you began.
 
 Sunday school requests are restricted to the parish office, an eligible submitter or a specifically assigned school leader with a current assignment. Emergency and access-needs fields require a deliberate reveal. General exports exclude that private text, including on older forms. This demonstration relies on the household roster and consent declaration. It does not verify legal guardianship or detect care information typed into unrelated text fields.
+
+For the school-year form, choose **Child attending** explicitly. To book one date, use the event page. A form asking for event places does not reserve seats. When an approved request covers a group, office staff confirm the names with the family and select each additional attendee before using **Register selected attendees**. A roster change or a new staff note can require another review. Check the booking or waitlist result before closing the request.
 
 In a profile, look for a relationship or birth year when two relatives have the same name. The **Copy** controls use the contact permissions already on file for an eligible adult. No text or email is sent.
 
@@ -171,9 +181,13 @@ An approved maintenance request can continue through **Check maintenance tasks**
 
 Visit `/connections` from the sidebar. Clergy can review pending work in OM Records and prepare a visit in OM Cemetery. The secretary can open parish requests and Remembrance. Members see their own permitted links and can ask for help. The administrator can also expand the technical details for the local simulation.
 
+Journey checks a household’s shared records again when someone opens the list or returns to the page. If that check fails, retry before looking for a record. To test a withdrawal, keep a parishioner window on **Requests**, revoke a link as priest, then return to **Shared records** as the parishioner. The withdrawn card should be gone.
+
 A family needing to answer an open question can jump straight to that request. Staff see returned answers first in the relevant queue. The card shows the count and next step. Request text stays in the detail view.
 
 ## Prepare a memorial visit
+
+Check each memorial name group before printing. If a group contains a recognizable phone number, email address or malformed name, the visit sheet asks for office review and keeps the confirmed date and stop. Free text still needs human review. A note written entirely in words can look like a name.
 
 In **My Parish → Family**, choose Irene Iris009 marked **Deceased**, born in 1972. The child with the same name has a separate profile. **Memory eternal** offers a name for prayer and a suggested date based on the parish profile. Select the name as the family would like it read and choose **Request a memorial**. Review the nearby Sundays, edit either field and check the request before submitting. This single-use handoff carries no deceased profile ID, register reference or grave. The office can connect a confirmed identity separately. Reopening the form directly starts fresh.
 

@@ -11,10 +11,12 @@ const runtime = await mkdtemp(path.resolve('validation/.tmp/operator-controls-')
 const storage = path.join(runtime, 'state.json'), results = [], errors = []
 let server, browser, page
 const ready = async () => {
-  await page.getByRole('combobox', { name: 'ChMS role preview', exact: true }).waitFor()
+  // A cold development load can still be fetching Vite modules. Let the
+  // app's 20s opening check finish. UI actions keep their 10s limit.
+  await page.getByRole('combobox', { name: 'ChMS role preview', exact: true }).waitFor({ timeout: 25_000 })
   await page.waitForFunction(() => !document.querySelector('[aria-label="ChMS role preview"]')?.disabled)
 }
-async function goto(route) { await page.goto(base + route); await ready(); await page.locator('.chms-route-loading').waitFor({ state: 'detached' }); await page.getByRole('heading', { level: 1 }).first().waitFor() }
+async function goto(route) { await page.goto(base + route, { timeout: 30_000 }); await ready(); await page.locator('.chms-route-loading').waitFor({ state: 'detached' }); await page.getByRole('heading', { level: 1 }).first().waitFor() }
 async function check(name, fn) { await fn(); results.push({ name, pass: true }); console.log('PASS', name) }
 async function capture(name) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: path.join(runtime, name + '.png') }) }
 async function role(value) {
