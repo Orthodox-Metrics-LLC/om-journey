@@ -2,7 +2,7 @@ import { lazy, useEffect, useState } from 'react'
 import { useChms } from '../api'
 import { can } from '../core'
 import { currentLeader } from './ministry-scope'
-import { useLeaderRefresh } from '../communications/actions'
+import { useMinistryAccess } from '../ministries/useMinistryAccess'
 import { memberInbox } from '../member/member-week'
 import { MemberResource } from '../member/MemberResource'
 import { Button, go, Link, Notice } from '../ui'
@@ -28,7 +28,7 @@ function sectionFor(path: string): View {
 
 export default function CommunicationsPage({ path = '/communications' }: { path?: string }) {
   const { state, context } = useChms()
-  useLeaderRefresh()
+  useMinistryAccess('communications')
   const manager = can(context,'communications.manage') && (context.role !== 'ministry_leader' || currentLeader(state,context))
   const bulletin = path.match(/^\/communications\/bulletin(?:\/([^/]+))?$/)
   const sunday = bulletin && canPrepareWeek(context) ? issueSunday(bulletin[1]) : undefined

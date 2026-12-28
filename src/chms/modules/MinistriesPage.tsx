@@ -9,6 +9,7 @@ import { OpeningBoard } from '../ministries/OpeningBoard'
 import { VolunteerOpenings } from '../ministries/VolunteerOpenings'
 import { Planner } from '../ministries/Planner'
 import { TeamDownload } from '../ministries/TeamDownload'
+import { useMinistryAccess } from '../ministries/useMinistryAccess'
 import { ApplicationReview, Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
 import { ActionForm, Button, go, Link, Notice, PageHeader, Panel } from '../ui'
 import { assignmentReview, ministriesCsv } from './ministries'
@@ -24,6 +25,9 @@ function MinistryWorkspace({ path }: { path: string }) {
   const group = desk.teams.get(groupId)
   const [choice, choose] = useState(groupId)
   const [tab = 'schedule', id] = segments
+  if (leader && !desk.groups.length) return <Notice title="Ministry unavailable" tone="warning">
+    Ask the parish office to check your current ministry assignment. <Link href="/parish">Parish home</Link>
+  </Notice>
   if (groupId && tab === 'assignments' && id) {
     const duty = desk.duties.find(item => item.row.id === id && item.group.id === groupId)
     if (!duty) return <Notice title="Assignment unavailable"><Link href="/ministries">View your ministries</Link></Notice>
@@ -152,5 +156,6 @@ function MinistryWorkspace({ path }: { path: string }) {
 
 export default function MinistriesPage({ path = '/ministries' }: { path?: string }) {
   const { context } = useChms()
+  useMinistryAccess('ministries')
   return <div className="md-desk"><MinistryWorkspace key={context.actorId + '/' + path} path={path}/></div>
 }

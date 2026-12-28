@@ -165,6 +165,9 @@ function RoleProvider({ role, updateRole, children }: {
       if (!response.ok) throw new ChmsError(response.status, data.error ?? 'The parish action was rejected.')
       const current = publish(data)
       if (affectsAccess(action, payload)) notifyReferenceChange()
+      // An invitation or roster change should not interrupt a visit or a print review.
+      if (action === 'ministries.roster' || (action === 'ministries.update' && 'leaderPersonId' in payload) ||
+          (action === 'ministries.reviewApplication' && payload.decision === 'approve')) notifyReferenceChange('team-refresh')
       if (current && attempt === sequence.current && action !== 'operations.syncCatalog') setNotice(data.result.message)
       return data.result
     } catch (reason) {

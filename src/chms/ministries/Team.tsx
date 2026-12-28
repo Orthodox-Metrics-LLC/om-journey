@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import type { ChmsRow } from '../core'
@@ -37,10 +37,12 @@ export function TeamCatalog({ desk }: Props) {
   </Panel>
 }
 
-function Volunteer({ row, desk }: { row: ChmsRow; desk: MinistryDesk }) {
+const membershipKey = (row:ChmsRow) => JSON.stringify([row.ministryId,row.id,row.personId])
+
+function Volunteer({ row, desk, editing, edit }: { row: ChmsRow; desk: MinistryDesk; editing:boolean; edit:(value:boolean) => void }) {
   const { busy, command } = useChms()
-  const [changing, change] = useState(false)
-  const [editing, edit] = useState(false)
+  const [changing, change] = useState<string>()
+  const [updated, report] = useState(false)
   const [error, fail] = useState('')
   const group = desk.teams.get(row.ministryId)!
   const person = personName(desk.people.get(row.personId))
@@ -50,10 +52,18 @@ function Volunteer({ row, desk }: { row: ChmsRow; desk: MinistryDesk }) {
   const outstanding = duties.filter(({ row }) => ['pending','accepted','substitute_requested'].includes(row.status))
   const next = duties.find(duty => duty.upcoming)
   const blocked = active && (lead || outstanding.length > 0)
+  // A refresh must never turn an open deactivation prompt into reactivation.
+  useEffect(() => {
+    if (!busy && changing && (changing !== row.status || blocked)) {
+      change(undefined)
+      report(true)
+    }
+  },[changing,row.status,blocked,busy])
   const toggle = async () => {
+    if (changing !== row.status || blocked) return
     try {
       await command('ministries.roster', { id: row.id, status: active ? 'inactive' : 'active' })
-      change(false)
+      change(undefined)
     } catch (reason) { fail(reason instanceof Error ? reason.message : 'Could not change this membership.') }
   }
   return <article className="md-volunteer">
@@ -79,11 +89,12 @@ function Volunteer({ row, desk }: { row: ChmsRow; desk: MinistryDesk }) {
       </Link>)}
       {desk.manager && (blocked ? <p>{lead ? 'Change the ministry leader before making this membership inactive.' :
         'Resolve pending replies, substitute requests and attendance before making this membership inactive.'}</p> :
-        <Button size="sm" tone="secondary" disabled={busy} onClick={() => { fail(''); change(true) }}>{active ? 'Make inactive' : 'Reactivate'}</Button>)}
+        <Button size="sm" tone="secondary" disabled={busy} onClick={() => { fail(''); report(false); change(row.status) }}>{active ? 'Make inactive' : 'Reactivate'}</Button>)}
     </details>}
-    {desk.manager && <ConfirmDialog open={changing} busy={busy} title={active ? 'Make membership inactive?' : 'Reactivate membership?'}
+    {updated && <Notice tone="warning" onDismiss={() => report(false)}>This membership changed. Review the current status before continuing.</Notice>}
+    {desk.manager && <ConfirmDialog open={!!changing && changing === row.status && !blocked} busy={busy} title={active ? 'Make membership inactive?' : 'Reactivate membership?'}
       description={person + ' · ' + group.name + '. Service history will be kept.'} intent={active ? 'danger' : 'primary'}
-      confirmLabel={active ? 'Make membership inactive' : 'Reactivate membership'} onCancel={() => change(false)} onConfirm={toggle} error={error}/>}
+      confirmLabel={active ? 'Make membership inactive' : 'Reactivate membership'} onCancel={() => change(undefined)} onConfirm={toggle} error={error}/>}
   </article>
 }
 
@@ -94,6 +105,7 @@ export function Roster({ desk, group }: Props) {
   const [status, filter] = useState('all')
   const [order, sort] = useState('name')
   const [limit, show] = useState(12)
+  const [editing,setEditing] = useState<string[]>([])
   const visible = filterVolunteers(desk, group?.id ?? '', search, availability, role, status)
   if (order === 'ministry') visible.sort((a, b) => desk.teams.get(a.ministryId)!.name.localeCompare(desk.teams.get(b.ministryId)!.name))
   if (order === 'next') {
@@ -103,6 +115,11 @@ export function Roster({ desk, group }: Props) {
     }
     visible.sort((a, b) => (next.get(a.id) ?? '9999').localeCompare(next.get(b.id) ?? '9999'))
   }
+  // Retain an authorized editor when its row moves beyond a filter or page.
+  // Never retain a former person or a row missing from the current projection.
+  const shown = visible.slice(0,limit)
+  const retained = desk.volunteers.filter(row => (!group || row.ministryId === group.id) &&
+    editing.includes(membershipKey(row)) && !shown.includes(row))
   const reset = () => { query(''); find(''); match(''); filter('all'); show(12) }
   return <Panel title={desk.manager ? 'Find a volunteer' : 'My volunteer records'} className="md-roster">
     {desk.manager && <>
@@ -124,7 +141,12 @@ export function Roster({ desk, group }: Props) {
         <option value="next">By next shift</option>
       </select>}
     </div>
-    <div className="md-people">{visible.slice(0, limit).map(row => <Volunteer key={row.id} row={row} desk={desk}/>)}</div>
+    {!!retained.length && <small role="status">Open availability edits remain below the matching results.</small>}
+    <div className="md-people">{[...shown,...retained].map(row => {
+      const key = membershipKey(row)
+      return <Volunteer key={key} row={row} desk={desk} editing={editing.includes(key)}
+        edit={open => setEditing(current => open ? [...current,key] : current.filter(id => id !== key))}/>
+    })}</div>
     {visible.length > limit && <div className="md-actions">
       <Button tone="secondary" onClick={() => show(limit + 12)}>Show {Math.min(visible.length - limit, 12)} more</Button>
       <Button tone="quiet" onClick={() => show(visible.length)}>Show all {visible.length}</Button>
