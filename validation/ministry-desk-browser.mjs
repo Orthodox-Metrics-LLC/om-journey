@@ -42,6 +42,16 @@ try {
   const fits = async () => assert.ok(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.md-desk *')].every(item =>
       item.getBoundingClientRect().right <= innerWidth + 1 || item.classList.contains('omj-sr-only'))), 'Overflow on ' + page.url())
+  const recovery = async (title, name = 'View your ministries', href = '/ministries') => {
+    const desk = page.locator('.md-desk')
+    await desk.getByRole('heading', {level: 1, name: title, exact: true}).waitFor()
+    const back = desk.getByRole('link', {name, exact: true})
+    assert.equal(await back.getAttribute('href'), href)
+    assert.ok(await back.evaluate(el => getComputedStyle(el).textDecorationLine.includes('underline') &&
+      el.getBoundingClientRect().height >= 44))
+    await fits()
+    return back
+  }
 
   await open('/ministries')
   await button(/9 Waiting/).click()
@@ -152,7 +162,13 @@ try {
     await open('/ministries')
   }
   await open('/ministries/m002')
-  await page.getByText('Ministry unavailable').waitFor()
+  await recovery('Ministry unavailable')
+  await open('/ministries/m007/openings')
+  const back = await recovery('Ministry unavailable')
+  assert.doesNotMatch(await page.locator('.md-desk').innerText(), /Hospitality|Post an opening/)
+  await back.press('Enter')
+  await page.waitForURL('**/ministries')
+  await page.getByRole('heading', {level: 1, name: 'Choir'}).waitFor()
   await role('parishioner')
   await open('/ministries/m001/volunteers')
   assert.equal(await page.locator('.md-volunteer').count(), 1)
@@ -161,14 +177,14 @@ try {
   await field('Availability').fill('Sunday, after rehearsal')
   await posted('ministries.availability', button('Save availability'))
   await open('/ministries/m001/assignments/' + accepted.record.id)
-  await page.getByText('Assignment unavailable').waitFor()
+  await recovery('Assignment unavailable')
   await open('/ministries/m012/applications')
   await field('Availability and service interests').fill('Weekday mornings')
   const offered = await posted('ministries.apply', button('Submit application'))
   assert.equal(await button('Approve').count(), 0)
   const focusPath = '/ministries/m012/applications/' + offered.record.id
   await open(focusPath)
-  await page.getByText('Application unavailable').waitFor()
+  await recovery('Application unavailable', 'Open applications', '/ministries/m012/applications')
   assert.doesNotMatch(await page.locator('main').innerText(), /Weekday mornings/)
   await role('administrator')
   await open('/ministries/m012/applications')
@@ -197,7 +213,7 @@ try {
   await page.waitForURL('**/schedule/' + other.record.personId)
   assert.equal(await field('Active roster volunteer').inputValue(),other.record.personId)
   await open('/ministries/m001/applications/' + other.record.id)
-  await page.getByText('Application unavailable').waitFor()
+  await recovery('Application unavailable', 'Open applications', '/ministries/m001/applications')
   assert.doesNotMatch(await page.locator('main').innerText(),/Saturday evenings/)
   await fits()
   assert.deepEqual(errors, [])

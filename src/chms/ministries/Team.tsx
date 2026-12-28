@@ -3,7 +3,7 @@ import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import type { ChmsRow } from '../core'
 import { applicationPath, assignmentPath } from '../home/day'
-import { ActionForm, Button, Field, go, Link, Notice, Panel, StatusBadge, type FieldSpec } from '../ui'
+import { ActionForm, Button, Field, go, Link, Notice, PageHeader, Panel, StatusBadge, type FieldSpec } from '../ui'
 import { ApplicationDetails } from './VolunteerOpenings'
 import { regularAvailability } from './service'
 import { needed, remaining, offerDetails } from './openings'
@@ -11,6 +11,17 @@ import { activityTerms } from './activities'
 import { filterVolunteers, mediumDate, personName, teamPath, type MinistryDesk } from './desk'
 
 type Props = { desk: MinistryDesk; group?: ChmsRow }
+
+export function MinistryRecovery({title, children, href = '/ministries', action = 'View your ministries'}:{
+  title:string; children:string; href?:string; action?:string
+}) {
+  return <>
+    <PageHeader title={title}/>
+    <Notice tone="warning" action={<Link className="md-recovery" href={href}>{action}</Link>}>
+      {children}
+    </Notice>
+  </>
+}
 
 export function TeamCatalog({ desk }: Props) {
   const [search, query] = useState('')
@@ -218,9 +229,9 @@ export function ApplicationReview({desk,group,id}:{desk:MinistryDesk;group:ChmsR
   const application = applications.find(row => row.id === id)
   const pending = applications.filter(row => row.status === 'pending' && row.id !== id)
   const url = teamPath(group.id) + '/applications'
-  if (!application || !desk.manager) return <Notice title="Application unavailable">
-    This review is outside your current ministry view. <Link href={url}>Open applications</Link>
-  </Notice>
+  if (!application || !desk.manager) return <MinistryRecovery title="Application unavailable" href={url} action="Open applications">
+    This review is outside your current ministry view.
+  </MinistryRecovery>
   const name = personName(desk.people.get(application.personId))
   const next = pending[0]
   return <div className="md-application-review">

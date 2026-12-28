@@ -10,8 +10,8 @@ import { VolunteerOpenings } from '../ministries/VolunteerOpenings'
 import { Planner } from '../ministries/Planner'
 import { TeamDownload } from '../ministries/TeamDownload'
 import { useMinistryAccess } from '../ministries/useMinistryAccess'
-import { ApplicationReview, Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
-import { ActionForm, Button, go, Link, Notice, PageHeader, Panel } from '../ui'
+import { ApplicationReview, Applications, MinistryRecovery, Roster, Settings, TeamCatalog } from '../ministries/Team'
+import { ActionForm, Button, go, Link, PageHeader, Panel } from '../ui'
 import { assignmentReview, ministriesCsv } from './ministries'
 import '../ministries/desk.css'
 
@@ -25,17 +25,19 @@ function MinistryWorkspace({ path }: { path: string }) {
   const group = desk.teams.get(groupId)
   const [choice, choose] = useState(groupId)
   const [tab = 'schedule', id] = segments
-  if (leader && !desk.groups.length) return <Notice title="Ministry unavailable" tone="warning">
-    Ask the parish office to check your current ministry assignment. <Link href="/parish">Parish home</Link>
-  </Notice>
+  if (leader && !desk.groups.length) return <MinistryRecovery title="Ministry unavailable" href="/parish" action="Parish home">
+    Ask the parish office to check your current ministry assignment.
+  </MinistryRecovery>
   if (groupId && tab === 'assignments' && id) {
     const duty = desk.duties.find(item => item.row.id === id && item.group.id === groupId)
-    if (!duty) return <Notice title="Assignment unavailable"><Link href="/ministries">View your ministries</Link></Notice>
+    if (!duty) return <MinistryRecovery title="Assignment unavailable">
+      This assignment is outside your current ministry view.
+    </MinistryRecovery>
     return <ServiceAssignment key={JSON.stringify(assignmentReview(duty.row))} desk={desk} duty={duty}/>
   }
-  if (groupId && !group) return <Notice title="Ministry unavailable" tone="warning">
-    This team is outside your current parish view. <Link href="/ministries">View your ministries</Link>
-  </Notice>
+  if (groupId && !group) return <MinistryRecovery title="Ministry unavailable">
+    This team is outside your current parish view.
+  </MinistryRecovery>
   if (group && tab === 'applications' && id) return <ApplicationReview desk={desk} group={group} id={id}/>
   const groups = desk.groups
   const led = !group && manager && leader && groups.length === 1 ? groups[0] : undefined
