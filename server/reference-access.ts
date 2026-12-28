@@ -6,7 +6,10 @@ export function browserProjection(state: ChmsState): ChmsState {
   const references = state.collections.sacramentalReferences
   if (!references.length) return state
   const permitted = references.map(row => {
-    const { externalId, externalRecordId, ...description } = row
+    const { externalId, externalRecordId, requestReviews, ...description } = row
+    // A priest can see which requests have a review, never the outcome
+    // until explicitly opening the reference for that request.
+    if (requestReviews?.length) description.reviewedFor = requestReviews.map((item:{ requestId:string }) => item.requestId)
     return description
   })
   return { ...state, collections: { ...state.collections, sacramentalReferences: permitted } }

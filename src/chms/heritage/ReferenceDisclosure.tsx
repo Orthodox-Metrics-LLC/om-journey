@@ -4,7 +4,7 @@ import type { useReferenceAccess } from './useReferenceAccess'
 
 type Props = { row:ChmsRow; access:ReturnType<typeof useReferenceAccess>; description?:string }
 export function ReferenceDisclosure({row,access,description}:Props) {
-  const current = access.selected?.id === row.id ? access.selected : undefined
+  const current = access.selected?.id === row.id && !access.selected.requestId ? access.selected : undefined
   const opening = Boolean(current?.pending)
   const shown = Boolean(current?.externalId)
   const label = shown ? 'Hide ID' : opening ? 'Checking…' : 'Show ID'

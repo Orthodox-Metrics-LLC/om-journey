@@ -6,10 +6,11 @@ import { REFERENCE_TYPES } from '../modules/orthodox'
 import { Button, Field, Link, nameOf, Panel } from '../ui'
 import { useReferenceAccess } from './useReferenceAccess'
 import { ReferenceDisclosure } from './ReferenceDisclosure'
+import { recordFamily, supportsRecords } from './register'
+import RegisterReview from './RegisterReview'
 import './request-records.css'
 
-const supported = ['certificate', 'baptism_preparation', 'marriage_preparation', 'catechumen']
-const openStatuses = ['submitted', 'triaged', 'information_requested', 'approved', 'scheduled']
+type RecordProps = { request: ChmsRow; draftQuestion: () => void }
 const typeName = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 const discard = () => window.confirm('Discard this unsaved OM Records reference?')
 
@@ -86,7 +87,7 @@ function Authorization({ request, subject, close }: { request: ChmsRow; subject:
   </ConfirmDialog>
 }
 
-function SubjectReferences({ subject, request }: { subject: ChmsRow; request: ChmsRow }) {
+function SubjectReferences({ subject, request, draftQuestion }: RecordProps & { subject: ChmsRow }) {
   const { state, busy } = useChms()
   const access = useReferenceAccess()
   const [editing, edit] = useState(false)
@@ -101,10 +102,11 @@ function SubjectReferences({ subject, request }: { subject: ChmsRow; request: Ch
       {!references.length ? <p>No authorized references for this profile.</p> :
         <ul aria-label="Authorized OM Records references">
           {references.map(row => <li key={row.id}>
-            <div><strong>{typeName(row.type)}</strong>
-              <span>{row.visibleToFamily ? 'Household sharing authorized' : 'Priest only'}
+            <div className="rr-ref-name"><strong>{typeName(row.type)}</strong>
+              <span>{row.visibleToFamily ? row.authorizedHouseholdId ? 'Household sharing authorized' : 'Shared with this person' : 'Priest only'}
                 {row.requestId === request.id && ' · This request'}</span></div>
             <ReferenceDisclosure row={row} access={access}/>
+            <RegisterReview request={request} row={row} subject={subject} access={access} draftQuestion={draftQuestion}/>
           </li>)}
         </ul>}
     </div>
@@ -117,40 +119,36 @@ function SubjectReferences({ subject, request }: { subject: ChmsRow; request: Ch
   </>
 }
 
-function SubjectPicker({ request, family, applicant }: { request: ChmsRow; family: ChmsRow[]; applicant: ChmsRow }) {
+function SubjectPicker({ request, family, applicant, draftQuestion }: RecordProps & { family: ChmsRow[]; applicant: ChmsRow }) {
   const { busy } = useChms()
   const [personId, select] = useState('')
   const subject = family.find(row => row.id === personId)
   const options = family.map(person => {
     const name = nameOf(person)
-    const suffix = person.id === applicant.id ? ' · Applicant' : ''
     const ambiguous = family.some(row => row.id !== person.id && nameOf(row) === name)
-    return { value: person.id, label: name + suffix + (ambiguous ? ' · ' + person.id : '') }
+    const suffix = person.id === applicant.id ? ' · Applicant' : ''
+    return { value: person.id, label: ambiguous ? name + ' · ' + person.id + suffix : name }
   })
   return <>
     <p>The applicant is {nameOf(applicant)}. Choose whose record to review in this household.</p>
     <Field label="Person named on the record" kind="select" value={personId} disabled={busy}
       options={[{ value: '', label: 'Choose a person' }, ...options]} onChange={event => select(event.target.value)}/>
-    {subject && <SubjectReferences key={subject.id} subject={subject} request={request}/>}
+    {subject && <SubjectReferences key={subject.id} subject={subject} request={request} draftQuestion={draftQuestion}/>}
   </>
 }
 
-export default function RequestRecords({ request }: { request: ChmsRow }) {
+export default function RequestRecords({ request, draftQuestion }: RecordProps) {
   const { state, context, role } = useChms()
   if (role !== 'priest' || role !== context.role || !can(context, 'worship.clergy') || !can(context, 'people.read') ||
     state.tenantId !== context.tenantId || request.tenantId !== context.tenantId) return null
-  const { people, households, worshipRequests } = state.collections
-  const current = worshipRequests.find(row => row.id === request.id && row.tenantId === context.tenantId)
-  if (!current || !supported.includes(current.type) || !openStatuses.includes(current.status)) return null
-  const home = households.find(row => row.tenantId === context.tenantId && row.id === current.householdId && row.status === 'active')
-  const family = home && Array.isArray(home.memberIds) ? people.filter(row =>
-    row.tenantId === context.tenantId && row.householdId === home.id && home.memberIds.includes(row.id) &&
-    !['deceased', 'transferred'].includes(row.status)) : []
+  const current = state.collections.worshipRequests.find(row => row.id === request.id && row.tenantId === context.tenantId)
+  if (!current || !supportsRecords(current)) return null
+  const family = recordFamily(state, current)
   const applicant = family.find(row => row.id === current.personId)
   return <Panel title="OM Records" className="rr-panel" action={<span className="rr-access">Priest only</span>}>
     {applicant ? <SubjectPicker key={[context.tenantId, context.actorId, current.id, current.householdId, applicant.id].join('/')}
-      request={current} family={family} applicant={applicant}/> :
+      request={current} family={family} applicant={applicant} draftQuestion={draftQuestion}/> :
       <p>Check the applicant’s current household in People before reviewing records.</p>}
-    <p className="rr-footnote">Demo only. ChMS stores references here. No official record is retrieved or changed.</p>
+    <p className="rr-footnote">Fictional examples only. Reviews stay private. No official record is retrieved or changed.</p>
   </Panel>
 }

@@ -66,6 +66,8 @@ Use **Orthodox Faith & Worship** to find the next request by name, service or wo
 
 For a certificate example, open `/orthodox/wr-demo-007` as the priest. Explicitly choose the person named on the record. Check existing authorized references before linking a new one. Use a generated fictional ID, supply the type and reason, then verify the person and identifier. This link remains private to the priest. Choose **Manage or revoke references** to remove access. Linking leaves the request open for its own decision.
 
+On that certificate request, choose Peter Iris009 and select **Review baptism reference**. The priest can compare the fictional register entry against this person and mark the reference reviewed or request clarification. Only the outcome and internal links are kept for review. A separate family question starts blank. The outcome neither grants household access nor issues a certificate. Private source details stay out of the printout.
+
 For a household link, open `/orthodox/references` as the priest. Select **Link a reference**, identify the person, choose a register and generate a fictional ID. The default is priest-only. Sharing requires an active roster and explicit confirmation. Withdrawing a link leaves the source record untouched.
 
 Routine browser responses omit linked identifiers. **Show ID** checks current access for that reference. Switching away or printing clears a reveal, as does the 45-second timeout. Tabs in the same browser can ask one another to refresh without sending identifiers. A role change discards the old workspace. These demo checks cannot authenticate a real parish member or guarantee immediate withdrawal on a second device.

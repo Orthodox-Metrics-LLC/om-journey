@@ -23,10 +23,47 @@
 .rr-profile ul { padding: 0; list-style: none; }
 .rr-profile li { padding-block: 8px; border-top: 1px solid var(--omj-color-semantic-border-panel); }
 .rr-profile li:last-child { padding-bottom: 0; }
-.rr-profile li > div { display: grid; gap: 3px; }
-.rr-profile li > div span, .rr-person span { color: var(--omj-color-semantic-text-secondary); }
-.rr-profile li > div span, .rr-access, .rr-person span, .rr-panel .rr-footnote { font-size: 12px; }
-.rr-profile li code { flex-basis: 100%; user-select: all; }
+.rr-ref-name { display: grid; gap: 3px; flex: 1 1 200px; }
+.rr-ref-name span, .rr-person span, .rr-panel .rr-footnote { color: var(--omj-color-semantic-text-secondary); }
+.rr-ref-name span, .rr-access, .rr-person span, .rr-panel .rr-footnote { font-size: 12px; }
+.rr-profile li code { flex-basis: 100%; order: 1; user-select: all; }
+.rr-profile li > .omj-button { min-height: 40px; }
+.rr-review, .rr-error { flex-basis: 100%; min-width: 0; }
+.rr-error, .rr-review header, .rr-review footer, .rr-previous, .rr-review fieldset, .rr-review label {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.rr-review {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  padding: clamp(14px, 2vw, 22px); background: var(--omj-color-semantic-surface-panel);
+  border: 1px solid var(--w-line); border-radius: 12px; font-size: 14px;
+  scroll-margin-block: 110px 24px;
+}
+.rr-review header svg { color: var(--parish-gold); width: 20px; height: 20px; }
+.rr-review h4 { margin: 0 auto 0 0; font: 400 21px/1.2 var(--omj-font-family-heading); }
+.rr-review small, .rr-review .rr-explanation { font-size: 13px; color: var(--w-text); }
+.rr-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rr-compare > div {
+  display: grid; gap: 5px; align-content: start;
+  background: var(--w-surface); border-radius: 10px; padding: 14px;
+}
+.rr-compare > div:last-child {
+  background: color-mix(in srgb, var(--parish-gold) 8%, transparent);
+  box-shadow: inset 3px 0 var(--parish-gold);
+}
+.rr-compare > div:last-child small { color: var(--parish-gold); }
+.rr-compare small { font-weight: 600; }
+.rr-compare strong { font-size: 16px; }
+.rr-compare span { font-size: 13px; }
+.rr-previous { justify-content: space-between; color: var(--parish-link); }
+.rr-review fieldset { padding: 0; border: none; margin: 0; min-width: 0; }
+.rr-review legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.rr-review label {
+  padding: 8px 12px; min-height: 44px; cursor: pointer;
+  border-radius: 9px; border: 1px solid var(--w-line);
+}
+.rr-review input { margin: 0; width: 17px; height: 17px; accent-color: var(--parish-link); }
+.rr-review label:has(:checked) { border-color: var(--parish-link); background: var(--w-surface); }
+.rr-review footer { justify-content: flex-end; }
 .rr-actions a, .rr-verify { display: flex; align-items: center; min-height: 44px; }
 .rr-panel dialog.rr-dialog {
   margin: auto;
@@ -42,7 +79,21 @@
 .rr-verify input { width: 18px; height: 18px; flex: none; accent-color: var(--omj-color-semantic-action-primary); }
 @media (max-width: 640px) {
   .rr-actions .omj-button { width: 100%; }
+  .rr-profile { padding: 12px; }
+  .rr-profile li { gap: 8px; }
+  .rr-ref-name { flex-basis: 100%; }
+  .rr-profile li > .omj-button { flex: 1; min-height: 44px; }
+  .rr-review { margin-inline: -8px; flex-basis: calc(100% + 16px); padding: 12px; gap: 10px; }
+  .rr-review h4 { font-size: 19px; }
+  .rr-review header small { flex-basis: 100%; }
+  .rr-compare { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .rr-compare > div { padding: 10px 12px; gap: 3px; }
+  .rr-review label, .rr-review footer .omj-button { width: 100%; }
+  .rr-review footer { flex-direction: column-reverse; }
   .rr-panel .omj-field__control { font-size: 16px; }
   .rr-panel .rr-dialog .omj-confirm-dialog__actions { margin-top: 16px; gap: 8px; }
 }
-@media print { .chms-panel.rr-panel, dialog.rr-dialog, dialog.rr-dialog::backdrop { display: none !important; } }
+@media print {
+  .chms-panel.rr-panel, dialog.rr-dialog, dialog.rr-dialog::backdrop,
+  .chms-page:has(.rr-panel) > .omj-notice, .worship-detail:has(.rr-panel) .chms-form { display: none !important; }
+}

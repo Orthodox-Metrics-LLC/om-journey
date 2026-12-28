@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useChms } from '../api'
 import ReferenceDesk from '../heritage/ReferenceDesk'
 import RequestRecords from '../heritage/RequestRecords'
@@ -21,24 +21,40 @@ const dateLabel = (value?: string) => {
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
 }
 
-function ReviewRequest({ request }: { request: ChmsRow }) {
+function ReviewRequest({ request, compose }: { request: ChmsRow; compose: Ref<() => void> }) {
   const { context, command } = useChms()
   const clergy = context.role === 'priest'
   const pending = ['submitted', 'triaged', 'information_requested'].includes(request.status)
   const allowed = pending ? ['triage', 'request_information', ...(clergy ? ['approve', 'reject'] : [])] : clergy && request.status === 'approved' ? ['schedule'] : clergy && request.status === 'scheduled' ? ['complete'] : []
   const [decision, setDecision] = useState(allowed[0] ?? '')
+  const editor = useRef<HTMLDivElement>(null)
+  useImperativeHandle(compose, () => () => {
+    if (!clergy || !pending) return
+    // Draft a new question without passing private register details or notes.
+    const inputs = editor.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
+    if (decision !== 'request_information' && inputs && Array.from(inputs).some(input => input.value) &&
+        !window.confirm('Your private review is saved. Discard the unfinished processing decision to draft a question?')) {
+      Array.from(inputs).find(input => input.value)?.focus()
+      return
+    }
+    setDecision('request_information')
+    requestAnimationFrame(() => editor.current?.querySelector('textarea')?.focus())
+  }, [clergy, pending, decision])
   const fields: FieldSpec[] = [
     ...(decision === 'request_information' ? [{key:'question', label:'Question for the family', required:true, kind:'textarea' as const,
-      help:'The household will see this question and can reply from My Parish. Keep private review notes below.'}] : []),
-    { key: 'notes', label: clergy ? 'Review reason — clergy decision notes remain priest-only' : 'Administrative triage notes — visible to queue staff, not the household', required: true, kind: 'textarea' },
+      help:'The household can reply from My Parish. Leave out private notes and register details.'}] : []),
+    { key: 'notes', label: clergy && !['triage','request_information'].includes(decision) ? 'Review reason — clergy decision notes remain priest-only' : 'Administrative triage notes — visible to queue staff, not the household', required: true, kind: 'textarea' },
     ...(['approve', 'schedule'].includes(decision) ? [{ key: 'scheduleDate', label: decision === 'schedule' ? 'Confirmed date — required' : 'Confirmed date — optional; leave empty for approval only', type: 'date', required: decision === 'schedule' }] : []),
   ]
   if (!allowed.length) return <Notice>This request is {label(request.status).toLowerCase()}.{!clergy && !closed.includes(request.status) ? ' The priest will handle the next step.' : ''}</Notice>
-  return <>
-    <p className="chms-intro">{clergy ? 'Add a date when approving to confirm the service in one step.' : 'Review the details for the priest or send a question to the household.'}</p>
+  const submitLabel = !clergy ? 'Save administrative triage' :
+    decision === 'request_information' ? 'Post question in My Parish' : 'Save priest decision'
+  return <div ref={editor}>
+    <p className="chms-intro">{decision === 'request_information' ? 'Only the question goes to the household. Queue staff can read both fields.' :
+      clergy ? 'Add a date when approving to confirm the service in one step.' : 'Review the details for the priest or send a question to the household.'}</p>
     <Field label="Processing decision" kind="select" value={decision} options={choices(allowed)} onChange={event => setDecision(event.target.value)} />
-    <ActionForm key={`${request.id}-${request.status}-${decision}`} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(decision === 'request_information' ? {question:values.question} : {}), ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={clergy ? 'Save priest decision' : 'Save administrative triage'} />
-  </>
+    <ActionForm key={`${request.id}-${request.status}-${decision}`} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(decision === 'request_information' ? {question:values.question} : {}), ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={submitLabel} />
+  </div>
 }
 
 function CouncilEditor({ record, onSaved }: { record?: ChmsRow; onSaved: () => void }) {
@@ -63,6 +79,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const selectedId = view === 'requests' && current !== 'requests' ? current : ''
   const [councilId, setCouncilId] = useState(''), [error, setError] = useState('')
   const requestDetail = useRef<HTMLElement>(null)
+  const compose = useRef<(() => void) | null>(null)
   useEffect(() => { setCouncilId(''); setError('') }, [path, context.role])
   useEffect(() => {
     if (view === 'requests' && selectedId) {
@@ -158,10 +175,10 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
         {selected.correspondence?.length > 0 && <Panel title="Family conversation">
           <FamilyReply key={selected.id} request={selected}/>
         </Panel>}
-        {clergy && <RequestRecords key={'register-' + selected.id} request={selected}/>}
+        {clergy && <RequestRecords key={'register-' + selected.id} request={selected} draftQuestion={() => compose.current?.()}/>}
         {queue && selected.type === 'memorial' && <ConnectMemorial key={'memorial-' + selected.id} request={selected}/>}
         <div className={queue ? 'chms-grid' : undefined}>
-          {queue && <Panel title={clergy ? 'Priest review' : 'Administrative triage'}><ReviewRequest key={`${selected.id}-${selected.status}-${context.role}`} request={selected} /></Panel>}
+          {queue && <Panel title={clergy ? 'Priest review' : 'Administrative triage'}><ReviewRequest key={`${selected.id}-${selected.status}-${context.role}`} request={selected} compose={compose} /></Panel>}
           <Panel title="Request history">
             <ol className="worship-history">
               {(selected.history ?? []).slice().reverse().map((entry:ChmsRow,index:number) => <li key={index}>

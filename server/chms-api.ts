@@ -8,6 +8,7 @@ import type { Plugin } from 'vite'
 import { ChmsError, type ChmsState, type DomainModule, type ChmsContext, type ChmsRole, COLLECTION_NAMES, ROLE_IDS, applyCommand, can, createState, demoContext, projectState } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
 import { browserProjection, readReference } from './reference-access'
+import { readRegisterPreview } from './register-preview'
 import { checkSampleBurialLink, readRemembrance } from './heritage'
 
 export interface ApiOptions { storagePath?: string; modules?: DomainModule[] }
@@ -145,13 +146,18 @@ export function createChmsService(options: ApiOptions = {}) {
       if (request.method === 'GET' && pathname === '/api/chms/reference') {
         return respond(response, 200, readReference(await project(context, references), context, request.headers['x-om-reference']))
       }
+      if (request.method === 'GET' && pathname === '/api/chms/register-preview') {
+        if (context.role !== 'priest') throw new ChmsError(403, 'Only the priest can review references in this demonstration parish.')
+        const selection = {id:request.headers['x-om-reference'], requestId:request.headers['x-om-request'], personId:request.headers['x-om-person']}
+        return respond(response, 200, readRegisterPreview(await project(context, clergy), context, selection))
+      }
       if (request.method === 'GET' && pathname === '/api/chms/remembrance') {
         const view = await project(context, context.role === 'priest' ? clergy : people)
         return respond(response, 200, readRemembrance(view, context))
       }
       if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
         if (!can(context, definition.capability)) return false
-        if (['orthodox.linkReference', 'orthodox.revokeReference'].includes(action)) return context.role === 'priest'
+        if (['orthodox.linkReference', 'orthodox.revokeReference', 'orthodox.reviewReference'].includes(action)) return context.role === 'priest'
         if (['orthodox.reviewRequest','orthodox.connectMemorial'].includes(action)) return ['priest','administrator','secretary'].includes(context.role)
         if (action === 'orthodox.saveSettings') return ['priest','administrator'].includes(context.role)
         return true

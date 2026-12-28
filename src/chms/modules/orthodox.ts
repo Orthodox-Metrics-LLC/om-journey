@@ -1,6 +1,7 @@
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 import { eligibleApplicant, memorialOnDate } from '../heritage/remembrance'
+import { currentReviews, recordFamily, requireReviewLink, supportsRecords } from '../heritage/register'
 
 export const REQUEST_TYPES = ['memorial', 'house_blessing', 'catechumen', 'marriage_preparation', 'baptism_preparation', 'clergy_appointment', 'certificate'] as const
 export const REFERENCE_TYPES = ['baptism', 'chrismation', 'marriage', 'burial', 'certificate'] as const
@@ -130,7 +131,12 @@ export function orthodoxProjection(state: ChmsState, context: ChmsContext): Part
     .map(row => projectedRequest(row, context, ownRequest(row)))
   const references = rows(state, 'sacramentalReferences', context).filter(row => context.role === 'priest' || sharedWithHousehold(row, context) && family.has(row.personId)).map(row => {
     const result = pick(row, ['personId', 'recordSystem', 'externalId', 'type', 'externalRecordId', 'recordType', 'status', 'visibleToFamily', 'authorizedRole', 'authorizedAt'])
-    if (context.role === 'priest') { Object.assign(result, pick(row, ['authorizedBy', 'authorizationReason', 'requestId'])); result.history = (row.history ?? []).map(historyFields) }
+    if (context.role === 'priest') {
+      Object.assign(result, pick(row, ['authorizedBy', 'authorizationReason', 'authorizedHouseholdId', 'requestId']))
+      result.history = (row.history ?? []).map(historyFields)
+      const reviews = currentReviews(state, context, row)
+      if (reviews.length) result.requestReviews = reviews
+    }
     result.notifications = visibleNotifications(row, context, sharedWithHousehold(row, context) && family.has(row.personId))
     return result
   })
@@ -294,16 +300,11 @@ export const orthodoxModule: DomainModule = {
       let requestId = ''
       if ('requestId' in payload) {
         const request = findRow(state,'worshipRequests',text(payload.requestId,'Parish request',true),context)
-        if (!['certificate','marriage_preparation','baptism_preparation','catechumen'].includes(request.type) ||
-            !['submitted','triaged','information_requested','approved','scheduled'].includes(request.status)) {
+        if (!supportsRecords(request)) {
           fail('Open a current preparation or certificate request before linking a reference.',409)
         }
         if (payload.visibleToFamily) fail('References reviewed from a request must remain clergy-only.',403)
-        const applicant = validPerson(state,context,request.personId)
-        const household = reference(state,'households',request.householdId,context)!
-        if (household.status !== 'active' || !Array.isArray(household.memberIds) ||
-            [applicant,person].some(p => p.householdId !== household.id || !household.memberIds.includes(p.id) ||
-              ['deceased','transferred'].includes(p.status))) {
+        if (!recordFamily(state,request).some(row => row.id === person.id)) {
           fail('Review the current household and the person named on the record before linking.',409)
         }
         requestId = request.id
@@ -314,6 +315,23 @@ export const orthodoxModule: DomainModule = {
       event(record, context, 'authorize_reference', '', authorizationReason)
       if (record.visibleToFamily) notify(record, 'family', 'The priest authorized an OM Records reference connection to this profile. Journey does not hold the official record.')
       return { message: 'Authorized OM Records reference linked to the parish profile. No official record was copied, fetched or modified.', record }
+    } },
+    'orthodox.reviewReference': { capability: 'worship.clergy', run(state, context, payload) {
+      scope(state, context, 'worship.clergy'); priest(context)
+      keys(payload, ['id', 'requestId', 'personId', 'expectedRevision', 'outcome'])
+      const { id, requestId, personId, outcome } = payload
+      const { link, request } = requireReviewLink(state, context, { id, requestId, personId })
+      if (payload.expectedRevision !== state.revision) fail('The parish view changed. Reopen the reference to review it again.', 409)
+      if (!['reviewed', 'follow_up'].includes(outcome)) fail('Choose a private review outcome.')
+      const previous = currentReviews(state, context, link).find(review => review.requestId === request.id)
+      if (previous?.outcome === outcome) fail('That review is already saved for this request.', 409)
+      // Keep the review off the shared request, its notices and history. The
+      // reference ID on the audit entry limits that entry to clergy as well.
+      link.requestReviews = [...(link.requestReviews ?? []), {
+        requestId:request.id, applicantId:request.personId, householdId:request.householdId,
+        subjectId:link.personId, type:link.type, outcome, actorId:context.actorId, at:DEMO_NOW,
+      }]
+      return { message:'Private review saved. The request status is unchanged.', ids:[link.id] }
     } },
     'orthodox.revokeReference': { capability: 'worship.clergy', run(state, context, payload) {
       scope(state, context, 'worship.clergy'); priest(context); keys(payload, ['id', 'reason'])
