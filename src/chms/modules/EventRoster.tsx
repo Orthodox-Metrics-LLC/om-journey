@@ -20,11 +20,15 @@ type RegistrationProps = EventProps & {
 export function RegistrationForm(props: RegistrationProps) {
   const { context } = useChms()
   const desk = !props.familyOnly && can(context,'events.manage')
-  const draft = useRegistrationChoices(desk ? props.arrival?.contact ?? '' : context.personId)
-  return <RegistrationEditor {...props} draft={draft} />
+  // A masked party may include the account holder. Don't guess who can
+  // register separately or preselect an attendee for another booking.
+  const separate = props.familyOnly && props.registrations.some(row => row.status !== 'cancelled' && row.requiresParticipantReview)
+  const draft = useRegistrationChoices(desk ? props.arrival?.contact ?? '' : separate ? '' : context.personId)
+  return <RegistrationEditor {...props} draft={draft} separate={separate} />
 }
 
-export function RegistrationEditor({ event, registrations, familyOnly = false, arrival, onDirtyChange, draft }: RegistrationProps & {
+export function RegistrationEditor({ event, registrations, familyOnly = false, arrival, onDirtyChange, draft, separate }: RegistrationProps & {
+  separate?: boolean
   draft: ReturnType<typeof useRegistrationChoices>
 }) {
   const { context, state, command, busy, clearNotice } = useChms()
@@ -173,6 +177,7 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
               {manager && <Field type="search" label="Find a parishioner" placeholder="Name or member ID" value={query}
                 onChange={e => { if (choose('')) search(e.target.value) }} />}
               <Field label="Primary attendee" required kind="select" options={options} placeholder={options.length ? 'Choose a person' : 'No matching people'} value={person?.id ?? ''}
+                help={separate ? 'A booking needs office review. Choose only people you know are not on that booking.' : undefined}
                 onChange={e => choose(e.target.value)} />
             </div>}
             {household && family.length > 0 && <fieldset className="ev-options">

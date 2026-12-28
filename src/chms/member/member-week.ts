@@ -81,9 +81,27 @@ export function weekendEvents(upcoming: ChmsRow[], zone: string, days: string[],
   return { all, featured:all.filter(event => highlights.has(event)) }
 }
 
-export type Booking = 'confirmed' | 'waitlisted' | 'review'
+export type Booking = 'confirmed' | 'waitlisted' | 'review' | 'mixed'
 export function bookingState(parties:ChmsRow[]):Booking | undefined {
-  if (parties.some(row => !row.requiresParticipantReview && ['confirmed','checked_in'].includes(row.status))) return 'confirmed'
   if (parties.some(row => row.requiresParticipantReview && ['confirmed','checked_in','waitlisted'].includes(row.status))) return 'review'
-  if (parties.some(row => row.status === 'waitlisted')) return 'waitlisted'
+  const confirmed = parties.some(row => ['confirmed','checked_in'].includes(row.status))
+  const waiting = parties.some(row => row.status === 'waitlisted')
+  if (confirmed) return waiting ? 'mixed' : 'confirmed'
+  if (waiting) return 'waitlisted'
+}
+
+// A household can have several bookings for one event. Count seats, not
+// bookings, and keep names and any unresolved party details off the card.
+export function familyBookingLabel(parties:ChmsRow[]) {
+  switch (bookingState(parties)) {
+    case 'review': return 'Ask the office to review your booking'
+    case 'confirmed': return 'Family registration confirmed'
+    case 'waitlisted': return 'On the waitlist'
+    case 'mixed': {
+      const seats = (...statuses:string[]) => parties.reduce((total,row) => total + (statuses.includes(row.status)
+        ? row.count ?? row.participantIds?.length ?? row.personIds?.length ?? 1 : 0), 0)
+      return seats('confirmed','checked_in') + ' confirmed · ' + seats('waitlisted') + ' waitlisted'
+    }
+    default: return ''
+  }
 }

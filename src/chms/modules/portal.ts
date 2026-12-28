@@ -20,6 +20,9 @@ export function portalIdentity(state: ChmsState, context: ChmsContext): { person
   return { person, household }
 }
 export function eventStart(event: ChmsRow): string { return String(event.start ?? event.startAt ?? event.startsAt ?? event.date ?? '') }
+export function eventInProgress(event: ChmsRow, now = Date.parse(DEMO_NOW)) {
+  return event.status === 'published' && Date.parse(event.start) <= now && now < Date.parse(event.end)
+}
 export function assignmentStart(assignment: ChmsRow, events: ChmsRow[]): string { return String(assignment.date ?? assignment.startAt ?? eventStart(events.find(event => event.id === assignment.eventId) ?? assignment)) }
 export function exactTotal(records: ChmsRow[], field = 'amountCents'): number {
   return records.reduce((sum, row) => {
@@ -30,7 +33,7 @@ export function exactTotal(records: ChmsRow[], field = 'amountCents'): number {
 }
 export interface PortalSummary {
   person: ChmsRow; household: ChmsRow; family: ChmsRow[]; contributions: ChmsRow[]; annualGifts: ChmsRow[]; annualTotalCents: number;
-  upcoming: ChmsRow[]; registrations: ChmsRow[]; volunteers: ChmsRow[]; assignments: ChmsRow[]; pendingAssignments: ChmsRow[];
+  upcoming: ChmsRow[]; openEvents: ChmsRow[]; registrations: ChmsRow[]; volunteers: ChmsRow[]; assignments: ChmsRow[]; pendingAssignments: ChmsRow[];
   applications: ChmsRow[]; corrections: ChmsRow[]; requests: ChmsRow[]; submissions: ChmsRow[]; notifications: ChmsRow[];
 }
 /** Input is the useChms server projection, never an unprojected browser cache. */
@@ -53,7 +56,11 @@ export function portalSummary(state: ChmsState, context: ChmsContext, date = DEM
       (event.personallyInvited ?? eventInvitesPerson(state, context, event, person.id)) === true))
   const visible = new Set(events.map(event => event.id))
   const threshold = Date.parse(today === DEMO_DATE ? DEMO_NOW : today + 'T00:00:00Z')
-  const upcoming = events.filter(row => eventStart(row).length === 10 ? eventStart(row) >= today : Date.parse(eventStart(row)) >= threshold).sort((a, b) => eventStart(a).localeCompare(eventStart(b)))
+  // The finder includes events still accepting arrivals. Calendar downloads
+  // and upcoming totals retain their original start-time boundary.
+  const upcoming = (row: ChmsRow) => eventStart(row).length === 10 ? eventStart(row) >= today : Date.parse(eventStart(row)) >= threshold
+  const openEvents = events.filter(row => upcoming(row) || eventInProgress(row, threshold))
+    .sort((a, b) => eventStart(a).localeCompare(eventStart(b)))
   // Staff can see the wider register in Events. My Parish is always personal.
   const registrations = rows(state, 'registrations', context).filter(row => {
     if (!visible.has(row.eventId) || row.householdId && row.householdId !== household.id) return false
@@ -64,13 +71,14 @@ export function portalSummary(state: ChmsState, context: ChmsContext, date = DEM
     return Array.isArray(ids) && ids.length > 0 && (!row.personId || ids[0] === row.personId) &&
       (row.householdId || ids.length === 1) && (row.count === undefined || ids.length === row.count) &&
       new Set(ids).size === ids.length && Array.from(ids).every(id => familyIds.has(id))
-  })
+  }).map(row => !row.requiresParticipantReview && !row.participantIds && Array.isArray(row.personIds)
+    ? { ...row, participantIds: row.personIds } : row)
   const volunteers = rows(state, 'volunteers', context).filter(row => row.personId === person.id)
   const ownDuty = personalDuties(state, context, today)
   const assignments = rows(state, 'assignments', context).filter(row => visible.has(row.eventId) && ownDuty(row))
     .map(memberAssignment).sort((a, b) => assignmentStart(a, events).localeCompare(assignmentStart(b, events)))
   return {
-    person, household, family, contributions, annualGifts, annualTotalCents: exactTotal(annualGifts), upcoming, registrations, volunteers, assignments,
+    person, household, family, contributions, annualGifts, annualTotalCents: exactTotal(annualGifts), openEvents, upcoming: openEvents.filter(upcoming), registrations, volunteers, assignments,
     pendingAssignments: assignments.filter(row => row.status === 'pending' && assignmentStart(row, events).slice(0, 10) >= today),
     applications: rows(state, 'ministryApplications', context).filter(row => row.personId === person.id),
     // Only the people service may mark a correction personal. Staff can

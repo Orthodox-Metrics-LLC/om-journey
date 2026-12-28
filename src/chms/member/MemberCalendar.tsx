@@ -2,8 +2,8 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import { useChms } from '../api'
 import { Button, Field, nameOf, Notice, Panel, StatusBadge } from '../ui'
 import { ChmsError, type ChmsRow, DEMO_NOW, usd } from '../core'
-import { portalSummary } from '../modules/portal'
-import { currentDuties, dutyLine } from './member-week'
+import { eventInProgress, portalSummary } from '../modules/portal'
+import { currentDuties, dutyLine, familyBookingLabel } from './member-week'
 import { human } from '../home/day'
 import { personalCoverUpdate } from '../ministries/service'
 import { scheduledServices } from './request-history'
@@ -13,7 +13,7 @@ import CalendarSwitch, { previousViews } from './CalendarSwitch'
 import { FamilyServiceLink, MemberEventLink, useEventReturn } from './EventBreadcrumb'
 import { bookingGroups } from './bookings'
 import { ChmsIcon } from '../ChmsApp'
-import { invitationFor } from '../modules/registration'
+import { invitationFor, registrationCandidates } from '../modules/registration'
 import { RegistrationForm } from '../modules/EventRoster'
 import { matchesSearch, dayText, eventSpan, clockText } from '../modules/event-calendar'
 import { ParishCalendarDownload, PersonalCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
@@ -137,13 +137,12 @@ export default function MemberCalendar() {
     .filter(({row}) => row.status === 'accepted' || personalCoverUpdate(row))
   const [query, search] = useState(() => {
     if (!origin) return ''
-    if ('eventId' in origin && origin.eventId && !summary.upcoming.some(row => row.id === origin.eventId)) return ''
+    if ('eventId' in origin && origin.eventId && !summary.openEvents.some(row => row.id === origin.eventId)) return ''
     if ('serviceId' in origin && origin.serviceId && !services.some(row => row.id === origin.serviceId)) return ''
     return origin.query ?? ''
   })
   const [id, select] = useState('')
   const [mine,setMine] = useState(origin?.mine ?? false)
-  const upcoming = summary.upcoming
   const bookings = summary.registrations
   const joined = new Set(bookings.filter(row => row.status !== 'cancelled').map(row => row.eventId))
   const events = new Map(state.collections.events.map(row => [row.id,row]))
@@ -162,7 +161,7 @@ export default function MemberCalendar() {
   const matches = (event:ChmsRow,term:string,familyOnly:boolean) =>
     (!familyOnly || joined.has(event.id)) && matchesSearch(term,[event.title,event.description,event.location,
       dayText(eventSpan(event,zone).first,{dateStyle:'full'}),event.start])
-  const visible = upcoming.filter(event => matches(event,query,mine))
+  const visible = summary.openEvents.filter(event => matches(event,query,mine))
   const plans = useRef<HTMLDivElement>(null)
   const finder = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -269,7 +268,7 @@ export default function MemberCalendar() {
             <section key={eventId} className="member-plan" data-plan={eventId} aria-label={event?.title}>
             {event && <h3><MemberEventLink eventId={eventId} query={query} mine={mine} planned className="member-plan-link">
               <span><strong>{event.title}</strong>
-                <time dateTime={event.start}>{bookingTime(event,zone)}</time>
+                <time dateTime={event.start}>{eventInProgress(event) && 'In progress · '}{bookingTime(event,zone)}</time>
               </span><ChmsIcon name="next"/>
             </MemberEventLink></h3>}
             {parties.map(row => row === cancelled ? receipt : registration(row,!!event))}
@@ -288,19 +287,27 @@ export default function MemberCalendar() {
         <Field label="Search parish events" type="search" placeholder="Name, weekday or date" value={query} onChange={e => applyFilter(e.target.value,mine)}/>
         <p role="status">{visible.length} {visible.length === 1 ? 'event' : 'events'} · Parish time</p>
         {visible.map(event => {
-          const party = bookings.filter(row => row.eventId === event.id)
+          const party = bookings.filter(row => row.eventId === event.id && row.status !== 'cancelled')
           const invite = invitationFor(event,context,party)
           const expanded = id === event.id
           const full = event.waitlisted > 0 || event.occupied >= event.capacity
-          const detail = [invite.personal ? 'Personal invitation' : event.visibility === 'private' && 'Invitation', event.feeCents ? usd(event.feeCents) + ' per person · simulation' : 'Free', full && 'Waitlist'].filter(Boolean).join(' · ')
-          const action = expanded ? 'Close' : joined.has(event.id) ? 'Add family' : full ? 'Join waitlist' : 'Register'
+          const review = party.some(row => row.requiresParticipantReview)
+          const enrolled = new Set(party.flatMap(row => row.requiresParticipantReview ? [] : row.participantIds ?? [row.personId]))
+          const available = invite.available && (!party.length ||
+            registrationCandidates(summary.family,context,true,event).some(person => !enrolled.has(person.id)))
+          const detail = [
+            invite.personal ? 'Personal invitation' : event.visibility === 'private' && 'Invitation',
+            event.feeCents ? usd(event.feeCents) + ' per person · simulation' : 'Free',
+            familyBookingLabel(party) || (full && 'Waitlist'),
+          ].filter(Boolean).join(' · ')
+          const action = expanded ? 'Close' : review ? 'Review other attendees' : full ? 'Join waitlist' : party.length ? 'Add family' : 'Register'
           const eventLabel = event.title + ' · ' + dayText(eventSpan(event,zone).first, {dateStyle:'full'}) + ' · ' + clockText(event.start,zone)
           return <MemberEvent event={event} detail={detail} key={event.id} query={query} mine={mine}>
             <div className="member-buttons">
-              {(expanded || invite.available) && <Button tone="secondary" aria-label={action + ' · ' + eventLabel} aria-expanded={expanded} onClick={() => { if (mayClose()) select(expanded ? '' : event.id) }}>
+              {(expanded || available) && <Button tone="secondary" aria-label={action + ' · ' + eventLabel} aria-expanded={expanded} onClick={() => { if (mayClose()) select(expanded ? '' : event.id) }}>
                 {action}
               </Button>}
-              {joined.has(event.id) && <Button tone="quiet" aria-label={'View my booking · ' + eventLabel} onClick={() => jumpToBooking(event.id)}>View my booking</Button>}
+              {party.length > 0 && <Button tone="quiet" aria-label={'View my booking · ' + eventLabel} onClick={() => jumpToBooking(event.id)}>View my booking</Button>}
             </div>
             {expanded && <div className="ev-page"><RegistrationForm familyOnly event={event} registrations={party} onDirtyChange={onDirtyChange}/></div>}
           </MemberEvent>
