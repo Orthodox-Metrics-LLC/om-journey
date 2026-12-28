@@ -200,13 +200,29 @@ try {
   page.on('download', download => copies.push(download.suggestedFilename()))
   await page.evaluate(() => {
     window.printedGifts = []
-    window.print = () => window.printedGifts.push(document.querySelector('body > .mg-print .mg-paper')?.textContent)
+    window.print = () => {
+      const visible = el => !!el?.getClientRects().length && getComputedStyle(el).visibility === 'visible'
+      const sheet = document.querySelector('body > .mg-print .mg-paper')
+      window.printedGifts.push({
+        print: matchMedia('print').matches,
+        copy: visible(sheet) ? sheet.innerText : '',
+        exposed: [...document.querySelectorAll('.member-giving, dialog.mg-dialog')].some(visible),
+      })
+    }
   })
   await page.setViewportSize({ width: 320, height: 720 })
   await button('View statement', page).click()
   await heading('Personal annual statement')
   const paper = page.locator('body > .mg-print .mg-paper')
-  assert.equal(await paper.count(), 0)
+  const privatePreview = async () => {
+    assert.equal(await paper.count(), 0)
+    assert.equal(await page.locator('.member-giving').isVisible(), false)
+    assert.equal(await page.locator('dialog.mg-dialog').isVisible(), false)
+    assert.equal(await page.locator('body > .mg-print').isVisible(), true)
+  }
+  await page.emulateMedia({ media: 'print' })
+  await privatePreview()
+  await page.emulateMedia({ media: 'screen' })
   const adjusted = await adjust(1328, '13.29')
   assert.ok((await dialog.innerText()).includes(adjusted.prior))
   await button('Print').click()
@@ -216,11 +232,20 @@ try {
   assert.equal(await paper.count(), 0)
   assert.ok((await dialog.innerText()).includes(adjusted.current))
   assert.ok(!(await dialog.innerText()).includes(adjusted.prior))
+
+  // Switch media during the read so the button is clicked on screen and
+  // window.print sees the actual print styles before the sheet is discarded.
+  await page.route('**/api/chms/state', async route => {
+    await page.emulateMedia({ media: 'print' })
+    await route.continue()
+  }, { times: 1 })
   await button('Print').click()
   await page.waitForFunction(() => window.printedGifts.length === 1)
   const [printed] = await page.evaluate(() => window.printedGifts)
-  assert.ok(printed.includes(adjusted.current) && !printed.includes(adjusted.prior))
-  assert.equal(await paper.count(), 0)
+  assert.ok(printed.print && !printed.exposed)
+  assert.ok(printed.copy.includes(adjusted.current) && !printed.copy.includes(adjusted.prior))
+  await privatePreview()
+  await page.emulateMedia({ media: 'screen' })
 
   const annual = button('Download my annual statement')
   await page.route('**/api/chms/state', route => route.abort('connectionfailed'), { times: 1 })
