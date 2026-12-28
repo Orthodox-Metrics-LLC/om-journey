@@ -44,7 +44,7 @@ Document metadata and announcements belong to the visible ministry description. 
 | Field | Type and contract |
 | --- | --- |
 | `ministryId`, `personId` | Shared ministry/person references; one membership per ministry/person pair. A person may join multiple ministries. |
-| `availability` | Required trimmed free text, maximum 1,000 characters. |
+| `availability` | Standing availability, up to 1,000 characters. Empty when the person joined for a single service and has not shared a regular schedule. |
 | `status` | `active` or `inactive`. |
 | `roleLabel` | Roster description, e.g. `Team volunteer` or `Ministry leader`. |
 | `joinedDate` | Business date of initial membership. |
@@ -56,13 +56,13 @@ Availability is private roster information, not a public directory field. No eme
 | Field | Type and contract |
 | --- | --- |
 | `ministryId`, `personId` | Tenant-scoped references. |
-| `availability` | Required trimmed free text, maximum 1,000 characters. |
+| `availability` or `serviceNote` | A regular application carries availability. An offer with an `openingId` carries a note for that service only. Each accepts up to 1,000 characters. |
 | `status` | `pending` → `approved` or `declined`, with no re-review of a final application. |
 | `submittedDate`, `reviewedDate` | Demo business dates; reviewed date is empty while pending. |
 | `decision` | Empty while pending, then `approve` or `decline`. |
 | `submittedBy`, `reviewedBy` | Internal actor identifiers; excluded from every row projection and returned command record. |
 
-There can be only one pending application per ministry/person pair. Existing active members cannot submit another application for the same ministry. A declined applicant may submit a new application. Approval reactivates an existing inactive membership or creates exactly one new membership; it does not duplicate the roster.
+A person may have one pending general application per ministry and a separate offer for each opening. A dated approval creates a pending assignment, with separate confirmation, and never copies its note into regular availability. A pending general application can still fill a blank schedule if the dated offer was approved first. It cannot overwrite a later roster edit.
 
 ### `assignments`
 
@@ -108,11 +108,13 @@ All payloads below are JSON objects. The shared API command envelope is `{ actio
 | Action | Payload | Required capability and behavior |
 | --- | --- | --- |
 | `ministries.create` | `{ name, leaderPersonId, description }` | `ministries.manage`; additionally denies ministry leaders. Creates a real ministry and its active leader roster membership. Validates duplicate name and eligible shared leader. |
-| `ministries.apply` | `{ ministryId, personId, availability }` | `ministries.read`; exact own person unless a scoped manager submits on behalf. Requires active ministry/eligible person, rejects active member and duplicate pending application. |
-| `ministries.reviewApplication` | `{ id, decision: 'approve' \| 'decline' }` | `ministries.manage`, own ministry for leader. Pending only. Approval rechecks eligibility and creates/reactivates membership with supplied availability. Decline adds no volunteer. |
+| `ministries.apply` | `{ ministryId, personId, availability, openingId? }` | `ministries.read` for the applicant or a scoped manager. The same input field supplies the service note for a dated offer. Rechecks current ministry, person and opening eligibility. |
+| `ministries.reviewApplication` | `{ id, decision: 'approve' \| 'decline' }` | `ministries.manage`, own ministry for leader. Pending only. Approval rechecks eligibility and uses a single roster entry. Dated offers require an eligible open position. Decline adds no volunteer. |
 | `ministries.assign` | `{ ministryId, personId, eventId, date, roleLabel, recurrence: 'none' \| 'weekly' \| 'biweekly' \| 'monthly', endDate }` | `ministries.manage`, ministry scoped. Person must be eligible and active on that roster. Shared event must be `published` (legacy fixture `scheduled` also accepted); drafts/cancelled/unknown statuses rejected. Recurrence validates dates and checks conflicts atomically. `endDate` may be empty/omitted only for `none`. |
-| `ministries.respond` | `{ id, response, substitutePersonId? }` | `ministries.read`; own assignee or scoped manager. `response` is one of the values described below. Manager-only branches independently require `ministries.manage`. |
-| `ministries.attendance` | `{ assignmentId, present: boolean }` | `ministries.manage`, ministry scoped. Accepted assignments on/before the demo business date only. Unavailable/cancelled events rejected. Attendance is final and changes status to `completed`. |
+| `ministries.respond` | `{ id, response, substitutePersonId?, ...assignmentReview(row) }` | `ministries.read`; own assignee or scoped manager. `response` is one of the values described below. Manager-only branches independently require `ministries.manage`. |
+| `ministries.attendance` | `{ assignmentId, present: boolean, ...assignmentReview(row) }` | `ministries.manage`, ministry scoped. Accepted assignments on/before the demo business date only. Unavailable/cancelled events rejected. Attendance is final and changes status to `completed`. |
+
+The review includes `expectedPersonId`, `expectedStatus` and `expectedResponseVersion` for this duty. Responses and attendance require the same review. A stale review returns 409 and the user can check the latest decision before choosing again.
 
 `ministries.respond` supports:
 
@@ -141,7 +143,7 @@ The page implements searchable catalog selection, per-ministry descriptions/lead
 
 Metrics are calculated from the received projection. Nonmanager counts are explicitly labeled as own memberships/assignments, not parish-wide volunteers. Leaders see own ministry counts only. Attendance statistics distinguish present records from unrecorded attendance.
 
-`ministriesCsv(state, context, ministryId?)` derives volunteer, application and assignment records from a fresh authorized projection. Exports contain stable shared IDs, dates, roles, status, availability and actual attendance booleans, not cached or fabricated totals. The `safeCsv` helper quotes cells and neutralizes spreadsheet formulas. The page provides both whole-scope and selected-ministry exports. Exporting an unauthorized ministry produces only the header, never another ministry's records.
+`ministriesCsv(state, context, ministryId?)` derives volunteer, application and assignment records from a fresh authorized projection. Exports contain stable shared IDs, dates, roles, status, regular availability, a separate Service note column and actual attendance booleans. The `safeCsv` helper quotes cells and neutralizes spreadsheet formulas. The page provides both whole-scope and selected-ministry exports. Exporting an unauthorized ministry produces only the header, never another ministry's records.
 
 ## Validation
 

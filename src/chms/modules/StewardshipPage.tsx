@@ -2,14 +2,14 @@ import MemberFunds from '../member-giving/MemberFunds'
 import DepositDesk, { deposits } from '../stewardship/DepositDesk'
 import { useDepositReceipt, receiptPath } from '../stewardship/receipt-return'
 import GivingRegister from '../stewardship/GivingRegister'
-import { depositProgress } from '../stewardship/deposit'
+import Receipt from '../stewardship/Receipt'
 import '../stewardship/stewardship.css'
 import { useEffect, useState } from 'react'
-import FinanceDesk, { ledgerPath } from '../stewardship/FinanceDesk'
+import FinanceDesk from '../stewardship/FinanceDesk'
 import { Tabs } from '../../components/omj'
 import { useChms } from '../api'
-import { can, decimal, DEMO_DATE } from '../core'
-import { ActionForm, Actions, Button, DataTable, download, Grid, Notice, go, Panel, PersonName, StatusBadge, usd } from '../ui'
+import { can, DEMO_DATE } from '../core'
+import { ActionForm, Button, DataTable, download, Grid, Notice, go, Panel, StatusBadge, usd } from '../ui'
 import type { FieldSpec } from '../ui'
 
 const amount: FieldSpec = { key: 'amount', label: 'Amount (USD)', required: true, help: 'Enter dollars with at most two decimal places. Stored as exact integer cents.' }
@@ -17,7 +17,6 @@ const fund: FieldSpec = { key: 'fundId', label: 'Designated fund', collection: '
 const campaign: FieldSpec = { key: 'campaignId', label: 'Campaign (optional)', collection: 'campaigns', help: 'Building campaign c001 belongs to restricted fund f002.' }
 const donorFields: FieldSpec[] = [{ key: 'personId', label: 'Person donor (optional)', collection: 'people' }, { key: 'householdId', label: 'Household donor (optional)', collection: 'households', help: 'Leave both blank for anonymous staff-recorded gifts. A person’s household is resolved automatically.' }]
 const date: FieldSpec = { key: 'date', label: 'Gift / expense date', type: 'date', required: true, defaultValue: DEMO_DATE }
-const giftFields: FieldSpec[] = [...donorFields, amount, date, fund, { key: 'method', label: 'Method', required: true, kind: 'select', defaultValue: 'cash', options: [{ value: 'cash', label: 'Cash' }, { value: 'check', label: 'Check' }, { value: 'simulated_online', label: 'Simulated online — no live payment' }] }, { key: 'batchId', label: 'Cash/check batch', collection: 'givingBatches', help: 'Requires an open batch with matching date and method. Online simulations have no batch.' }, campaign, { key: 'eventId', label: 'Related event (optional)', collection: 'events' }, { key: 'memorialName', label: 'Memorial dedication (optional)' }, { key: 'memo', label: 'Private giving memo', kind: 'textarea' }]
 function currentPath(path?: string) { if (path?.includes('?') || typeof window === 'undefined') return path ?? ''; return !path || path === window.location.pathname ? (path ?? window.location.pathname) + window.location.search : path }
 function query(path?: string) { return new URLSearchParams(currentPath(path).split('?')[1] ?? '') }
 
@@ -43,11 +42,8 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   }, [])
   if (context.role === 'parishioner' && section === 'funds') return <MemberFunds/>
   const givingManage = can(context, 'giving.manage'), givingRead = can(context, 'giving.read'), givingSelf = can(context, 'giving.self')
-  const financeRead = can(context,'finance.read')
   const contributions = state.collections.contributions
   const gift = contributions.find(row => row.id === giftId)
-  const batch = gift?.batchId ? state.collections.givingBatches.find(row => row.id === gift.batchId) : undefined
-  const mayPost = !gift?.batchId || !!batch && depositProgress(batch,contributions).balanced
   const hasGiving = givingRead || givingSelf
   const fromGiving = givingManage && params.get('from') === 'giving' &&
     (route === deposits+'/new' || route === '/stewardship/give')
@@ -58,8 +54,6 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
     : section === 'funds' ? 'funds' : section === 'statements' || (!section && !giftId && !givingRead) ? 'statements'
     : 'giving'
   const setTab = (next:string) => go('/stewardship/'+next)
-  const fundName = (id: string) => state.collections.funds.find(row => row.id === id)?.name ?? id
-  const householdName = (id: string) => state.collections.households.find(row => row.id === id)?.name ?? `Household ${id}`
   const submit = async (action: string, payload: Record<string, any>, filename?: string) => {
     setLocalError('')
     try { const result = await command(action, payload); if (filename && result.csv) download(filename, result.csv); return result }
@@ -76,28 +70,8 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
     </div>
     {fromGiving && depositDesk}
     {giftId && !gift && <Notice>Receipt unavailable. <Button tone="quiet" onClick={() => setGiftId('')}>Return to giving</Button></Notice>}
-      {gift && <Panel title={`Contribution ${gift.receiptNumber}`} action={<StatusBadge value={gift.status} />}>
-        <div className="chms-breadcrumb"><span>Contribution register</span><span aria-hidden="true"> / </span><span>{gift.receiptNumber}</span></div>
-        <div className="chms-identity"><h3>{gift.personId ? <PersonName id={gift.personId} /> : gift.householdId ? householdName(gift.householdId) : 'Anonymous'}</h3><p>{usd(gift.amountCents)} · {gift.date} · {fundName(gift.fundId)}</p></div>
-        <p className="chms-inline-note">{gift.method === 'simulated_online' ? 'Simulated online gift — no live payment.' : `${gift.method === 'cash' ? 'Cash' : 'Check'} gift${gift.batchId ? ` · batch ${gift.batchId}` : ''}.`} {gift.status === 'recorded' && 'Recorded is not posted. Cash/check batches must be reconciled before posting.'}</p>
-        {gift.memo && <p><strong>Private memo:</strong> {gift.memo}</p>}
-        {gift.memorialName && <p><strong>Memorial:</strong> {gift.memorialName}</p>}
-        {gift.voidReason && <p><strong>Void reason:</strong> {gift.voidReason}</p>}
-        {gift.correctionOfId && <p>Corrects source contribution {gift.correctionOfId}</p>}
-        <Actions>
-          {givingManage && gift.status === 'recorded' && <Button busy={busy} disabled={!mayPost} onClick={() => click('giving.post', { id: gift.id })}>Post contribution</Button>}
-          <Button tone="secondary" busy={busy} onClick={() => click('giving.receipt', { id: gift.id }, `${gift.receiptNumber}.csv`)}>Download acknowledgment</Button>
-          {gift.postedEntryId && financeRead && <Button tone="quiet" onClick={() => { go(ledgerPath(gift.postedEntryId)) }}>View source-linked ledger entry</Button>}
-          {batch && givingManage && <Button tone="secondary" onClick={() => receipt.fromDeposit ? receipt.close() : go(deposits+'/'+batch.id)}>Open deposit</Button>}
-          <Button tone="quiet" onClick={() => setGiftId('')}>Close detail</Button>
-        </Actions>
-        {givingManage && gift.status !== 'void' && <details>
-          <summary>Reasoned void or correction</summary>
-          <Notice tone="warning">A posted ledger row cannot be edited. Void creates a reversal. Corrections preserve the original and require a new explicit posting. Cash/check corrections require an open matching batch.</Notice>
-          <ActionForm key={`void-${gift.id}`} title="Void contribution" action="giving.void" initialValues={{ id: gift.id }} fields={[{ key: 'reason', label: 'Reason', required: true, kind: 'textarea' }, { ...date, label: 'Reversal date' }]} submitLabel="Void with reason" />
-          <ActionForm key={`correct-${gift.id}`} title="Record replacement correction" action="giving.correct" initialValues={{ id: gift.id, personId: gift.personId, householdId: gift.householdId, amount: decimal(gift.amountCents), date: gift.date, fundId: gift.fundId, method: gift.method, campaignId: gift.campaignId, memo: gift.memo ?? '', memorialName: gift.memorialName ?? '' }} fields={[{ key: 'reason', label: 'Correction reason', required: true, kind: 'textarea' }, { key: 'voidDate', label: 'Original reversal date', type: 'date', defaultValue: DEMO_DATE, required: true }, ...giftFields]} submitLabel="Preserve original and record replacement" onSuccess={result => setGiftId(result.record.id)} />
-        </details>}
-      </Panel>}
+    {gift && !fromGiving && <Receipt key={gift.id} gift={gift} depositOrigin={receipt.fromDeposit}
+      close={receipt.close} open={record => {setPeriod(record.date.slice(0,7)); setGiftId(record.id)}}/>}
   </>
   const statements = (
       <Grid>

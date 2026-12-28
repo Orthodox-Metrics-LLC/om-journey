@@ -157,6 +157,10 @@ The Remembrance service reads a small fictional fixture in `server/heritage.ts`.
 
 Live service access requires verified server identity, parish and product permissions, approved source connections and identity mappings, and a source-side audit path. The role selector and demonstration headers cannot establish those permissions. Never point the demo service at live sources.
 
+## Prepare a private request
+
+In **My Parish → Requests**, compare the shared scheduling request with **Parish forms**. The scheduling request is visible to the household, secretary, priest and administrator. The private preparation form is visible to the person who submits it, the priest and parish administrators. Its answers never book a date. Switch paths with an unfinished note and cancel the switch. Try again, discard the draft and verify that only the service type carries over.
+
 ## Count a Sunday offering
 
 As treasurer, open **Stewardship & Finance**. The month arrows change the reporting period. Select a fund in the distribution to filter gifts. The total beside the search results covers just that view and excludes voids. Move to a later page, switch to the table and sort by amount. Opening and closing a receipt keeps your place. Export includes every matching row in the same order, with its status and without private memos.
@@ -164,6 +168,10 @@ As treasurer, open **Stewardship & Finance**. The month arrows change the report
 1. Open a check batch dated November 1, 2026, select **Memorial prayers** and give the deposit a name. An optional linked event must fall on the deposit date in parish time.
 2. Record a gift for a named person or household. Try adding an anonymous gift. The service, date and method carry over. An apparent duplicate for the same donor requires a second look.
 3. Enter an independent count. Test a one-cent difference and confirm that posting is disabled. Recount and reconcile, then review each gift before posting it. Return to **Deposits** to find open work across all months.
+
+4. Try **Correct gift** on the October 15 cash receipt `OM-gift-2026-10-298`. Keep the original date and method. With no eligible deposit, give the proposed deposit a name. Change the amount and enter a reason. **Review correction** shows both receipts. **Keep editing** preserves the draft. **Save correction** records a replacement and reverses the original posting in one transaction. Recount the original deposit and reconcile the new one before posting. **Void gift** is a separate path for gifts with no replacement.
+
+In **My Parish → Giving → Funds & pledges**, the member can review an existing pledge, prepare a fictional gift and manage a simulated plan. Installments are manual. The office can reconcile and post a gift independently. A family acknowledgment includes the household total while protecting other members’ personal receipt rows.
 
 **Statements** keeps personal and combined household acknowledgments separate. **Finance** uses independently approved expenses and posted income for the council report. Select **Print preview** to check the donor-free handout. The working ledger and accounting export remain separate. Under **Requests**, submit a fictional expense. Another authorized person must approve it before the treasurer can record it. Opening a ledger entry from the approved request selects that entry’s month.
 

@@ -1,3 +1,4 @@
+import { giftReview } from '../src/chms/stewardship/deposit'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyCommand, can, ChmsError, COLLECTION_NAMES, createState, DEMO_DATE, demoContext, projectState, ROLE_IDS } from '../src/chms/core.ts'
@@ -420,19 +421,19 @@ test('workflow 12: OM Records reference requires priest attestation and explicit
 test('posted contribution entries remain unchanged while reasoned void adds exact immutable offset', () => {
   const h = harness(), giftId = recordId(h.run('giving.simulatePayment', { personId: 'p009', householdId: 'h009', amount: '10.01', date: DEMO_DATE, fundId: 'f001', paymentKey: 'connected-void' }, member))
   const entryId = recordId(h.run('giving.post', { id: giftId }, demoContext('treasurer'))), before = structuredClone(row(h.state, 'financialEntries', entryId))
-  rejects(() => h.run('giving.void', { id: giftId, reason: '' }, demoContext('treasurer')), 400)
-  h.run('giving.void', { id: giftId, reason: 'Duplicate fictional receipt' }, demoContext('treasurer'))
+  rejects(() => h.run('giving.void', { review: giftReview(row(h.state, 'contributions', giftId)), id: giftId, reason: '' }, demoContext('treasurer')), 400)
+  h.run('giving.void', { review: giftReview(row(h.state, 'contributions', giftId)), id: giftId, reason: 'Duplicate fictional receipt' }, demoContext('treasurer'))
   assert.deepEqual(row(h.state, 'financialEntries', entryId), before)
   const reversal = h.state.collections.financialEntries.find(e => e.reversesEntryId === entryId)!
   assert.equal(reversal.amountCents, -1001); assert.equal(reversal.reason, 'Duplicate fictional receipt')
   assert.equal(exactSum([before.amountCents, reversal.amountCents]), 0)
-  rejects(() => h.run('giving.void', { id: giftId, reason: 'Second void' }, demoContext('treasurer')), 409)
+  rejects(() => h.run('giving.void', { review: giftReview(row(h.state, 'contributions', giftId)), id: giftId, reason: 'Second void' }, demoContext('treasurer')), 409)
 })
 
 test('reasoned correction retains old source and reversal; replacement is not silently posted', () => {
   const h = harness(), giftId = recordId(h.run('giving.record', { personId: 'p009', householdId: 'h009', amount: '25.01', date: DEMO_DATE, method: 'simulated_online', fundId: 'f001' }, demoContext('treasurer')))
   const entryId = recordId(h.run('giving.post', { id: giftId }, demoContext('treasurer'))), before = structuredClone(row(h.state, 'financialEntries', entryId))
-  const payload = { id: giftId, personId: 'p009', householdId: 'h009', amount: '24.99', date: DEMO_DATE, method: 'simulated_online', fundId: 'f001', reason: 'Correct counted amount' }
+  const payload = { review: giftReview(row(h.state, 'contributions', giftId)), id: giftId, personId: 'p009', householdId: 'h009', amount: '24.99', date: DEMO_DATE, method: 'simulated_online', fundId: 'f001', reason: 'Correct counted amount' }
   rejects(() => h.run('giving.correct', { ...payload, reason: '' }, demoContext('treasurer')), 400)
   const replacementId = recordId(h.run('giving.correct', payload, demoContext('treasurer')))
   assert.deepEqual(row(h.state, 'financialEntries', entryId), before)

@@ -1,4 +1,4 @@
-import { serviceOnDate } from '../stewardship/deposit'
+import { giftChanged, giftReview, serviceOnDate } from '../stewardship/deposit'
 import { currentPerson, listedMember } from './member-scope'
 import { eventVisible } from './events'
 import { addRow, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text, moneyCents, decimal, usd } from '../core'
@@ -143,6 +143,7 @@ function voidGift(state: ChmsState, context: ChmsContext, payload: Record<string
   const gift = reference(state, 'contributions', payload.id, context)!, reason = text(payload.reason, 'Void reason', true, 1000), date = dated(payload.date || DEMO_DATE)
   if (!['recorded', 'posted'].includes(gift.status)) fail('Only recorded or posted gifts can be voided.', 409)
   if (date < gift.date) fail('A reversal date cannot precede the original gift.')
+  if (!Object.entries(giftReview(gift)).every(([key,value]) => payload.review?.[key] === value)) fail(giftChanged, 409)
   const entry = rows(state, 'financialEntries', context).find(row => row.sourceContributionId === gift.id && row.kind === 'contribution')
   if (gift.status === 'posted' && !entry) fail('Posted source entry is missing.', 409)
   const reversal = entry ? reverse(state, context, entry, reason, date) : undefined
@@ -244,16 +245,19 @@ function command(capability: string, run: CommandDefinition['run'], replayScope?
     return { message: previous.message, record }
   } }
 }
+function createBatch(state:ChmsState, context:ChmsContext, p:Record<string,any>) {
+  const method = text(p.method, 'Method', true); if (!['cash', 'check'].includes(method)) fail('Batches support cash or check only.')
+  const date = dated(p.date)
+  const event = reference(state,'events',p.eventId,context,true)
+  if (event && !eventVisible(state,context,event)) fail('This service is unavailable for this role.',403)
+  if (event && !serviceOnDate(event,date,state.settings.timezone)) fail('Choose a published service taking place on the deposit date.')
+  return addRow(state, 'givingBatches', { name: text(p.name, 'Batch name', true, 160), date, method, eventId:event?.id ?? '', status: 'open', expectedAmountCents: null, reconciledAmountCents: null, openedBy: context.actorId }, 'batch')
+}
+
 const commands: DomainModule['commands'] = {
-  'giving.openBatch': command('giving.manage', (state, context, p) => {
-    const method = text(p.method, 'Method', true); if (!['cash', 'check'].includes(method)) fail('Batches support cash or check only.')
-    const date = dated(p.date)
-    const event = reference(state,'events',p.eventId,context,true)
-    if (event && !eventVisible(state,context,event)) fail('This service is unavailable for this role.',403)
-    if (event && !serviceOnDate(event,date,state.settings.timezone)) fail('Choose a published service taking place on the deposit date.')
-    const record = addRow(state, 'givingBatches', { name: text(p.name, 'Batch name', true, 160), date, method, eventId:event?.id ?? '', status: 'open', expectedAmountCents: null, reconciledAmountCents: null, openedBy: context.actorId }, 'batch')
-    return { message: 'Contribution batch opened.', record }
-  }),
+  'giving.openBatch': command('giving.manage', (state, context, p) => ({
+    message:'Contribution batch opened.', record:createBatch(state,context,p)
+  })),
   'giving.record': command('giving.manage', (state, context, p) => ({ message: 'Contribution recorded with a local receipt; posting remains explicit.', record: insertGift(state, context, validatedGift(state, context, p)) })),
   'giving.reconcile': command('giving.manage', (state, context, p) => {
     const batch = reference(state, 'givingBatches', p.batchId, context)!
@@ -268,11 +272,17 @@ const commands: DomainModule['commands'] = {
     const original = reference(state, 'contributions', p.id, context)!
     if (!['recorded', 'posted'].includes(original.status)) fail('Only recorded or posted gifts can be corrected.', 409)
     const reason = text(p.reason, 'Correction reason', true, 1000)
-    const fields = validatedGift(state, context, p)
-    const result = voidGift(state, context, { id: original.id, reason, date: p.voidDate || DEMO_DATE })
+    // Commands commit a cloned state only after the full action succeeds.
+    // A failed review must not leave an empty deposit or reverse a ledger row.
+    if (p.newBatchName !== undefined && p.batchId) fail('Choose one deposit for this correction.')
+    const created = p.newBatchName === undefined ? undefined :
+      createBatch(state,context,{name:p.newBatchName,method:p.method,date:p.date})
+    const fields = validatedGift(state, context, created ? { ...p, batchId:created.id } : p)
+    const result = voidGift(state, context, { id: original.id, review: p.review, reason, date: p.voidDate || DEMO_DATE })
     const replacement = insertGift(state, context, { ...fields, correctionOfId: original.id, correctionReason: reason })
     original.replacementContributionId = replacement.id
-    return { message: 'Original gift preserved as void with reason and reversal; replacement recorded and must be explicitly reconciled/posted.', record: replacement, ids: [...(result.ids ?? []), replacement.id] }
+    return { message: 'Correction saved. Review the replacement before posting.', record:replacement,
+      ids:[...(result.ids ?? []), ...(created ? [created.id] : []), replacement.id] }
   }),
   'giving.pledge': command('giving.self', (state, context, p) => {
     const identity = donor(state, context, p, true); if (!identity.personId && !identity.householdId) fail('Pledges require a person or household.')

@@ -1,0 +1,51 @@
+.receipt-work,.gift-review,.receipt-void { max-width:958px; overflow-wrap:anywhere; }
+.receipt-back { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; color:var(--giving-text); font-size:13px; margin-bottom:12px; }
+.receipt-back .omj-button { padding-inline:5px; }
+.receipt-layout { display:grid; grid-template-columns:minmax(0,1fr) 285px; gap:24px; align-items:start; }
+.steward-desk .receipt-paper { position:relative; padding:26px; overflow:hidden; margin-bottom:0; }
+.receipt-paper::before {
+  content:""; position:absolute; top:0; left:0; right:0; height:4px;
+  background:linear-gradient(to right,#b79043,#efcf87 38%,#b79043);
+}
+.receipt-id { display:flex; align-items:start; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.receipt-paper .receipt-id h2 { font-weight:500; font-family:inherit; font-size:14px; line-height:1.5; margin:0; color:var(--giving-text); }
+.receipt-id h2 span { display:block; font-size:13px; font-variant-numeric:tabular-nums; }
+.receipt-paper>strong { display:block; margin:16px 0 10px; font:400 clamp(35px,4.4vw,55px)/1.07 Georgia,serif; letter-spacing:-.035em; }
+.receipt-paper h3 { font-size:18px; margin:0; }
+.receipt-paper p,.receipt-paper small,.gift-lead p { color:var(--giving-text); font-size:14px; margin:5px 0; }
+.receipt-paper dl { display:grid; grid-template-columns:minmax(66px,.6fr) minmax(0,1.4fr); gap:10px 15px; padding-top:18px; margin:20px 0 4px; border-top:1px dashed var(--giving-line); font-size:14px; }
+.receipt-paper dt { color:var(--giving-text); }
+.receipt-paper dd { margin:0; text-align:right; font-weight:500; }
+.receipt-paper small { display:block; margin-top:14px; }
+.receipt-steps,.gift-review,.receipt-void { display:grid; gap:10px; }
+.receipt-adjust { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; border-top:1px solid var(--giving-line); padding-top:16px; }
+.receipt-adjust .omj-button { flex:auto; }
+.receipt-void h2,.gift-review>h2,.gift-lead { scroll-margin-top:96px; margin:0 0 10px; }
+.gift-review h2,.gift-lead h2,.receipt-void h2 { font:400 clamp(24px,3vw,32px)/1.2 Georgia,serif; margin-top:0; }
+.gift-lead h2 { margin-bottom:4px; }
+.gift-lead { padding-bottom:8px; }
+.gift-new-batch { padding:13px 16px; background:var(--giving-fill); border:1px solid var(--giving-line); border-radius:12px; }
+.gift-reason { align-items:start; }
+.gift-comparison { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.gift-comparison section {
+  display:flex; flex-direction:column; align-items:start; gap:5px; border-radius:14px;
+  border:1px solid var(--giving-line); background:var(--giving-card); padding:20px; font-size:14px;
+}
+.gift-comparison section:last-child { border-top:4px solid #c5a359; padding-top:17px; }
+.gift-comparison strong { font:400 clamp(26px,3vw,37px)/1.12 Georgia,serif; letter-spacing:-.02em; }
+.gift-comparison h3,.gift-comparison span { font:inherit; color:var(--giving-text); margin:0; }
+.gift-review p { margin:6px 0; }
+@media(max-width:740px) {
+  .receipt-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .receipt-back { margin-bottom:3px; justify-content:space-between; }
+  .receipt-back>span { max-width:58%; text-align:right; }
+  .steward-desk .receipt-paper { padding:18px; }
+  .receipt-paper>strong { margin:10px 0 8px; }
+  .receipt-paper dl { margin-top:14px; padding-top:12px; }
+  .receipt-steps { gap:8px; }
+  .receipt-adjust { margin-top:0; padding-top:8px; }
+  .gift-comparison { gap:8px; }
+  .gift-comparison section { padding:13px 10px; font-size:13px; }
+  .gift-comparison section:last-child { padding-top:10px; }
+  .gift-comparison strong { font-size:clamp(23px,5vw,31px); }
+}

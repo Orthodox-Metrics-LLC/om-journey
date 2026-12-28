@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
-import { DEMO_DATE, moneyCents, type ChmsRow } from '../core'
+import { decimal, DEMO_DATE, moneyCents, type ChmsRow } from '../core'
 import { dayText, matchesSearch } from '../modules/event-calendar'
 import { Button, Field, nameOf, Notice, Panel, usd } from '../ui'
-import { designationOptions, openForGifts, serviceOnDate } from './deposit'
+import GiftReview, { GiftReason, methodName } from './GiftReview'
+import { giftReview, designationOptions, openForGifts, serviceOnDate } from './deposit'
 
 export const batchDate = (day:string) => dayText(day,{month:'short', day:'numeric', year:'numeric'})
 export const choice = (value:string,label:string) => ({value,label})
@@ -51,7 +52,13 @@ export function useCashier(save:(record:ChmsRow)=>void) {
       problem(reason instanceof Error ? reason.message : 'Could not save. Try this entry again.')
     } finally { processing.current = false }
   }
-  return {busy,mark,error,commit}
+  const abandon = (done:()=>void) => {
+    if (!processing.current && (!dirty.current || window.confirm('Discard this unfinished entry?'))) {
+      dirty.current = false
+      done()
+    }
+  }
+  return {busy,mark,error,commit,abandon}
 }
 
 type EntryProps = {onSave:(record:ChmsRow)=>void; onCancel:()=>void}
@@ -86,20 +93,37 @@ export function NewDeposit({onSave,onCancel}:EntryProps) {
   </Panel>
 }
 
-export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open}:{initial?:ChmsRow;onlineDemo?:boolean;open:()=>void} & EntryProps) {
+type GiftProps = EntryProps & {
+  initial?:ChmsRow; onlineDemo?:boolean
+} & ({ correction:ChmsRow; open?:never } | {correction?:never; open:()=>void})
+
+export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open,correction}:GiftProps) {
   const {state:{collections}} = useChms()
-  const {busy,mark,commit,error} = useCashier(onSave)
-  const [batchId,setBatch] = useState(initial && openForGifts(initial) ? initial.id : onlineDemo ? 'online' : '')
-  const [onlineDate,setDate] = useState(DEMO_DATE)
-  const [identity,setIdentity] = useState<typeof types[number]>('Person')
-  const [party,setParty] = useState('')
+  const {busy,mark,commit,error,abandon} = useCashier(onSave)
+  const [batchId,setBatch] = useState<string>(initial && openForGifts(initial) ? initial.id : onlineDemo ? 'online' : '')
+  const [onlineDate,setDate] = useState<string>(correction?.date || DEMO_DATE)
+  const [identity,setIdentity] = useState<typeof types[number]>(!correction || correction.personId ? 'Person' :
+    correction.householdId ? 'Household' : 'Anonymous')
+  const [party,setParty] = useState<string>(correction?.personId || correction?.householdId || '')
   const [query,search] = useState('')
-  const [amount,setAmount] = useState('')
-  const [fundId,setFund] = useState(collections.funds.find(row => row.status === 'active' && row.id === 'f001')?.id ?? '')
-  const [campaignId,setCampaign] = useState('')
-  const [eventId,setEvent] = useState('')
-  const [memo,setMemo] = useState('')
-  const [memorialName,setMemorial] = useState('')
+  const [amount,setAmount] = useState(correction ? decimal(correction.amountCents) : '')
+  const [fundId,setFund] = useState<string>(correction?.fundId || collections.funds.find(row => row.status === 'active' && row.id === 'f001')?.id || '')
+  const [campaignId,setCampaign] = useState<string>(correction?.campaignId || '')
+  const [eventId,setEvent] = useState<string>(correction?.eventId || '')
+  const [memo,setMemo] = useState<string>(correction?.memo || '')
+  const [memorialName,setMemorial] = useState<string>(correction?.memorialName || '')
+  const [replacementMethod,changeMethod] = useState<string>(correction?.method || '')
+  const [nameOverride,nameDeposit] = useState<string>()
+  const [reason,setReason] = useState('')
+  const [voidDate,setVoidDate] = useState<string>(DEMO_DATE)
+  const [review,preview] = useState(false)
+  const heading = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (correction && !review) {
+      heading.current?.focus({preventScroll:true})
+      heading.current?.scrollIntoView({block:'start'})
+    }
+  },[correction,review])
   const [again,confirm] = useState(false)
   // A dedication or private memo belongs to this donor alone.
   const switchDonor = (next:string) => {
@@ -111,11 +135,16 @@ export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open}:{ini
     setParty(next)
   }
   const batches = collections.givingBatches.filter(openForGifts).sort((a,b) => b.date.localeCompare(a.date))
-  const online = batchId === 'online'
-  const batch = batches.find(row => row.id === batchId)
+  const online = correction ? replacementMethod === 'simulated_online' : batchId === 'online'
+  const eligible = correction ? batches.filter(row => row.method === replacementMethod && row.date === onlineDate) : batches
+  const batch = eligible.find(row => row.id === batchId)
   const date = batch?.date ?? onlineDate
-  const method = batch?.method ?? (online ? 'simulated_online' : '')
-  const fund = collections.funds.find(item => item.id === fundId)
+  const method = correction ? replacementMethod : batch?.method ?? (online ? 'simulated_online' : '')
+  const addBatch = !!correction && !online && (batchId === 'new' || (batchId === '' && !eligible.length))
+  const batchName = nameOverride ?? (date ? 'Correction · '+batchDate(date)+' · '+methodName(method) : '')
+  const resetSource = () => { setBatch(''); nameDeposit(undefined) }
+  const fund = collections.funds.find(item => item.id === fundId && item.status === 'active')
+  const events = collections.events.filter(row => row.status === 'published')
   const campaigns = designationOptions(collections.campaigns,fundId,date)
   const named = identity !== 'Anonymous'
   const people = identity === 'Person' ? collections.people.filter(row => !(row.status === 'deceased' && row.deceasedDate && date > row.deceasedDate)) : collections.households
@@ -125,26 +154,65 @@ export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open}:{ini
   const personId = identity === 'Person' ? party : ''
   const householdId = identity === 'Household' ? party : ''
   const cents = editable(amount)
-  const repeated = named && selected && collections.contributions.some(row => row.status !== 'void' && row.date === date &&
+  const repeated = named && selected && collections.contributions.some(row => row.id !== correction?.id && row.status !== 'void' && row.date === date &&
     row.amountCents === cents && row.method === method && row.fundId === fundId &&
     (personId ? row.personId === personId : !row.personId && row.householdId === householdId))
-  const ready = (batch || online) && (!named || selected) && cents && fund && date && (fundId !== 'f003' || memorialName.trim() || memo.trim()) && (!repeated || again)
-  return <Panel title="Record a gift" className="cashier">
+  const hasSource = online || batch || addBatch
+  const validCampaign = !campaignId || campaigns.some(row => row.id === campaignId)
+  const validEvent = batch?.eventId || !eventId || events.some(row => row.id === eventId)
+  const ready = hasSource && (!addBatch || batchName.trim()) && (!named || selected) && cents && fund && date &&
+    date <= DEMO_DATE && validCampaign && validEvent && (fundId !== 'f003' || memorialName.trim() || memo.trim()) &&
+    (!repeated || again) && (!correction || (reason.trim() && voidDate >= correction.date && voidDate <= DEMO_DATE))
+  const payload = {
+    date,method,amount:amount.trim(),fundId,campaignId,personId,householdId,batchId:batch?.id || '',
+    eventId:batch?.eventId || eventId,memorialName:memorialName.trim(),memo:memo.trim(),
+    ...(addBatch && {newBatchName:batchName.trim()})
+  }
+  const cancel = () => correction ? abandon(onCancel) : onCancel()
+  if (correction && review && ready) return <GiftReview original={correction} reason={reason.trim()} date={voidDate}
+    newBatch={addBatch} busy={busy} error={error} edit={() => preview(false)} close={onCancel}
+    replacement={{
+      ...payload, amountCents:cents, donor:selected ? nameOf(selected) : 'Anonymous',
+      batch:addBatch ? 'New deposit · '+batchName.trim() : batch?.name
+    }}
+    save={() => void commit('giving.correct',{...payload,id:correction.id,review:giftReview(correction),reason:reason.trim(),voidDate})}/>
+  return <Panel title={correction ? undefined : 'Record a gift'} className="cashier">
+    {correction && <div className="gift-lead" ref={heading} role="group" aria-label="Replacement details" tabIndex={-1}>
+      <h2>Correct contribution</h2>
+      <p>{correction.receiptNumber} · {usd(correction.amountCents)}</p>
+    </div>}
     <form className="chms-form" onSubmit={event => {
       event.preventDefault()
       if (!ready) return
-      void commit('giving.record',{date,method,amount:amount.trim(),fundId,campaignId,personId,householdId,
-        batchId:batch?.id || '',eventId:batch?.eventId || eventId,memorialName:memorialName.trim(),memo:memo.trim()})
+      if (correction) preview(true)
+      else void commit('giving.record',payload)
     }} onChange={event => {mark(); if (!(event.target instanceof HTMLInputElement && event.target.type === 'checkbox')) confirm(false)}}>
-      <fieldset className="cashier-fields" disabled={busy}>
+      {correction ? <>
+        <fieldset className="cashier-fields" disabled={busy}>
+          <Field label="Replacement date" type="date" required value={date} max={DEMO_DATE}
+            onChange={e => {setDate(e.target.value);resetSource()}}/>
+          <Field label="Replacement method" kind="select" value={replacementMethod} required
+            options={['cash','check','simulated_online'].map(method => choice(method,methodName(method)))}
+            onChange={e => {changeMethod(e.target.value);resetSource()}}/>
+        </fieldset>
+        {!online && date && <>
+          {(eligible.length > 0 || !addBatch) && <Field label="Replacement deposit" kind="select" required value={batch || addBatch ? batchId : ''}
+            options={[choice('','Choose a deposit'),...eligible.map(option),choice('new','Open a separate deposit')]}
+            onChange={e => setBatch(e.target.value)}/>}
+          {addBatch && <div className="gift-new-batch">
+            <Field label="New batch name" maxLength={160} value={batchName} onChange={e => nameDeposit(e.target.value)} required
+              help={(eligible.length ? '' : 'No matching deposit is open. ')+'This '+method+' deposit opens only when you save the correction.'}/>
+          </div>}
+        </>}
+      </> : <fieldset className="cashier-fields" disabled={busy}>
         <Field label="Gift source" kind="select" required value={batchId}
           options={[choice('','Choose a source'),...batches.map(row => choice(row.id,row.name+' · '+row.method+' · '+batchDate(row.date))),choice('online','Online simulation')]}
           onChange={e => { setBatch(e.target.value); setCampaign(''); setEvent('') }}/>
         {batch ? <div className="cashier-source"><span>{batchDate(date)} · {method}</span><strong>{collections.events.find(row => row.id === batch.eventId)?.title || batch.name}</strong></div>
           : online ? <Field label="Gift / expense date" type="date" required value={date} max={DEMO_DATE} onChange={e => {setDate(e.target.value);setCampaign('')}}/>
           : <div><Button tone="secondary" onClick={open}>New cash or check batch</Button></div>}
-      </fieldset>
-      {(online || batch) && <>
+      </fieldset>}
+      {hasSource && <>
         {online && <Notice>This simulates a local contribution. No payment will be taken.</Notice>}
         <div className="cashier-segment" role="group" aria-label="Donor type">
           {types.map(type => <button type="button" disabled={busy} key={type} aria-pressed={identity === type} onClick={() => {
@@ -163,10 +231,12 @@ export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open}:{ini
           <Field label="Designated fund" kind="select" required value={fundId}
             options={[choice('','Choose a fund'), ...collections.funds.filter(row => row.status === 'active').map(option)]}
             onChange={e => {setFund(e.target.value); setCampaign('')}}/>
-          {campaigns.length > 0 && <Field label="Campaign (optional)" kind="select" value={campaignId} onChange={e => setCampaign(e.target.value)}
-            options={[choice('','No campaign'),...campaigns.map(option)]}/>}
+          {(campaigns.length > 0 || !validCampaign) && <Field label="Campaign (optional)" kind="select" value={campaignId} onChange={e => setCampaign(e.target.value)}
+            error={!validCampaign ? 'The previous campaign is unavailable on this date. Choose another or remove it.' : ''}
+            options={[choice('','No campaign'),...(!validCampaign ? [choice(campaignId,'Unavailable campaign')] : []),...campaigns.map(option)]}/>}
           {!batch?.eventId && <Field label="Related event (optional)" kind="select" value={eventId} onChange={e => setEvent(e.target.value)}
-            options={[choice('','No event'),...collections.events.filter(row => row.status === 'published').map(option)]}/>}
+            error={!validEvent ? 'The original event is unavailable. Choose another or remove it.' : ''}
+            options={[choice('','No event'),...(!validEvent ? [choice(eventId,'Unavailable event')] : []),...events.map(option)]}/>}
           <Field label="Memorial dedication (optional)" value={memorialName} onChange={e => setMemorial(e.target.value)} maxLength={160}
             help={fundId === 'f003' ? 'Enter a dedication or memo for the memorial fund.' : undefined}/>
           <Field label="Private giving memo" value={memo} onChange={e => setMemo(e.target.value)} maxLength={1000}/>
@@ -174,12 +244,16 @@ export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open}:{ini
         {repeated && <label className="cashier-duplicate"><input type="checkbox" checked={again} disabled={busy} onChange={e => confirm(e.target.checked)}/>
           This donor has a matching gift on the same date. I verified this is a separate contribution.</label>}
         <div className="cashier-preview">
-          <div><strong>{named ? selected ? nameOf(selected) : 'Choose the donor' : 'Anonymous'}</strong><small>{fund?.name} · {batch?.name || 'Online simulation'}</small></div>
+          <div><strong>{named ? selected ? nameOf(selected) : 'Choose the donor' : 'Anonymous'}</strong><small>{fund?.name} · {addBatch ? batchName : batch?.name || 'Online simulation'}</small></div>
           <strong>{usd(cents)}</strong>
         </div>
       </>}
-      {error && <Notice tone="danger">{error}</Notice>}
-      <div className="cashier-buttons"><Button type="submit" disabled={!ready} busy={busy}>Record gift (not posted)</Button><Button tone="quiet" disabled={busy} onClick={onCancel}>Cancel</Button></div>
+      {correction && hasSource && <GiftReason original={correction} reason={reason} date={voidDate} setReason={setReason} setDate={setVoidDate}/>}
+      {!correction && error && <Notice tone="danger">{error}</Notice>}
+      <div className="cashier-buttons">
+        <Button type="submit" disabled={!ready} busy={busy}>{correction ? 'Review correction' : 'Record gift (not posted)'}</Button>
+        <Button tone="quiet" disabled={busy} onClick={cancel}>Cancel</Button>
+      </div>
     </form>
   </Panel>
 }

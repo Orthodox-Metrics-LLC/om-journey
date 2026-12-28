@@ -1,3 +1,4 @@
+import { giftReview } from '../src/chms/stewardship/deposit'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyCommand, ChmsError, createState, demoContext, emptyCollections, makeRow, projectState } from '../src/chms/core'
@@ -26,6 +27,9 @@ function rejects(state: ChmsState, action: string, payload: Record<string, any>,
   const before = JSON.stringify(state)
   assert.throws(() => act(state, action, payload, context), (error: unknown) => error instanceof ChmsError && (!status || error.status === status))
   assert.equal(JSON.stringify(state), before, 'rejection must preserve the source state')
+}
+function receipt(state:ChmsState,id:string) {
+  return { id, review:giftReview(state.collections.contributions.find(row => row.id === id)!) }
 }
 function onlineGift(overrides: Record<string, any> = {}) { return { personId: 'p009', householdId: 'h009', amount: '123.45', date: '2026-10-15', fundId: 'f001', method: 'simulated_online', ...overrides } }
 function record(state = fixture(), overrides: Record<string, any> = {}) {
@@ -122,14 +126,14 @@ test('command IDs cannot be reused with changed payload or actor', () => {
 test('posted contribution rows are immutable and voids append one negative reversal', () => {
   let { state, gift } = record(); state = act(state, 'giving.post', { id: gift.id }, treasurer).state
   const original = structuredClone(state.collections.financialEntries[0])
-  state = act(state, 'giving.void', { id: gift.id, reason: 'Duplicate envelope', date: '2026-10-20' }, treasurer).state
+  state = act(state, 'giving.void', { ...receipt(state,gift.id), reason: 'Duplicate envelope', date: '2026-10-20' }, treasurer).state
   assert.deepEqual(state.collections.financialEntries[0], original)
   assert.equal(state.collections.financialEntries[1].amountCents, -12345)
   assert.equal(state.collections.financialEntries[1].reversesEntryId, original.id)
   assert.equal(state.collections.financialEntries[1].sourceContributionId, '')
   assert.equal(state.collections.financialEntries[1].originalSourceContributionId, gift.id)
   assert.equal(monthlyCouncilReport(state, council, '2026-10').incomeCents, 0)
-  rejects(state, 'giving.void', { id: gift.id, reason: 'Again' }, treasurer, 409)
+  rejects(state, 'giving.void', { ...receipt(state,gift.id), reason: 'Again' }, treasurer, 409)
   rejects(state, 'giving.post', { id: gift.id }, treasurer, 409)
   assert.equal(annualStatement(state, parishioner, 'p009', 2026).totalCents, 0)
 })
@@ -137,7 +141,7 @@ test('posted contribution rows are immutable and voids append one negative rever
 test('correction preserves original source link, reverses posted original and requires explicit replacement posting', () => {
   let { state, gift } = record(); state = act(state, 'giving.post', { id: gift.id }, treasurer).state
   const original = structuredClone(state.collections.financialEntries[0])
-  const corrected = act(state, 'giving.correct', { ...onlineGift({ amount: '100.01' }), id: gift.id, reason: 'Count corrected', voidDate: '2026-10-20' }, treasurer); state = corrected.state
+  const corrected = act(state, 'giving.correct', { ...onlineGift({ amount: '100.01' }), ...receipt(state,gift.id), reason: 'Count corrected', voidDate: '2026-10-20' }, treasurer); state = corrected.state
   assert.equal(corrected.result.record!.correctionOfId, gift.id)
   assert.equal(corrected.result.record!.status, 'recorded')
   assert.deepEqual(state.collections.financialEntries[0], original)
@@ -149,9 +153,9 @@ test('correction preserves original source link, reverses posted original and re
 
 test('invalid corrections and reasonless or backdated voids are atomic', () => {
   const { state, gift } = record()
-  rejects(state, 'giving.void', { id: gift.id, reason: '' }, treasurer, 400)
-  rejects(state, 'giving.void', { id: gift.id, reason: 'Test', date: '2026-10-14' }, treasurer, 400)
-  rejects(state, 'giving.correct', { ...onlineGift({ amount: 'invalid' }), id: gift.id, reason: 'Test' }, treasurer, 400)
+  rejects(state, 'giving.void', { ...receipt(state,gift.id), reason: '' }, treasurer, 400)
+  rejects(state, 'giving.void', { ...receipt(state,gift.id), reason: 'Test', date: '2026-10-14' }, treasurer, 400)
+  rejects(state, 'giving.correct', { ...onlineGift({ amount: 'invalid' }), ...receipt(state,gift.id), reason: 'Test' }, treasurer, 400)
   assert.equal(state.collections.contributions[0].status, 'recorded')
 })
 
@@ -320,7 +324,7 @@ test('full contribution ledger bridge has original sources plus reversal links b
   const untouched = structuredClone(state.collections.messages)
   const snapshot = structuredClone(state.settings)
   state = act(state, 'giving.post', { id: gift.id }, treasurer).state
-  state = act(state, 'giving.void', { id: gift.id, reason: 'Correct donor' }, treasurer).state
+  state = act(state, 'giving.void', { ...receipt(state,gift.id), reason: 'Correct donor' }, treasurer).state
   const bridge = contributionLedgerProjection(state, treasurer)
   assert.equal(bridge.length, 2)
   assert.equal(bridge[0].sourcePersonId, 'p009'); assert.equal(bridge[0].sourceHouseholdId, 'h009'); assert.equal(bridge[0].sourceReceiptNumber, gift.receiptNumber)
@@ -447,7 +451,7 @@ test('Manual gift links, corrections and plans require calendar access. Self-ser
   rejects(batch.state, 'giving.record', { ...gift, method: 'cash', batchId: batch.batch.id }, treasurer, 403)
   rejects(state, 'giving.record', gift, treasurer, 403)
   const original = record(state)
-  rejects(original.state, 'giving.correct', { ...gift, id: original.gift.id, reason: 'Incorrect fund' }, treasurer, 403)
+  rejects(original.state, 'giving.correct', { ...gift, ...receipt(original.state,original.gift.id), reason: 'Incorrect fund' }, treasurer, 403)
   rejects(state, 'giving.recurring', plan, treasurer, 403)
   rejects(state, 'giving.pledge', { ...plan, campaignId: 'c001', fundId: 'f002' }, treasurer, 403)
   rejects(state, 'giving.simulatePayment', installment, treasurer, 403)
@@ -525,9 +529,51 @@ test('Invitation changes affect every new view and cached statements never retai
   noPrivateLinks(act(state, 'giving.householdStatement', { year: 2026 }, parishioner, 'family-copy').result)
   noPrivateLinks(stewardshipModule.project(state, parishioner))
   noPrivateLinks(stewardshipModule.project(state, treasurer))
-  noPrivateLinks(act(state, 'giving.void', { id, reason: 'Duplicate gift' }, treasurer).result)
+  noPrivateLinks(act(state, 'giving.void', { ...receipt(state,id), reason: 'Duplicate gift' }, treasurer).result)
   state.collections.events.at(-1)!.tenantId = 'other'
   noPrivateLinks(stewardshipModule.project(state, admin))
   state.collections.events.pop()
   noPrivateLinks(stewardshipModule.project(state, admin))
+})
+
+
+test('a stale correction or void cannot reverse a newly posted gift or silently follow a donor change', () => {
+  const { state, gift } = record()
+  const previous = { ...receipt(state,gift.id), reason:'Wrong envelope' }
+  const posted = act(state,'giving.post',{ id:gift.id },treasurer).state
+  rejects(posted,'giving.void',previous,treasurer,409)
+  rejects(posted,'giving.correct',{ ...onlineGift({amount:'124.00'}), ...previous },treasurer,409)
+  rejects(posted,'giving.void',{ id:gift.id, reason:'Without a review' },treasurer,409)
+  const current = { ...receipt(posted,gift.id), reason:'Correct the donor' }
+  posted.collections.contributions[0].personId = 'p011'
+  rejects(posted,'giving.correct',{ ...onlineGift(), ...current },treasurer,409)
+  assert.equal(posted.collections.financialEntries.length,1)
+})
+
+test('correction opens its matching deposit only when the entire review succeeds', () => {
+  const { state, gift } = record()
+  const request = {
+    ...onlineGift({ method:'check', amount:'125.05' }), ...receipt(state,gift.id), reason:'Correct check amount',
+    newBatchName:'Count corrections'
+  }
+  rejects(state,'giving.correct',{ ...request, batchId:'any' },treasurer,400)
+  rejects(state,'giving.correct',{ ...request, newBatchName:' ' },treasurer,400)
+  rejects(state,'giving.correct',{ ...request, method:'simulated_online' },treasurer,400)
+  rejects(state,'giving.correct',{ ...request, amount:'0.001' },treasurer,400)
+  rejects(state,'giving.correct',{ ...request, review:{...request.review,status:'posted'} },treasurer,409)
+  const before = state.collections.givingBatches.length
+  const corrected = act(state,'giving.correct',request,treasurer,'single-correction')
+  const retry = act(corrected.state,'giving.correct',request,treasurer,'single-correction')
+  assert.equal(retry.result.record!.id,corrected.result.record!.id)
+  assert.equal(retry.state.collections.givingBatches.length,before+1)
+  const batch = retry.state.collections.givingBatches.at(-1)!
+  assert.equal(batch.id,retry.result.record!.batchId)
+  assert.equal(batch.status,'open')
+  assert.equal(batch.method,'check')
+  assert.equal(batch.date,request.date)
+  assert.equal(retry.result.record!.amountCents,12505)
+  rejects(retry.state,'giving.post',{id:retry.result.record!.id},treasurer,409)
+  const closed = act(retry.state,'giving.reconcile',{batchId:batch.id,expectedAmount:'125.05'},treasurer)
+  const posted = act(closed.state,'giving.post',{id:retry.result.record!.id},treasurer)
+  assert.equal(posted.result.record!.amountCents,12505)
 })

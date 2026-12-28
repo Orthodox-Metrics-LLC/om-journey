@@ -33,3 +33,11 @@ export function designationOptions(campaigns:ChmsRow[], fundId:string, date:stri
   return campaigns.filter(row => row.status === 'active' && row.fundId === fundId &&
     row.startDate <= date && date <= row.endDate)
 }
+
+// Posting, voiding and merging identities can change the consequences of a
+// correction. Compare the exact receipt reviewed, independent of other gifts.
+export const giftReview = (gift:ChmsRow) => ({
+  id:gift.id, status:gift.status, amountCents:gift.amountCents, fundId:gift.fundId,
+  personId:gift.personId || '', householdId:gift.householdId || '', postedEntryId:gift.postedEntryId || ''
+})
+export const giftChanged = 'This gift changed. Review the latest receipt before trying again.'
