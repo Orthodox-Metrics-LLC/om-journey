@@ -182,7 +182,7 @@ function seed(): Partial<Collections> {
 
 function editOpening(state: ChmsState, context: ChmsContext, payload: Record<string, any>, close: boolean) {
   scope(state, context, 'ministries.manage')
-  payloadKeys(payload, close ? ['ministryId', 'openingId'] : ['ministryId', 'eventId', 'roleLabel', 'needed', 'description'])
+  payloadKeys(payload, close ? ['ministryId', 'openingId'] : ['ministryId', 'eventId', 'roleLabel', 'needed', 'description', 'expectedStart', 'expectedEnd'])
   const group = ministry(state, context, payload.ministryId, true)
   if (!close) activeMinistry(group)
   const openings = ministryOpenings(state, context)

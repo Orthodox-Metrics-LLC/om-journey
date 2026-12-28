@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useChms } from '../api'
-import { DEMO_DATE } from '../core'
+import { DEMO_DATE, can } from '../core'
 import ServiceAssignment from '../home/ServiceAssignment'
 import { AssignmentRecord } from '../ministries/AssignmentRecord'
 import { Coverage } from '../ministries/Coverage'
 import { mediumDate, ministryDesk, ministryTab, personName, teamPath } from '../ministries/desk'
+import { remaining } from '../ministries/openings'
+import { OpeningBoard } from '../ministries/OpeningBoard'
+import { VolunteerOpenings } from '../ministries/VolunteerOpenings'
 import { Planner } from '../ministries/Planner'
 import { ApplicationReview, Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
 import { ActionForm, Button, DownloadButton, go, Link, Notice, PageHeader, Panel } from '../ui'
@@ -38,8 +41,12 @@ function MinistryWorkspace({ path }: { path: string }) {
   const assigned = group && tab === 'schedule' && desk.volunteers.some(row =>
     row.ministryId === group.id && row.personId === id && row.status === 'active')
   const pending = desk.applications.filter(row => (!group || row.ministryId === group.id) && row.status === 'pending')
+  const places = (group ? [group] : desk.groups).reduce((count,row) => count + remaining(row),0)
+  const member = group && desk.volunteers.some(row => row.ministryId === group.id && row.personId === context.personId)
+  const exploring = group && !manager && group.status === 'active' && !member && !pending.length
   const sections = [
     ['schedule', manager ? 'Schedule' : 'My schedule'],
+    ...(manager ? [['openings','Openings']] : []),
     ['volunteers', manager ? 'Volunteers' : 'My memberships'],
     ['applications', manager ? 'Applications' : 'My applications'],
     ...(group ? [['details', manager ? 'Team details' : 'Documents']] : []),
@@ -69,8 +76,10 @@ function MinistryWorkspace({ path }: { path: string }) {
       context={group && <span>Led by {personName(desk.people.get(group.leaderPersonId))} · {group.status === 'active' ? 'Active' : 'Inactive'}</span>}
       primaryAction={!group && manager && !leader ? <Button aria-expanded={creating} aria-controls="ministry-creation" onClick={() => create(!creating)}>
         {creating ? 'Close creation form' : 'Create ministry'}
-      </Button> : undefined}
-      secondaryActions={<DownloadButton filename={group ? group.id + '-roster-and-schedule.csv' : 'ministry-records.csv'}
+      </Button> : group && current === 'schedule' && group.status === 'active' ?
+        manager ? <Button onClick={() => go(ministryTab(group.id,'openings') + '/new')}>Post an opening</Button> :
+        exploring ? <Button onClick={() => go(ministryTab(group.id,'applications'))}>Offer to help</Button> : undefined : undefined}
+      secondaryActions={!exploring && current !== 'openings' && <DownloadButton filename={group ? group.id + '-roster-and-schedule.csv' : 'ministry-records.csv'}
         content={() => ministriesCsv(state, context, group?.id)}>{group ? 'Export this ministry' : 'Export authorized records'}</DownloadButton>}/>
     {creating && !group && manager && !leader && <div id="ministry-creation">
       <Panel title="Create a parish ministry">
@@ -82,7 +91,7 @@ function MinistryWorkspace({ path }: { path: string }) {
         ]} submitLabel="Create ministry and leader roster" onSuccess={result => go(teamPath(result.record.id) + '/welcome')}/>
       </Panel>
     </div>}
-    {group?.announcement && <div className="md-announcement"><strong>Team note</strong> {group.announcement}</div>}
+    {group?.announcement && current !== 'openings' && <div className="md-announcement"><strong>Team note</strong> {group.announcement}</div>}
     <div className="md-nav">
       <nav aria-label="Ministry sections">
         {sections.map(([value, title]) => <a key={value} href={ministryTab(groupId, value)} aria-current={current === value ? 'page' : undefined}
@@ -91,7 +100,8 @@ function MinistryWorkspace({ path }: { path: string }) {
             event.preventDefault()
             if (current !== value || welcome || assigned) go(ministryTab(groupId, value))
           }}>
-          {title}{value === 'applications' && pending.length > 0 && <span className="md-count">{pending.length}</span>}
+          {title}{value === 'openings' && places > 0 && <span className="md-count" aria-label={places + ' places open'}>{places}</span>}
+          {value === 'applications' && pending.length > 0 && <span className="md-count">{pending.length}</span>}
         </a>)}
       </nav>
       {group && groups.length > 1 && picker}
@@ -100,10 +110,16 @@ function MinistryWorkspace({ path }: { path: string }) {
     {group && group.status === 'active' && manager && current === 'schedule' && !assigned && desk.events.length > 0 &&
       desk.volunteers.some(row => row.ministryId === group.id && row.status === 'active') && <Button className="md-jump" tone="secondary"
       onClick={() => document.querySelector<HTMLSelectElement>('.md-planner select')?.focus()}>Schedule service ↓</Button>}
-    {group && pending.length > 0 && current !== 'applications' && manager && <div className="md-callout">
+    {group && pending.length > 0 && !['applications','openings'].includes(current) && manager && <div className="md-callout">
       <Link href={teamPath(group.id) + '/applications'}>{pending.length} {pending.length === 1 ? 'application needs' : 'applications need'} review →</Link>
     </div>}
-    {current === 'schedule' && <div className={'md-layout' + (assigned ? ' md-plan-first' : '')}>
+    {current === 'openings' && manager && <OpeningBoard desk={desk} group={group} creating={id === 'new'}/>}
+    {current === 'schedule' && !manager && <VolunteerOpenings teamId={group?.id}/>}
+    {current === 'schedule' && exploring && <Panel title="Interested in serving?">
+      <p>Tell the {group.name} team what you enjoy and when you’re free. You’ll choose which dates to accept.</p>
+      <Link href={ministryTab(group.id,'applications')}>Share your availability →</Link>
+    </Panel>}
+    {current === 'schedule' && !exploring && <div className={'md-layout' + (assigned ? ' md-plan-first' : '')}>
       {assigned && planner}
       <Coverage desk={desk} group={group}/>
       {!group ? <TeamCatalog desk={desk}/> : !assigned && planner}
@@ -113,6 +129,8 @@ function MinistryWorkspace({ path }: { path: string }) {
       <div><Applications group={group} desk={desk}/></div>
       {!group ? <TeamCatalog desk={desk}/> : welcome && planner}
     </div>}
+    {group && current === 'details' && manager && group.status === 'active' && can(context,'communications.manage') &&
+      <div className="md-callout"><Link href={'/communications/team/' + group.id + '/compose'}>Message the team →</Link> Review the active roster before sending.</div>}
     {group && current === 'details' && <Settings group={group} desk={desk}/>}
   </>
 }

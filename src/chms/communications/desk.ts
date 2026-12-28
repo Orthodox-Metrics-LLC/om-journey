@@ -4,7 +4,7 @@ import { AUDIENCE_KINDS, COMMUNICATION_CHANNELS } from '../modules/communication
 
 export interface Audience { channel: string; audienceKind: string; audienceId: string }
 export interface Draft extends Audience { title: string; body: string; sendAt: string }
-export type Start = { type: 'bulletin'; issue?: Pick<Draft, 'title' | 'body'> } | { type: 'template' | 'copy'; row: ChmsRow }
+export type Start = { type:'ministry'; ministryId:string } | { type: 'bulletin'; issue?: Pick<Draft, 'title' | 'body'> } | { type: 'template' | 'copy'; row: ChmsRow }
 export type Source = Pick<Draft, 'title' | 'body' | 'channel'>
 export const channels: Record<string, string> = {
   announcement: 'Parish announcement', ministry_announcement: 'Ministry announcement',
@@ -41,6 +41,7 @@ export function startDraft(context: ChmsContext, start?: Start): Draft {
     audienceKind: leader ? 'ministry' : 'all', audienceId: leader ? context.ministryId : '',
   }
   if (!start) return draft
+  if (start.type === 'ministry') return {...draft,channel:'ministry_announcement',audienceKind:'ministry',audienceId:start.ministryId}
   if (start.type === 'bulletin') return {
     ...draft, channel: 'bulletin', title: start.issue?.title ?? '', body: start.issue?.body ?? '',
   }

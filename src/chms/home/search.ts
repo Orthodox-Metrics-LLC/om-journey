@@ -1,4 +1,5 @@
 import { can, type ChmsContext, type ChmsState } from '../core'
+import { activityTerms } from '../ministries/activities'
 import { familySearch } from '../family/welcome'
 import { checkInOpen, eventSpan } from '../modules/event-calendar'
 import { isOffice, personLabel, shortDate, upcomingEvents } from './day'
@@ -101,7 +102,7 @@ export function searchParish(state: ChmsState, context: ChmsContext, query: stri
     })
   }
   if (can(context,'ministries.read')) for (const group of c.ministries) {
-    if (local(group) && group.status === 'active') rows.push({ symbol: 'ministries', label: group.name, group: 'Ministry', path: '/ministries/' + group.id })
+    if (local(group) && group.status === 'active') rows.push({ symbol: 'ministries', label: group.name, group: 'Ministry', path: '/ministries/' + group.id, terms: activityTerms(group) })
   }
   const tokens = search.split(' ')
   const matches = rows.filter(item => {

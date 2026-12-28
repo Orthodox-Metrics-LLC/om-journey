@@ -1,16 +1,19 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
-import { useChms } from '../api'
+import { requestId, useChms } from '../api'
 import type { ChmsRow } from '../core'
 import { applicationPath, assignmentPath } from '../home/day'
 import { ActionForm, Button, Field, go, Link, Notice, Panel, StatusBadge, type FieldSpec } from '../ui'
+import { OfferedService } from './VolunteerOpenings'
+import { needed, remaining, offerDetails } from './openings'
+import { activityTerms } from './activities'
 import { filterVolunteers, mediumDate, personName, teamPath, type MinistryDesk } from './desk'
 
 type Props = { desk: MinistryDesk; group?: ChmsRow }
 
 export function TeamCatalog({ desk }: Props) {
   const [search, query] = useState('')
-  const results = desk.groups.filter(row => [row.name, row.description, personName(desk.people.get(row.leaderPersonId))]
+  const results = desk.groups.filter(row => [row.name, row.description, activityTerms(row), personName(desk.people.get(row.leaderPersonId))]
     .join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   return <Panel title={desk.leader ? 'Your ministry' : 'Ministries'} className="md-catalog" action={<small>{results.length} of {desk.groups.length}</small>}>
     {desk.groups.length > 1 && <Field type="search" label="Search ministries" placeholder="Name, purpose or leader" value={search} onChange={e => query(e.target.value)}/>}
@@ -18,9 +21,11 @@ export function TeamCatalog({ desk }: Props) {
       const active = desk.volunteers.filter(row => row.ministryId === group.id && row.status === 'active')
       const open = desk.duties.filter(duty => duty.group.id === group.id && duty.upcoming)
       const pending = desk.applications.filter(row => row.ministryId === group.id && row.status === 'pending')
+      const places = remaining(group)
       return <Link key={group.id} href={teamPath(group.id)} className="md-team">
         <span><strong>{group.name}</strong>
-          <small>{desk.manager ? active.length + ' active' : active.length ? 'Member' : 'View ministry'} · {open.length} upcoming
+          <small>{desk.manager ? active.length + ' active' : active.length ? 'Member' : 'View ministry'}{places > 0 ?
+            ' · ' + needed(places) : desk.manager || active.length > 0 ? ' · ' + open.length + ' upcoming' : ''}
             {pending.length > 0 && ' · ' + pending.length + ' pending'}</small>
           {(search.trim() || !desk.manager || desk.leader) && <small>{group.description}</small>}
         </span>
@@ -131,16 +136,22 @@ export function Roster({ desk, group }: Props) {
 }
 
 function Application({ row, desk, onApproved }: { row: ChmsRow; desk: MinistryDesk; onApproved?: (row: ChmsRow) => void }) {
-  const { command, busy } = useChms()
+  const { command, busy, state } = useChms()
+  const receipt = useRef({key:'',decision:''})
   const [declining, confirm] = useState(false)
   const [error, fail] = useState('')
   const person = personName(desk.people.get(row.personId))
   const group = desk.teams.get(row.ministryId)!
+  const position = offerDetails(state,row)?.position
+  const full = row.openingId && (!position?.available || !position.remaining)
+  const existing = desk.volunteers.some(v => v.ministryId === group.id && v.personId === row.personId && v.status === 'active')
+  const duty = row.assignmentId && desk.duties.find(item => item.row.id === row.assignmentId && item.group.id === group.id)
   const review = async (decision: 'approve' | 'decline') => {
     fail('')
     try {
-      await command('ministries.reviewApplication', { id: row.id, decision })
-      if (decision === 'approve') onApproved?.(row)
+      if (receipt.current.decision !== decision) receipt.current = {key:requestId(),decision}
+      const result = await command('ministries.reviewApplication', { id: row.id, decision },receipt.current.key)
+      if (decision === 'approve') onApproved?.(result.record || row)
       confirm(false)
     }
     catch (reason) { fail(reason instanceof Error ? reason.message : 'Could not review the application.') }
@@ -150,17 +161,25 @@ function Application({ row, desk, onApproved }: { row: ChmsRow; desk: MinistryDe
       <div><strong>{person}</strong><small><Link href={teamPath(group.id)}>{group.name}</Link> · {mediumDate(row.reviewedDate || row.submittedDate)}</small></div>
       <StatusBadge value={row.status} size="sm"/>
     </div>
+    <OfferedService row={row}/>
     <p>{row.availability}</p>
+    {duty && <Link href={assignmentPath(duty.row)}>View service assignment →</Link>}
     {desk.manager && row.status === 'pending' && <>
+      {!desk.people.has(row.personId) && <small>Confirm this person with the parish office before approving.</small>}
+      {row.openingId && (full ?
+        <p>{position?.available ? 'All places are reserved. Wait for a place to reopen or decline the offer.' :
+          'This opening is no longer available for approval.'}</p> :
+        <p>{needed(position!.remaining)}. {existing ? 'Keeps their current availability.' : 'Adds this volunteer to the roster.'}
+          {' '}The volunteer chooses whether to accept the invitation.</p>)}
       <div className="md-actions">
-        <Button size="sm" busy={busy} onClick={() => void review('approve')}>Approve</Button>
+        <Button size="sm" busy={busy} disabled={!!full} onClick={() => void review('approve')}>{row.openingId ? 'Approve & invite' : 'Approve'}</Button>
         <Button size="sm" tone="quiet" disabled={busy} onClick={() => { fail(''); confirm(true) }}>Decline</Button>
       </div>
       {error && !declining && <Notice tone="danger">{error}</Notice>}
-      <ConfirmDialog title="Decline this application?" open={declining} busy={busy} description={person + ' will stay off the ' + group.name + ' roster.'}
+      <ConfirmDialog title="Decline this application?" open={declining} busy={busy} description={existing ? 'The current membership and assignments stay in place.' : person + ' will stay off the ' + group.name + ' roster.'}
         onConfirm={() => review('decline')} onCancel={() => { confirm(false); fail('') }} error={error} confirmLabel="Decline application"/>
     </>}
-    {desk.manager && row.status === 'approved' && desk.volunteers.some(v => v.ministryId === group.id && v.personId === row.personId && v.status === 'active') &&
+    {desk.manager && !row.openingId && row.status === 'approved' && desk.volunteers.some(v => v.ministryId === group.id && v.personId === row.personId && v.status === 'active') &&
       <Link href={teamPath(group.id) + '/schedule/' + row.personId}>Schedule this volunteer →</Link>}
   </article>
 }
@@ -182,7 +201,7 @@ export function ApplicationReview({desk,group,id}:{desk:MinistryDesk;group:ChmsR
     </nav>
     <h1>{name}</h1>
     <Panel title="Volunteer application">
-      {application.status === 'pending' && <p className="chms-intro">Approving adds this volunteer and their availability to the {group.name} roster.</p>}
+      {!application.openingId && application.status === 'pending' && <p className="chms-intro">Approving adds this volunteer and their availability to the {group.name} roster.</p>}
       <Application row={application} desk={desk}/>
       <div className="md-line">
         <Link href={url}>All applications</Link>
@@ -209,11 +228,14 @@ export function Applications({ desk, group }: Props) {
   ]
   return <>
     <Panel title={desk.manager ? 'Applications to review' : 'My applications'} action={<small>{pending.length} pending</small>}>
-      {desk.manager && approved && desk.volunteers.some(v => v.ministryId === approved.ministryId && v.personId === approved.personId && v.status === 'active') &&
+      {desk.manager && approved?.assignmentId && <Notice tone="success" onDismiss={() => setApproved(undefined)}>
+        Invitation ready in My Parish. <Link href={teamPath(approved.ministryId) + '/assignments/' + approved.assignmentId}>View assignment →</Link>
+      </Notice>}
+      {desk.manager && approved && !approved.openingId && desk.volunteers.some(v => v.ministryId === approved.ministryId && v.personId === approved.personId && v.status === 'active') &&
         <Notice tone="success" onDismiss={() => setApproved(undefined)}>{personName(desk.people.get(approved.personId))} joined {desk.teams.get(approved.ministryId)?.name}.{' '}
           <Link href={teamPath(approved.ministryId) + '/schedule/' + approved.personId}>Plan a first shift →</Link>
         </Notice>}
-      {desk.manager && !!pending.length && <p>Approving adds the volunteer and their availability to the active roster.</p>}
+      {desk.manager && pending.some(row => !row.openingId) && <p>Approving a general application adds the volunteer and their availability to the active roster.</p>}
       {pending.map(row => <Application row={row} desk={desk} key={row.id} onApproved={setApproved}/>)}
       {!pending.length && <p>No applications awaiting review.</p>}
       {!!past.length && <details className="md-past">
@@ -242,9 +264,9 @@ export function Settings({ group, desk }: { group: ChmsRow; desk: MinistryDesk }
       leaderPersonId: group.leaderPersonId, announcement: group.announcement, references: docs.map(doc => doc.label + ' | ' + doc.reference).join('\n') }}
       fields={[
         { key: 'name', label: 'Name', required: true },
-        { key: 'description', label: 'Purpose', kind: 'textarea', required: true },
+        { key: 'description', label: 'Purpose', kind: 'textarea', help: 'Anyone browsing parish ministries can see the name and purpose.', required: true },
         ...(!desk.leader ? [{ key: 'leaderPersonId', label: 'Leader', required: true, options: desk.options }] : []),
-        { key: 'announcement', label: 'Ministry announcement', kind: 'textarea', help: 'Saved here. No email or text will be sent.' },
+        { key: 'announcement', label: 'Team note', kind: 'textarea', help: 'Visible to the active roster and authorized ministry staff. No one is messaged.' },
         { key: 'references', label: 'Document references', kind: 'textarea', help: 'One per line, up to ten. Enter a label, then | and an existing reference ID.' },
       ]} onSubmit={values => {
         const documentReferences = String(values.references ?? '').split(/\r?\n/).filter(line => line.trim()).map(line => {

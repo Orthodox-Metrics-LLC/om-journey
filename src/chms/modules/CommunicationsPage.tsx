@@ -1,7 +1,7 @@
 import { lazy, useEffect, useState } from 'react'
 import { useChms } from '../api'
 import { can } from '../core'
-import { Button, go } from '../ui'
+import { Button, go, Link, Notice } from '../ui'
 import { Campaigns, DeliveryHistory } from '../communications/Campaigns'
 import Composer from '../communications/Composer'
 import { Inbox, Preferences, Templates } from '../communications/Library'
@@ -23,18 +23,24 @@ function sectionFor(path: string): View {
 }
 
 export default function CommunicationsPage({ path = '/communications' }: { path?: string }) {
-  const { context } = useChms()
+  const { state, context } = useChms()
   const bulletin = path.match(/^\/communications\/bulletin(?:\/([^/]+))?$/)
   const sunday = bulletin && canPrepareWeek(context) ? issueSunday(bulletin[1]) : undefined
-  return <Desk key={context.actorId} section={sectionFor(path)} sunday={sunday}/>
+  const target = path.match(/^\/communications\/team\/([^/]+)\/compose$/)?.[1]
+  if (path.startsWith('/communications/team/') && (!target || !can(context,'communications.manage') ||
+    !state.collections.ministries.some(row => row.id === target && row.tenantId === context.tenantId &&
+      row.status === 'active' && (context.role !== 'ministry_leader' || row.leaderPersonId === context.personId && row.id === context.ministryId)))) {
+    return <Notice title="Team unavailable"><Link href="/communications">Return to communications</Link></Notice>
+  }
+  return <Desk key={context.actorId + (target || '')} section={sectionFor(path)} sunday={sunday} team={target}/>
 }
 
-function Desk({ section, sunday }: { section: View; sunday?: string }) {
+function Desk({ section, sunday, team }: { section: View; sunday?: string; team?:string }) {
   const { state, context, clearNotice, busy } = useChms()
   const manager = can(context, 'communications.manage')
   const available = (Object.keys(sections) as View[]).filter(view => manager || ['inbox','history','preferences'].includes(view))
   const active = available.includes(section) ? section : 'inbox'
-  const [start, seed] = useState<Start>()
+  const [start, seed] = useState<Start | undefined>(() => team ? {type:'ministry',ministryId:team} : undefined)
   const [campaign, setCampaign] = useState('')
   const records = state.collections.messages.filter(row => row.ownerActorId && (context.role !== 'ministry_leader' || row.ownerActorId === context.actorId))
   const drafts = records.filter(row => row.status === 'draft').length

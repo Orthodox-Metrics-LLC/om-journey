@@ -56,9 +56,11 @@ export function Planner({ desk, group, person = '' }: { desk: MinistryDesk; grou
       </Notice>}
       <form className="md-form" onChange={() => { setError(''); setSaved(undefined) }} onSubmit={e => { e.preventDefault(); void schedule() }}>
         <Field label="Active roster volunteer" kind="select" required value={volunteer}
-          options={active.map(row => ({ value: row.personId, label: personName(desk.people.get(row.personId)) + ' (' + row.personId + ')' }))}
+          options={active.map((row,index) => ({ value: row.personId, label: desk.people.has(row.personId) ?
+            personName(desk.people.get(row.personId)) + ' (' + row.personId + ')' : 'Protected parish identity · Roster entry ' + (index + 1) }))}
           placeholder="Choose a volunteer" onChange={e => setVolunteer(e.target.value)}/>
-        {selected ? <div className="md-availability"><strong>{selected.roleLabel}</strong><p>{selected.availability}</p></div> :
+        {selected ? <div className="md-availability"><strong>{selected.roleLabel}</strong><p>{selected.availability}</p>
+          {!desk.people.has(selected.personId) && <small>Confirm this volunteer with the parish office before assigning a date.</small>}</div> :
           <Link className="md-hint" href={teamPath(group.id) + '/volunteers'}>Find someone by role or availability →</Link>}
         <Field label="Shared parish event" kind="select" required value={eventId} placeholder="Choose a date and event"
           options={desk.events.map(item => ({

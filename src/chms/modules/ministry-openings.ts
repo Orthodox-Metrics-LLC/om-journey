@@ -13,6 +13,7 @@ interface Role {
 interface StoredRole extends Role {
   // Keep a rescheduled service from silently inheriting earlier offers.
   postedFor: string
+  postedUntil?: string
 }
 export interface MinistryOpening extends Role {
   available: boolean
@@ -87,7 +88,7 @@ export function ministryOpenings(state: ChmsState, context: ChmsContext) {
     const {id, eventId, roleLabel, needed, description, status} = role
     const date = canRecruitForEvent(event) ? ministryEventDate(event, state.settings.timezone) : ''
     const {confirmed, pending, cover} = counts.get(key(group.id, eventId, date, roleLabel)) ?? {confirmed: 0, pending: 0, cover: 0}
-    const available = group.status === 'active' && status === 'open' && !!date && role.postedFor === startOf(event)
+    const available = group.status === 'active' && status === 'open' && !!date && role.postedFor === startOf(event) && role.postedUntil === event.end
     return {id, eventId, roleLabel, needed, description, status, available, confirmed, pending, cover,
       remaining: Math.max(0, needed - confirmed - pending - cover)}
   }
@@ -109,6 +110,10 @@ export function ministryOpenings(state: ChmsState, context: ChmsContext) {
       const event = events.get(text(payload.eventId, 'Service', true, 100))
       if (!event) throw new ChmsError(403, 'This service is outside your permitted event scope.')
       if (!canRecruitForEvent(event)) throw new ChmsError(409, 'Choose a future published public event.')
+      if ('expectedStart' in payload && payload.expectedStart !== startOf(event) ||
+          'expectedEnd' in payload && payload.expectedEnd !== event.end) {
+        throw new ChmsError(409, 'The service time changed. Refresh the calendar before posting this role.')
+      }
       const roleLabel = publicText(payload.roleLabel, true)
       const description = publicText(payload.description ?? '')
       const needed = payload.needed
@@ -122,7 +127,7 @@ export function ministryOpenings(state: ChmsState, context: ChmsContext) {
       const ids = new Set(rows(state, 'ministries', context).flatMap(group => postings(group).map(item => item.id)))
       let index = ids.size + 1
       while (ids.has('mop' + index)) index++
-      const role: StoredRole = {id:'mop' + index, eventId:event.id, roleLabel, needed, description, status:'open', postedFor:startOf(event)}
+      const role: StoredRole = {id:'mop' + index, eventId:event.id, roleLabel, needed, description, status:'open', postedFor:startOf(event), postedUntil:event.end}
       requireRoom(group, role, event)
       group.openings = [...current, role]
       return role.id

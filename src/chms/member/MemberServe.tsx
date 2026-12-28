@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
 import { type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
+import { OfferedService, VolunteerOpenings } from '../ministries/VolunteerOpenings'
+import { postedRoles } from '../ministries/openings'
+import { useProtectDraft } from '../useProtectDraft'
+import { activityTerms } from '../ministries/activities'
 import { dayText, matchesSearch } from '../modules/event-calendar'
 import { portalApplicationPayload, portalSummary } from '../modules/portal'
 import { currentDuties } from './member-week'
@@ -10,7 +14,8 @@ import { Invitation } from './MemberHome'
 
 interface Draft { group: string; original: string; value: string }
 const discard = () => window.confirm('Discard your availability changes?')
-const matches = (row: ChmsRow, term: string) => matchesSearch(term,[row.name,row.description,row.announcement])
+const matches = (row: ChmsRow, term: string) => matchesSearch(term,[row.name,row.description,row.announcement,activityTerms(row),
+  ...postedRoles(row).flatMap(position => position.available && position.remaining ? [position.roleLabel,position.description] : [])])
 const focus = (element?: HTMLElement | null) => {
   if (!element) return
   element.focus({preventScroll:true})
@@ -40,14 +45,7 @@ export default function MemberServe() {
 
   // There is one editor for this whole page. Changing a search must never
   // leave an invisible form with its own unsaved-changes dialog.
-  useEffect(() => {
-    if (!dirty) return
-    const leave = (e: Event) => { if (!e.defaultPrevented && (busy || !discard())) e.preventDefault() }
-    const unload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
-    window.addEventListener('omj:before-route',leave)
-    window.addEventListener('beforeunload',unload)
-    return () => { window.removeEventListener('omj:before-route',leave); window.removeEventListener('beforeunload',unload) }
-  },[dirty,busy])
+  useProtectDraft(dirty,dirty && busy,'Discard your availability changes?')
   useEffect(() => {
     if (draft?.group) focus(editor.current?.querySelector('textarea'))
   },[draft?.group])
@@ -107,7 +105,9 @@ export default function MemberServe() {
     </article>
   }
 
-  return <div className="member-columns member-serve">
+  return <>
+    {!query.trim() && <VolunteerOpenings beforeOffer={close}/>}
+    <div className="member-columns member-serve">
     <div>
       <Panel title="My assignments" action={<Button tone="quiet" onClick={() => focus(finder.current?.querySelector('input'))}>Find a ministry</Button>}>
         {duties.map(({row,event}) => <Invitation key={row.id} row={row} event={event} query={query}/>)}
@@ -125,6 +125,7 @@ export default function MemberServe() {
         {summary.applications.slice().reverse().map(row => <article className="member-booking" key={row.id} tabIndex={-1} data-application={row.ministryId}>
           <div className="member-row"><strong>{nameOf(state.collections.ministries.find(group => group.id === row.ministryId))}</strong>
             <StatusBadge value={row.status} label={row.status === 'pending' ? 'Awaiting review' : undefined}/></div>
+          <OfferedService row={row}/>
           <p>{row.availability}</p>
           {row.status === 'pending' && <small>Your offer is awaiting review. No dates are booked.</small>}
         </article>)}
@@ -138,6 +139,7 @@ export default function MemberServe() {
           <span role="status">{visible.length} {visible.length === 1 ? 'ministry' : 'ministries'} to explore</span>
           {query && <Button tone="quiet" aria-label="Clear ministry search" onClick={() => { search(''); focus(finder.current?.querySelector('input')) }}>Clear</Button>}
         </div>
+        {query.trim() && <VolunteerOpenings query={query} beforeOffer={close}/>}
         {query.trim() && known.map(row => <button type="button" className="member-team-match" key={row.id}
           onClick={() => show(row,pending.has(row.id))}>
           <span><strong>{row.name}</strong><small>{pending.has(row.id) ? 'Awaiting review · My applications' : 'On the team · My ministries'}</small></span>
@@ -147,5 +149,6 @@ export default function MemberServe() {
         {(pinned ? [pinned, ...visible] : visible).map(offer)}
       </Panel>
     </div>
-  </div>
+    </div>
+  </>
 }

@@ -106,7 +106,7 @@ try {
   await button('Schedule service').click()
   assert.equal(await field('Active roster volunteer').inputValue(), 'p071')
   await link('Team details').click()
-  await field('Ministry announcement').fill('Check the entrance table.')
+  await field('Team note').fill('Check the entrance table.')
   await field('Document references').fill('Welcome guide | GUIDE/01')
   await posted('ministries.update', button('Save ministry details'))
   await page.getByText('GUIDE/01', { exact: true }).waitFor()

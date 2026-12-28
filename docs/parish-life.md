@@ -76,6 +76,18 @@ On the current unfiltered day or week, a single event in progress has its own **
 
 As secretary at the Wednesday gathering, choose **Register walk-in**. Find an existing guest or select **Welcome a new family**. The household is saved separately so you can choose who is attending. Confirm the seats, then verify the whole party has arrived before checking them in. A full event keeps a family together on the waitlist. The selection lasts only for this handoff. A reload opens a clean desk.
 
+## Ask for help with one service
+
+As parish administrator, open **Ministries & Volunteers → Hospitality → Post an opening**. Choose **Thanksgiving parish supper**, set the role to “Welcome table host” and ask for one person. Use a short description without names or contact details. The role and date appear in **My Parish → Serve**. Team notes and documents stay with the active roster and authorized managers.
+
+In a second tab, choose the parishioner preview. Search for “welcome” and choose **I can help**. Review the event and send an offer. It remains private to the applicant and ministry staff. The roster and calendar stay unchanged until approval. The same search understands common activities such as “sing” and “bake”.
+
+Return to **Hospitality → Openings** with the administrator preview. Open **Review 1 offer**, then **Approve & invite**. The volunteer joins the roster and gets a pending invitation. In **My Parish → Serve**, choose **I can serve**. Reopen the listing to verify the confirmation. Closing it leaves existing duties intact.
+
+The target is the total for that team, event, date and role. Confirmed volunteers, invitations and requests for cover reserve places. A leader can schedule additional volunteers directly. Changed service times stop new offers and approvals until the leader posts a new listing.
+
+For a note to the roster, use **Team details → Message the team**. This starts a draft with that ministry already selected. Review the audience before simulating delivery. A missing or out-of-scope team cannot open this draft.
+
 ## Fill a vacancy and prepare the bulletin
 
 In **Ministries & Volunteers**, open a waiting assignment. Record the volunteer’s decline and return to **Need cover**. The new volunteer receives a separate pending assignment. Verify the replacement before treating the duty as filled. When creating a rota, check the proposed dates and resolve any conflicts before saving.
@@ -110,6 +122,8 @@ For a memorial already submitted by a household, open its existing request in Fa
 
 For a scheduled Sunday memorial, open **Prepare for Sunday**, select the service date and choose **Review cemetery visits**. Select the confirmed graves to include. Requests without a current household link or a confirmed placement stay in the review list. A corrected placement requires another review. The public Sunday printout omits this list.
 
+Before printing, starting a visit or resuming on a phone, the app checks the current service and grave details again. Use the in-app print action. Browser print shortcuts show a neutral page. A cancellation, withdrawn link or changed placement requires another review.
+
 For a visit on foot, open the visit sheet and choose **Start visit**. Confirmed graves are grouped by section, row and plot. No route or grave is inferred. Staff can skip, mark, undo and review stops. Names without a confirmed grave stay on the sheet for review. **Hide names** covers the guide and directory. Returning to the app checks the source again before allowing a resume. A failed check keeps personal information hidden. Visit marks stay in the open dialog and disappear when closed. They never update OM Cemetery or household records.
 
 On the St. George or Holy Cross examples choose **View section plan**, then **Zoom in**. The cross follows the selected physical marker. The section entrance is at the bottom. The drawings are fictional, contain no information about other occupants and give no directions. Other locations can have a verified written placement without a drawing. If the interment and marker disagree, the office must check OM Cemetery before including that stop. Moving a marker invalidates a visit mark at its earlier position.
@@ -134,4 +148,4 @@ Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment`, `pnpm t
 
 ## Design references
 
-The design exploration included [Planning Center follow-up workflows](https://help.planningcenter.com/en/139207-common-workflows.html), [Breeze person entry](https://support.breezechms.com/hc/en-us/articles/27415611080215-Add-People), [Breeze giving workflows](https://support.breezechms.com/hc/en-us/articles/360001194134-Adding-Giving-Transactions), [ChurchTrac’s digital bulletin](https://www.churchtrac.com/blog/how-to-make-a-digital-church-bulletin), [ChurchTrac task automation](https://www.churchtrac.com/support/settings/task-automations) and [Parish Data for Greek Orthodox ministries](https://www.acstechnologies.com/parish-data/ministries/greek-orthodox/). The [Orthodox Church in America on remembrance](https://www.oca.org/questions/deathfunerals/prayers-for-the-departed) provides background for suggested dates. Local practice and the priest's decision govern the service.
+The design exploration included [Breeze volunteer invitations](https://support.breezechms.com/hc/en-us/articles/360022586233-Volunteer-Management-Invite-Mode), [Planning Center follow-up workflows](https://help.planningcenter.com/en/139207-common-workflows.html), [Breeze person entry](https://support.breezechms.com/hc/en-us/articles/27415611080215-Add-People), [Breeze giving workflows](https://support.breezechms.com/hc/en-us/articles/360001194134-Adding-Giving-Transactions), [ChurchTrac’s digital bulletin](https://www.churchtrac.com/blog/how-to-make-a-digital-church-bulletin), [ChurchTrac task automation](https://www.churchtrac.com/support/settings/task-automations) and [Parish Data for Greek Orthodox ministries](https://www.acstechnologies.com/parish-data/ministries/greek-orthodox/). The [Orthodox Church in America on remembrance](https://www.oca.org/questions/deathfunerals/prayers-for-the-departed) provides background for suggested dates. Local practice and the priest's decision govern the service.

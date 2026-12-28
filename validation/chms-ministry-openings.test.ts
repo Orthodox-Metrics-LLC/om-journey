@@ -331,3 +331,18 @@ test('serialized API approvals for the last position persist one invitation, inc
     await rm(directory,{recursive:true,force:true})
   }
 })
+
+test('an edited end time blocks a stale post, offer and approval without changing the volunteer roster', () => {
+  const state = fixture()
+  const times = {expectedStart:service(state).start,expectedEnd:service(state).end}
+  const posted = open(state,times)
+  const offered = offer(posted.state,posted.result.openingId)
+  const edited = offered.state
+  service(edited).end = new Date(Date.parse(times.expectedEnd) + 3600000).toISOString()
+  assert.equal(openings(edited).length,0)
+  rejects(() => open(edited,{...times,roleLabel:'Reader'}),409)
+  rejects(() => offer(edited,posted.result.openingId,other),409)
+  rejects(() => approve(edited,offered.result.record!.id),409)
+  assert.equal(edited.collections.volunteers.length,state.collections.volunteers.length)
+  assert.equal(edited.collections.assignments.length,state.collections.assignments.length)
+})
