@@ -3,6 +3,7 @@ import { can, DEMO_DATE, type ChmsRow } from '../core'
 import { useChms } from '../api'
 import { Button, Grid, Link, Panel, PersonName, StatusBadge, go } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
+import { canPrepareWeek, issueSunday, weekPath } from '../communications/week'
 import { dayText, shiftDay } from '../modules/event-calendar'
 import { assignmentPath, comingSunday, human, isOffice, parishEventTime, sundayPlan } from './day'
 
@@ -32,8 +33,7 @@ export default function Sunday({ path }: { path: string }) {
   const { state, context } = useChms()
   const first = comingSunday()
   const match = path.match(/^\/parish\/sunday\/(\d{4}-\d{2}-\d{2})$/)?.[1]
-  const parsed = new Date(match + 'T12:00:00Z')
-  const day = match && parsed.getUTCDay() === 0 && parsed.toISOString().slice(0,10) === match && match >= first && match <= shiftDay(first, 364) ? match : first
+  const day = issueSunday(match)
   const { events, team, approved, requested } = sundayPlan(state, context, day)
   const zone = state.settings.timezone
   const confirmed = team.filter(row => ['accepted', 'completed'].includes(row.status)).length
@@ -54,6 +54,7 @@ export default function Sunday({ path }: { path: string }) {
     <div className="parish-sunday-heading">
       <div><h1>Prepare for Sunday</h1><p>{state.settings.parishName} · {zone.replaceAll('_', ' ')}</p></div>
       <div className="sunday-print-options sunday-private">
+        {canPrepareWeek(context) && <Button tone="secondary" onClick={() => go(weekPath(day))}>Prepare bulletin</Button>}
         <Button icon={<ChmsIcon name="print"/>} onClick={() => window.print()}>Print service plan</Button>
         <label><input type="checkbox" checked={details} aria-describedby="sunday-print-scope"
           onChange={event => includeDetails(event.target.checked)}/>Include private details</label>

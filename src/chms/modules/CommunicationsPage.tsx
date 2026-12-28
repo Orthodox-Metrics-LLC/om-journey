@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { useChms } from '../api'
 import { can } from '../core'
 import { Button, go } from '../ui'
@@ -6,7 +6,10 @@ import { Campaigns, DeliveryHistory } from '../communications/Campaigns'
 import Composer from '../communications/Composer'
 import { Inbox, Preferences, Templates } from '../communications/Library'
 import { isFuture, type Start } from '../communications/desk'
+import { canPrepareWeek, issueSunday } from '../communications/week'
 import '../communications/desk.css'
+
+const WeeklyBulletin = lazy(() => import('../communications/WeeklyBulletin'))
 
 const sections = {
   inbox: 'Inbox', compose: 'Compose', campaigns: 'Campaigns & queue',
@@ -21,10 +24,12 @@ function sectionFor(path: string): View {
 
 export default function CommunicationsPage({ path = '/communications' }: { path?: string }) {
   const { context } = useChms()
-  return <Desk key={context.actorId} section={sectionFor(path)}/>
+  const bulletin = path.match(/^\/communications\/bulletin(?:\/([^/]+))?$/)
+  const sunday = bulletin && canPrepareWeek(context) ? issueSunday(bulletin[1]) : undefined
+  return <Desk key={context.actorId} section={sectionFor(path)} sunday={sunday}/>
 }
 
-function Desk({ section }: { section: View }) {
+function Desk({ section, sunday }: { section: View; sunday?: string }) {
   const { state, context, clearNotice, busy } = useChms()
   const manager = can(context, 'communications.manage')
   const available = (Object.keys(sections) as View[]).filter(view => manager || ['inbox','history','preferences'].includes(view))
@@ -40,11 +45,12 @@ function Desk({ section }: { section: View }) {
     if (active !== 'history') setCampaign('')
   }, [active])
   function open(view: View, from?: Start, id = '') {
-    if (busy || view === active) return
+    if (busy || (!sunday && view === active)) return
     go('/communications/' + view, () => { clearNotice(); seed(from); setCampaign(id); return true })
   }
   const compose = (from?: Start) => open('compose', from)
   const history = (id: string) => open('history', undefined, id)
+  if (sunday) return <WeeklyBulletin key={sunday} sunday={sunday} write={issue => compose({ type: 'bulletin', issue })}/>
   return <div className="communications-desk">
     <header className="cd-heading cd-top">
       <div><h1>Communications</h1><p>Simulation only · No real email or text messages are sent.</p></div>

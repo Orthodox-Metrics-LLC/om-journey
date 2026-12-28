@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { DEMO_NOW, type ChmsRow } from '../core'
-import { Button, Field, Notice, Panel } from '../ui'
+import { Button, Field, Link, Notice, Panel } from '../ui'
 import { parishInput, parishInstant } from '../modules/event-calendar'
 import { useAction, useAudience, useUnsaved } from './actions'
 import { audienceOf, audienceOptions, changeChannel, channelOptions, publicDates, references, startDraft, type Draft, type Start } from './desk'
 import { Letter, Reach, Review } from './Review'
+import { canPrepareWeek, weekPath } from './week'
 
 function CalendarInsert({ body, append }: { body: string; append: (text: string) => void }) {
   const { state } = useChms()
@@ -71,7 +72,7 @@ export default function Composer({ start, history }: { start?: Start; history: (
   const [source, setSource] = useState(start)
   const [templateId, setTemplate] = useState(start?.type === 'template' ? start.row.id : '')
   const [savedId, setSaved] = useState('')
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(start?.type === 'bulletin' && !!start.issue)
   const [show, toggle] = useState(false)
   const { busy, error, run, setError } = useAction()
   const check = useAudience(audienceOf(draft))
@@ -148,6 +149,9 @@ export default function Composer({ start, history }: { start?: Start; history: (
               {dirty && <small>Unsaved</small>}
             </div>
             {source?.type === 'copy' && <p>This creates a separate draft. The original message and its schedule stay unchanged.</p>}
+            {draft.channel === 'bulletin' && !dirty && !draft.title && !draft.body && canPrepareWeek(context) &&
+              <p><Link href={weekPath()}>Build a printable bulletin from the public calendar →</Link></p>}
+            {source?.type === 'bulletin' && source.issue && <p>These dates are a copy. Recheck them before simulating delivery.</p>}
             <div className="cd-pair">
               <div>
                 <Field label="Channel" kind="select" options={channelOptions} value={draft.channel}
