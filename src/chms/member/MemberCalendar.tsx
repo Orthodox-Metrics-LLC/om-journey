@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useChms } from '../api'
-import { Button, download, Field, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
+import { Button, Field, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
 import { ChmsError, type ChmsRow, DEMO_NOW, usd } from '../core'
 import { portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine } from './member-week'
@@ -14,8 +14,7 @@ import { bookingGroups } from './bookings'
 import { ChmsIcon } from '../ChmsApp'
 import { RegistrationForm } from '../modules/EventRoster'
 import { matchesSearch, dayText, eventSpan, clockText } from '../modules/event-calendar'
-import { PersonalCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
-import { upcomingCalendarFile } from '../calendar-export/calendar'
+import { ParishCalendarDownload, PersonalCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
 import '../modules/events.css'
 import './bookings.css'
 
@@ -75,7 +74,6 @@ export default function MemberCalendar() {
     .filter(({row}) => row.status === 'accepted' || personalCoverUpdate(row))
   const [query, search] = useState(() => origin && summary.upcoming.some(row => row.id === origin.eventId) ? origin.query ?? '' : '')
   const [id, select] = useState('')
-  const [error,setError] = useState('')
   const [mine,setMine] = useState(origin?.mine ?? false)
   const upcoming = summary.upcoming
   const bookings = summary.registrations
@@ -133,14 +131,6 @@ export default function MemberCalendar() {
     setMine(familyOnly)
     search(term)
   }
-  const exportAll = () => {
-    setError('')
-    try {
-      const file = upcomingCalendarFile(state,context)
-      if (!file) throw new Error('No events are ready to download.')
-      download(file.filename,file.content,'text/calendar;charset=utf-8')
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to create a calendar file.') }
-  }
   return <div className="member-columns">
     <div ref={plans} className="member-plans">
       {sync === 'updated' && <Notice onDismiss={() => setSync('')}>Your booking changed. We refreshed your plans.</Notice>}
@@ -188,11 +178,7 @@ export default function MemberCalendar() {
         <PersonalCalendarDownload/>
         {previous.length > 0 && <details><summary>Past and cancelled bookings ({previous.length})</summary>
           {previous.map(row => <Registration key={row.id} onChanged={verifyPlans} booking={row} event={events.get(row.eventId)}/>)}</details>}
-        <details className="member-export"><summary>Download the parish calendar</summary>
-        <p>All upcoming events visible to you, including private invitations. Keep this file personal.</p>
-        <Button tone="secondary" disabled={!upcoming.length} onClick={exportAll}>Download all upcoming events</Button>
-        {error && <Notice tone="danger">{error}</Notice>}
-        </details>
+        <ParishCalendarDownload/>
       </Panel>}
     </div>
     {(!checking || draft.current) && <div ref={finder} className="member-event-search" style={checking ? {display:'none'} : undefined}>

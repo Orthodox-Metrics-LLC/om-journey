@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyCommand, createState, demoContext, makeRow, projectState, type ChmsState } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
-import { calendarEventFile, personalScheduleFile, upcomingCalendarFile, visibleCalendarFile, type CalendarFile } from '../src/chms/calendar-export/calendar'
+import { calendarEventFile, memberCalendar, personalScheduleFile, upcomingCalendarFile, visibleCalendarFile, type CalendarFile } from '../src/chms/calendar-export/calendar'
 
 const member = demoContext('parishioner'), office = demoContext('administrator')
 const fixture = () => createState(CHMS_MODULES)
@@ -134,9 +134,16 @@ test('all upcoming events respect publication, current invitations and timezone,
   const state = fixture()
   event(state, 'e002').status = 'draft'
   event(state, 'e013').status = 'cancelled'
-  const file = upcomingCalendarFile(projected(state), member)!
+  const ordinary = upcomingCalendarFile(projected(state), member)!
+  assert.equal(ordinary.privateCount,0)
+  assert.doesNotMatch(ordinary.content,/Festival committee briefing|Catechumen class|PRIVATE/)
+  const file = upcomingCalendarFile(projected(state), member, true)!
+  assert.equal(file.privateCount,2)
+  assert.equal(values(file,'STATUS').filter(status => status === 'TENTATIVE').length,2)
+  assert.deepEqual(values(file,'TRANSP'),['TRANSPARENT','TRANSPARENT'])
+  assert.doesNotMatch(ordinary.content,/TENTATIVE|TRANSPARENT/)
   assert.equal(file.filename, 'parish-calendar.ics')
-  assert.deepEqual(file, upcomingCalendarFile(state, member))
+  assert.deepEqual(file, upcomingCalendarFile(state, member, true))
   assert.deepEqual(values(file, 'DTSTART'), [...values(file, 'DTSTART')].sort())
   assert.equal(file.count, values(file, 'SUMMARY').length)
   assert.ok(values(file, 'SUMMARY').includes('Festival committee briefing'))
@@ -226,9 +233,57 @@ test('staff personal calendar respects invitations even when their office can sc
   const staff = projected(state,office)
   registration(staff,meeting.id,'confirmed',[office.personId])
   assert.ok(calendarEventFile(staff,office,meeting.id))
-  assert.ok(!values(upcomingCalendarFile(staff,office)!, 'SUMMARY').includes(meeting.title))
+  assert.ok(!values(upcomingCalendarFile(staff,office,true)!, 'SUMMARY').includes(meeting.title))
   assert.ok(!personalScheduleFile(staff,office)?.content.includes(meeting.title))
-  assert.ok(values(upcomingCalendarFile(projected(state),member)!, 'SUMMARY').includes(meeting.title))
+  assert.ok(values(upcomingCalendarFile(projected(state),member,true)!, 'SUMMARY').includes(meeting.title))
   meeting.invitedPersonIds.push(office.personId)
-  assert.ok(values(upcomingCalendarFile(projected(state,office),office)!, 'SUMMARY').includes(meeting.title))
+  assert.ok(values(upcomingCalendarFile(projected(state,office),office,true)!, 'SUMMARY').includes(meeting.title))
+})
+
+
+test('only a current personal commitment brings a private date into the default parish file', () => {
+  const view = projected(fixture())
+  const invitation = registration(view, 'e015', 'waitlisted')
+  const shift = view.collections.assignments[0]
+  Object.assign(shift, {status:'accepted', eventId:'e012', date:'2026-11-12'})
+  assert.equal(memberCalendar(view,member,'parish').invitations,2)
+  assert.equal(upcomingCalendarFile(view,member)!.privateCount,0)
+  invitation.status = 'confirmed'
+  const ordinary = memberCalendar(view, member,'parish')
+  assert.equal(ordinary.invitations,1)
+  assert.equal(ordinary.file!.privateCount,1)
+  assert.match(ordinary.file!.content,/Catechumen class/)
+  assert.doesNotMatch(ordinary.file!.content,/Festival committee/)
+  shift.date = '2026-11-05'
+  const both = upcomingCalendarFile(view,member)!
+  assert.equal(both.privateCount,2)
+  assert.doesNotMatch(both.content,/TENTATIVE|TRANSPARENT/)
+  assert.deepEqual(both,upcomingCalendarFile(view,member,true))
+  assert.equal(memberCalendar(view,member,'parish').invitations,0)
+  invitation.requiresParticipantReview = true
+  shift.status = 'substitute_requested'
+  assert.equal(upcomingCalendarFile(view,member)!.privateCount,0)
+  assert.equal(personalScheduleFile(view,member),null)
+})
+
+test('a single member download requires a current identity and an explicit projected private invitation', () => {
+  const view = projected(fixture())
+  const privateDate = event(view,'e015')
+  delete privateDate.personallyInvited
+  assert.equal(calendarEventFile(view,member,'e015'),null)
+  assert.doesNotMatch(visibleCalendarFile(view,member)!.content,/Catechumen class/)
+  privateDate.personallyInvited = false
+  assert.equal(calendarEventFile(view,member,'e015'),null)
+  privateDate.personallyInvited = true
+  assert.equal(calendarEventFile(view,member,'e015')!.privateCount,1)
+  for (const change of ['inactive','transferred','removed','inactive household']) {
+    const next = structuredClone(view)
+    const home = next.collections.households.find(row => row.id === member.householdId)!
+    if (change === 'inactive household') home.status = 'inactive'
+    else if (change === 'removed') home.memberIds = ['p249']
+    else next.collections.people.find(row => row.id === member.personId)!.status = change
+    assert.equal(calendarEventFile(next,member,'e001'),null)
+    assert.equal(calendarEventFile(next,member,'e015'),null)
+    assert.equal(upcomingCalendarFile(next,member,true),null)
+  }
 })
