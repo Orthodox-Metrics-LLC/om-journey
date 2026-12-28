@@ -1,3 +1,4 @@
+import { noticesByAuthor } from './notice-authorship'
 import { requestMember } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, updateRow, usd } from '../core'
 import { careField, privateIntake, privateUpdate, schoolRequest } from '../intake/privacy'
@@ -103,8 +104,22 @@ function requireCurrentReview(state: ChmsState, context: ChmsContext, record: Ch
   if (run.personId !== record.personId || run.householdId !== record.householdId ||
     !Array.isArray(run.history) || run.history.length !== expected) fail(INTAKE_CHANGED, 409)
 }
-function history(state: ChmsState, context: ChmsContext, record: ChmsRow, event: string, from: string, notes: string, visibility: 'requester' | 'staff' = 'requester') { const run = runOf(state, context, record); const entry = { sequence: (run.history ?? []).length + 1, at: DEMO_NOW, event, from, to: record.status, actorId: context.actorId, actorRole: context.role, notes, visibility }; run.history = [...(run.history ?? []), entry]; run.status = record.status; run.assigneeRole = record.assigneeRole; run.updatedAt = DEMO_NOW; record.updatedAt = DEMO_NOW; if (visibility === 'requester') notify(run, event, privateIntake(record) ? privateUpdate : notes || `Request ${record.status.replaceAll('_', ' ')}.`, { recipientPersonId: record.requesterPersonId }); if (record.assigneeRole) notify(run, event, `Request ${record.id}: ${event.replaceAll('_', ' ')}.`, { recipientRole: record.assigneeRole }); return run }
-function notify(run: ChmsRow, event: string, message: string, recipient: Record<string, string>) { const list = run.notifications ?? []; run.notifications = [...list, { id: `${run.id}-n${list.length + 1}`, at: DEMO_NOW, event, message, ...recipient, readByActorIds: [] }] }
+function history(state: ChmsState, context: ChmsContext, record: ChmsRow, event: string, from: string, notes: string, visibility: 'requester' | 'staff' = 'requester') {
+  const run = runOf(state, context, record)
+  const entry = { sequence: (run.history ?? []).length + 1, at: DEMO_NOW, event, from, to: record.status, actorId: context.actorId, actorRole: context.role, notes, visibility }
+  run.history = [...(run.history ?? []), entry]
+  run.status = record.status
+  run.assigneeRole = record.assigneeRole
+  run.updatedAt = DEMO_NOW
+  record.updatedAt = DEMO_NOW
+  if (visibility === 'requester') notify(run, entry, privateIntake(record) ? privateUpdate : notes || `Request ${record.status.replaceAll('_', ' ')}.`, { recipientPersonId: record.requesterPersonId })
+  if (record.assigneeRole) notify(run, entry, `Request ${record.id}: ${event.replaceAll('_', ' ')}.`, { recipientRole: record.assigneeRole })
+  return run
+}
+function notify(run: ChmsRow, entry: { event: string; actorId: string }, message: string, recipient: Record<string, string>) {
+  const list = run.notifications ?? []
+  run.notifications = [...list, { id: `${run.id}-n${list.length + 1}`, at: DEMO_NOW, event: entry.event, authorActorId: entry.actorId, message, ...recipient, readByActorIds: [] }]
+}
 function transition(state: ChmsState, context: ChmsContext, record: ChmsRow, next: string, event: string, notes: string) { const from = record.status; updateRow(state, 'submissions', record.id, { status: next }, context); return history(state, context, record, event, from, notes) }
 
 export function validateWorkflowFields(value: unknown): WorkflowField[] {
@@ -196,7 +211,7 @@ function seed(): Partial<Collections> {
     { type: 'memorial', data: { deceasedName: 'Fictional departed parishioner', memorialDate: '2026-11-14', observance: 'Annual', notes: 'Please contact me to confirm the service.' } },
     { type: 'reimbursement', data: { amount: 18750, expenseDate: '2026-11-02', category: 'Supplies', purpose: 'Fictional parish supplies', receiptReference: 'Fictional receipt reference; not an uploaded file' } },
   ]
-  examples.forEach((example, index) => { const form = forms.find(row => row.type === example.type)!; const id = `sub${String(index + 1).padStart(4, '0')}`, runId = `run${String(index + 1).padStart(4, '0')}`; submissions.push(makeRow(id, { formId: form.id, formVersion: 1, formTitle: form.title, formType: form.type, personId: 'p009', householdId: 'h009', requesterPersonId: 'p009', requesterActorId: 'demo-chms:parishioner', status: 'submitted', assigneeRole: form.assigneeRole, data: example.data, schemaSnapshot: form.fields, workflowRunId: runId, reviewDecision: '', reviewReason: '', relatedRecordId: '', relatedCollection: '', completedAt: '' })); const run = makeRow(runId, { submissionId: id, formId: form.id, personId: 'p009', householdId: 'h009', requesterPersonId: 'p009', requesterActorId: 'demo-chms:parishioner', status: 'submitted', assigneeRole: form.assigneeRole, history: [{ sequence: 1, at: DEMO_NOW, event: 'submitted', from: '', to: 'submitted', actorId: 'demo-chms:parishioner', actorRole: 'parishioner', notes: 'Fictional demonstration request submitted.', visibility: 'requester' }], notifications: [] }); notify(run, 'submitted', 'Your request was submitted for staff review.', { recipientPersonId: 'p009' }); notify(run, 'submitted', `New ${form.title} request.`, { recipientRole: form.assigneeRole }); workflowRuns.push(run) })
+  examples.forEach((example, index) => { const form = forms.find(row => row.type === example.type)!; const id = `sub${String(index + 1).padStart(4, '0')}`, runId = `run${String(index + 1).padStart(4, '0')}`; submissions.push(makeRow(id, { formId: form.id, formVersion: 1, formTitle: form.title, formType: form.type, personId: 'p009', householdId: 'h009', requesterPersonId: 'p009', requesterActorId: 'demo-chms:parishioner', status: 'submitted', assigneeRole: form.assigneeRole, data: example.data, schemaSnapshot: form.fields, workflowRunId: runId, reviewDecision: '', reviewReason: '', relatedRecordId: '', relatedCollection: '', completedAt: '' })); const run = makeRow(runId, { submissionId: id, formId: form.id, personId: 'p009', householdId: 'h009', requesterPersonId: 'p009', requesterActorId: 'demo-chms:parishioner', status: 'submitted', assigneeRole: form.assigneeRole, history: [{ sequence: 1, at: DEMO_NOW, event: 'submitted', from: '', to: 'submitted', actorId: 'demo-chms:parishioner', actorRole: 'parishioner', notes: 'Fictional demonstration request submitted.', visibility: 'requester' }], notifications: [] }); notify(run, run.history[0], 'Your request was submitted for staff review.', { recipientPersonId: 'p009' }); notify(run, run.history[0], `New ${form.title} request.`, { recipientRole: form.assigneeRole }); workflowRuns.push(run) })
   return { forms, submissions, workflowRuns }
 }
 const identity = (row: ChmsRow) => ({ id: row.id, tenantId: row.tenantId, createdAt: row.createdAt, updatedAt: row.updatedAt })
@@ -283,12 +298,13 @@ function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
       ...(staff ? { actorId: entry.actorId, actorRole: entry.actorRole } : {}),
     }))
     const updates = requesterUpdates(row, context)
+    const ownNotices = noticesByAuthor(row, context.actorId, 'form')
     result.notifications = (row.notifications ?? []).filter((entry: ChmsRow) =>
       entry.recipientPersonId === context.personId || staff && entry.recipientRole === context.role)
       .map((entry: ChmsRow) => ({ id:entry.id, at:entry.at, event:entry.event,
         message: privateIntake(record) ? privateUpdate : entry.message,
         ...(updates.has(entry) ? { requesterUpdate:true } : {}),
-        read: (entry.readByActorIds ?? []).includes(context.actorId) }))
+        read: ownNotices.has(entry) || (entry.readByActorIds ?? []).includes(context.actorId) }))
     return [result]
   })
   return { forms, submissions, workflowRuns }

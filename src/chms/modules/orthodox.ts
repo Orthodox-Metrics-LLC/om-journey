@@ -1,3 +1,4 @@
+import { noticesByAuthor } from './notice-authorship'
 import { listedMember, requestMember } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
@@ -77,9 +78,9 @@ export function memorialNames(value: unknown): string[] {
   return [...new Set(input.map(name => text(name, 'Name', true, 120)))]
 }
 function touch(row: ChmsRow) { row.updatedAt = DEMO_NOW }
-function notify(record: ChmsRow, recipient: 'family' | 'queue' | 'priest', message: string) {
+function notify(record: ChmsRow, context: ChmsContext, recipient: 'family' | 'queue' | 'priest', message: string) {
   const n = (record.notifications ?? []).length + 1
-  record.notifications = [...(record.notifications ?? []), { id: `${record.id}:notification:${n}`, at: DEMO_NOW, recipient, message, channel: 'local_in_app', readBy: [] }]
+  record.notifications = [...(record.notifications ?? []), { id: `${record.id}:notification:${n}`, at: DEMO_NOW, recipient, authorActorId: context.actorId, message, channel: 'local_in_app', readBy: [] }]
 }
 // Every decision, question, answer and memorial connection appends to this
 // request's history. Reading a notice or editing another family does not.
@@ -98,7 +99,13 @@ function pick(row: ChmsRow, fields: string[]): ChmsRow {
   return Object.fromEntries(['id', 'tenantId', 'createdAt', 'updatedAt', ...fields].filter(key => Object.hasOwn(row, key)).map(key => [key, structuredClone(row[key])])) as ChmsRow
 }
 function visibleNotifications(row: ChmsRow, context: ChmsContext, isFamily: boolean) {
-  return (row.notifications ?? []).filter((notice: any) => notice.recipient === 'family' ? isFamily : notice.recipient === 'priest' ? context.role === 'priest' : queue(context)).map((notice: any) => ({ id: notice.id, at: notice.at, recipient: notice.recipient, message: notice.message, channel: 'local_in_app', read: (notice.readBy ?? []).includes(context.actorId) }))
+  const ownNotices = noticesByAuthor(row, context.actorId, 'worship')
+  return (row.notifications ?? []).filter((notice: ChmsRow) =>
+    notice.recipient === 'family' ? isFamily : notice.recipient === 'priest' ? context.role === 'priest' : queue(context)
+  ).map((notice: ChmsRow) => ({
+    id: notice.id, at: notice.at, recipient: notice.recipient, message: notice.message, channel: 'local_in_app',
+    read: ownNotices.has(notice) || (notice.readBy ?? []).includes(context.actorId),
+  }))
 }
 // A staff projection may read a request for review. Only members of the
 // applicant's verified, original household can read and reply as family.
@@ -205,8 +212,8 @@ export const orthodoxModule: DomainModule = {
         : {}
       const record = addRow(state, 'worshipRequests', { ...memorial, type: payload.type, personId: person.id, householdId: person.householdId, requestedDate, names, notes, scheduleDate: '', status: 'submitted', requestedBy: context.actorId, history: [], notifications: [] }, 'wr')
       event(record, context, 'submit', '')
-      notify(record, 'family', 'Request submitted for parish review. A requested date is not a confirmed appointment.')
-      notify(record, 'queue', `New ${record.type.replaceAll('_', ' ')} request awaiting administrative triage.`)
+      notify(record, context, 'family', 'Request submitted for parish review. A requested date is not a confirmed appointment.')
+      notify(record, context, 'queue', `New ${record.type.replaceAll('_', ' ')} request awaiting administrative triage.`)
       return { message: 'Request submitted persistently for review; no live appointment or communication was sent.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.connectMemorial': { capability: 'worship.read', run(state, context, payload) {
@@ -240,8 +247,8 @@ export const orthodoxModule: DomainModule = {
       correspondence(record,'answer',message)
       record.status = 'submitted'
       event(record,context,'family_reply','information_requested')
-      notify(record,'queue','A family replied to your question. Review the updated request.')
-      notify(record,'family','The parish received your reply.')
+      notify(record, context, 'queue','A family replied to your question. Review the updated request.')
+      notify(record, context, 'family','The parish received your reply.')
       return {message:'Your answer is ready for parish review.',record:projectedRequest(record,context,true)}
     } },
     'orthodox.reviewRequest': { capability: 'worship.read', run(state, context, payload) {
@@ -279,8 +286,8 @@ export const orthodoxModule: DomainModule = {
       if (scheduleDate) record.scheduleDate = scheduleDate
       if (question) correspondence(record, 'question', question)
       event(record, context, decision, from, notes)
-      notify(record, 'family', question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
-      if (administrativeDecisions.includes(decision)) notify(record, 'priest', `Request ${record.id} ${record.status.replaceAll('_', ' ')}; ecclesiastical review remains with the priest.`)
+      notify(record, context, 'family', question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
+      if (administrativeDecisions.includes(decision)) notify(record, context, 'priest', `Request ${record.id} ${record.status.replaceAll('_', ' ')}; ecclesiastical review remains with the priest.`)
       return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.cancelRequest': { capability: 'worship.read', run(state, context, payload) {
@@ -294,7 +301,7 @@ export const orthodoxModule: DomainModule = {
       if (terminal.includes(record.status)) fail('This request is already closed.', 409)
       const notes = text(payload.notes, 'Cancellation reason', true, 1000), from = record.status
       record.status = 'cancelled'; event(record, context, 'cancel', from, notes)
-      notify(record, 'family', 'Request cancelled; prior history retained.'); notify(record, 'queue', `Request ${record.id} cancelled.`)
+      notify(record, context, 'family', 'Request cancelled; prior history retained.'); notify(record, context, 'queue', `Request ${record.id} cancelled.`)
       return { message: 'Request cancelled; no external appointment was changed.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.linkReference': { capability: 'worship.clergy', run(state, context, payload) {
@@ -330,7 +337,7 @@ export const orthodoxModule: DomainModule = {
       if (rows(state, 'sacramentalReferences', context).some(row => row.recordSystem === recordSystem && row.externalId === externalId)) fail('This external identifier is already retained; do not duplicate or reassign an authoritative reference.', 409)
       const record = addRow(state, 'sacramentalReferences', { ...(requestId ? {requestId} : {}), personId: person.id, authorizedHouseholdId: person.householdId, recordSystem, externalId, type: payload.type, externalRecordId: externalId, recordType: payload.type, status: 'linked', visibleToFamily: payload.visibleToFamily, authorizationReason, authorizedBy: context.actorId, authorizedRole: context.role, authorizedAt: DEMO_NOW, history: [], notifications: [] }, 'sr')
       event(record, context, 'authorize_reference', '', authorizationReason)
-      if (record.visibleToFamily) notify(record, 'family', 'The priest authorized an OM Records reference connection to this profile. Journey does not hold the official record.')
+      if (record.visibleToFamily) notify(record, context, 'family', 'The priest authorized an OM Records reference connection to this profile. Journey does not hold the official record.')
       return { message: 'Authorized OM Records reference linked to the parish profile. No official record was copied, fetched or modified.', record }
     } },
     'orthodox.reviewReference': { capability: 'worship.clergy', run(state, context, payload) {

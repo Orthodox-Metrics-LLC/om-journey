@@ -70,7 +70,10 @@ try {
   const draft = 'The next rehearsal will be in November.'
   await open(member, id)
   await note(original)
+  const noticeCount = page => page.locator('.iq-activity .chms-count')
+  assert.equal(await noticeCount(member).innerText(), '0 unread')
   await open(staff, id)
+  assert.equal(await noticeCount(staff).innerText(), '2 unread')
   await staff.locator('.iq-jump').click()
   const latest = staff.getByRole('region', { name:'Latest requester note' })
   await latest.getByText(original).waitFor()
@@ -111,6 +114,11 @@ try {
   assert.equal(saved.workflowRuns.find(row => row.submissionId === id).history.length, 4)
   assert.equal(saved.submissions.find(row => row.id === id).reviewReason, final)
   assert.ok(!JSON.stringify(saved).includes(draft))
+  assert.equal(await noticeCount(staff).innerText(), '3 unread', 'Only the family submission and two incoming notes count')
+  await open(member,id)
+  assert.equal(await noticeCount(member).innerText(), '1 unread', 'Only the new staff answer counts')
+  await commit(member,'workflows.acknowledge','Mark notification read')
+  await noticeCount(member).filter({hasText:'0 unread'}).waitFor()
 
   // A second staff decision must leave a local draft readable, never submit it.
   const closedId = await submit('Is the office open tomorrow?')
@@ -190,6 +198,15 @@ try {
   await leader.getByRole('heading',{name:'Request unavailable'}).waitFor()
   assert.doesNotMatch(await leader.locator('body').innerText(),/Fictional evenings only|Draft from the previous reviewer/)
   assert.equal(await leader.locator('.iq-details').count(),0)
+
+  const service = (await post('parishioner','orthodox.submitRequest',{
+    type:'clergy_appointment', personId:'p009', requestedDate:'2026-11-25',
+  })).record
+  for (const [page, expected] of [[member,'Read'], [staff,'Unread']]) {
+    await page.goto(base + '/orthodox/notifications')
+    const row = page.getByRole('row').filter({hasText:service.id})
+    await row.getByRole('cell',{name:expected,exact:true}).waitFor()
+  }
   assert.deepEqual(errors, [])
   console.log('PASS two-actor intake review, late correction, interrupted refresh, safe replay, closed drafts and household completion')
 } finally {
