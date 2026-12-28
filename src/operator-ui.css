@@ -211,7 +211,7 @@
   :root, :root[data-theme="dark"] { color-scheme: light; --omj-color-primitive-page: #ffffff; --omj-color-primitive-white: #ffffff; --omj-color-primitive-text: #24373d; --omj-color-primitive-muted: #52656e; --omj-color-primitive-border: #dfe6e9; --omj-color-primitive-selected: #edf3f4; --omj-color-primitive-neutral-soft: #f2f5f6; --omj-color-primitive-dark-gold: #856019; }
   .workspace-search-trigger, .workspace-search-dialog, .workspace-skip-link { display: none !important; }
   .workspace { padding: 0; }
-  .chms-table-toolbar, .chms-table-footer { display: none !important; }
+  .chms-table-toolbar { display: none !important; }
 }
 
 .workspace-search-dialog[open] {

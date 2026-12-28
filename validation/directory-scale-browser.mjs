@@ -56,7 +56,7 @@ try {
   const find = field('Find a person or household')
   const fits = async () => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
-    assert.ok(await page.locator('.family-pages:visible').evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)))
+    assert.ok(await page.locator('.record-pages:visible').evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)))
   }
   async function roundTrip(item, back) {
     await item.scrollIntoViewIfNeeded()
@@ -110,7 +110,7 @@ try {
   await search.fill('')
   await fits()
   await button('Next page of people').click()
-  await page.locator('.family-pages:focus').waitFor()
+  await page.locator('.record-pages:focus').waitFor()
   await roundTrip(rows.nth(4).locator('.family-person'), true)
   await search.fill('+1 646.555.0176')
   assert.equal(await rows.count(), 1)

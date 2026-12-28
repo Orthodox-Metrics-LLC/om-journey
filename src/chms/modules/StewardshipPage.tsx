@@ -64,7 +64,7 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
 
   const givingContent = <>
     <div hidden={!!giftId}>
-      <GivingRegister period={period} month={setPeriod} open={setGiftId}/>
+      <GivingRegister inDetail={!!giftId} period={period} month={setPeriod} open={setGiftId}/>
     </div>
     {giftId && !gift && <Notice>Receipt unavailable. <Button tone="quiet" onClick={() => setGiftId('')}>Return to giving</Button></Notice>}
       {gift && <Panel title={`Contribution ${gift.receiptNumber}`} action={<StatusBadge value={gift.status} />}>

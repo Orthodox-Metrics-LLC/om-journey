@@ -1,22 +1,49 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { can, decimal, safeCsv, usd, type ChmsRow } from '../core'
 import { exactSum } from '../management-report'
 import { dayText, matchesSearch } from '../modules/event-calendar'
-import { Button, DataTable, download, Field, go, nameOf, Panel, StatusBadge } from '../ui'
+import { Button, DataTable, download, Field, go, nameOf, Panel, StatusBadge, useTableOrder, type Column } from '../ui'
 import { PeriodPicker } from './CouncilReview'
 import { deposits, StartDeposit } from './DepositDesk'
 import { batchDate, choice } from './GiftEntry'
+import { useRecordPages } from '../RecordPages'
 
-type RegisterProps = { period:string; month:(period:string)=>void; open:(id:string)=>void }
-export default function GivingRegister({period,month,open}:RegisterProps) {
+const columns: Column[] = [
+  {key:'receiptNumber',label:'Receipt'}, {key:'date',label:'Date'}, {key:'donor',label:'Donor'},
+  {key:'amountCents',label:'Amount',render:row => usd(row.amountCents)}, {key:'fund',label:'Fund'}, {key:'via',label:'Method'},
+  {key:'status',label:'Status',render:row => <StatusBadge value={row.status}/>}
+]
+
+type RegisterProps = { period:string; month:(period:string)=>void; open:(id:string)=>void; inDetail:boolean }
+export default function GivingRegister({period,month,open,inDetail}:RegisterProps) {
   const {state:{collections},context} = useChms()
   const manage = can(context,'giving.manage')
   const [query,search] = useState('')
   const [status,filter] = useState('')
   const [fund,designate] = useState('')
   const [table,viewTable] = useState(false)
-  const [page,turn] = useState(0)
+  const origin = useRef<{source:HTMLButtonElement; scroll:number} | null>(null)
+  const register = useRef<HTMLDivElement>(null)
+  function inspect(row:ChmsRow, source:HTMLButtonElement) {
+    origin.current = {source, scroll:window.scrollY}
+    open(row.id)
+  }
+  useEffect(() => {
+    const previous = origin.current
+    if (!previous || inDetail) return
+    origin.current = null
+    requestAnimationFrame(() => {
+      if (!register.current?.getClientRects().length) return
+      if (previous.source.isConnected) {
+        window.scrollTo(0,previous.scroll)
+        previous.source.focus({preventScroll:true})
+      } else {
+        // The cashier may have posted or voided the last match in this filter.
+        register.current.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+      }
+    })
+  }, [inDetail])
   const people = new Map(collections.people.map(row => [row.id,nameOf(row)]))
   const homes = new Map(collections.households.map(row => [row.id,nameOf(row)]))
   const funds = new Map(collections.funds.map(row => [row.id,nameOf(row)]))
@@ -34,18 +61,19 @@ export default function GivingRegister({period,month,open}:RegisterProps) {
     matchesSearch(query,[row.receiptNumber,row.id,row.personId || '',row.householdId || '',row.fund,row.fundId,row.donor,row.via]))
   const selectedTotal = exactSum(found.filter(row => row.status !== 'void').map(row => row.amountCents))
   const filtered = Boolean(query || status || fund)
-  const clear = () => {filter('');designate('');search('');turn(0)}
+  const clear = () => {filter('');designate('');search('')}
+  const order = useTableOrder(found,columns)
+  const page = useRecordPages('Gifts',found.length,JSON.stringify([period,fund,status,query]),{singular:'gift'})
   const exportCsv = () => download('giving-visible-'+period+'.csv',safeCsv([
     ['Receipt','Date','Person ID','Household ID','Fund','Method','Amount','Status'],
-    ...found.map(row => [row.receiptNumber,row.date,row.personId,row.householdId,row.fundId,row.method,decimal(row.amountCents),row.status])
+    ...order.ordered.map(row => [row.receiptNumber,row.date,row.personId,row.householdId,row.fundId,row.method,decimal(row.amountCents),row.status])
   ]))
-  const current = Math.max(0,Math.min(page,Math.ceil(found.length/20)-1))
   const change = (value:string) => {
-    if (/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(value)) {month(value);turn(0)}
+    if (/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(value)) {month(value)}
   }
   const unfinished = collections.givingBatches.filter(row => row.status !== 'reconciled' ||
     collections.contributions.some(gift => gift.batchId === row.id && gift.status === 'recorded'))
-  return <>
+  return <div ref={register}>
     <div className="giving-top">
       <PeriodPicker period={period} onMonth={change} name="Activity month"/>
       {manage && <StartDeposit/>}
@@ -62,42 +90,39 @@ export default function GivingRegister({period,month,open}:RegisterProps) {
       </div>
       {amounts.length > 0 && <div className="giving-splits" role="group" aria-label="Filter by fund">
         {amounts.map(group => <button key={group.id} type="button" aria-pressed={fund===group.id}
-          onClick={() => {designate(group.id === fund ? '' : group.id);turn(0)}}>
+          onClick={() => {designate(group.id === fund ? '' : group.id)}}>
           <span>{group.name}</span><b>{usd(group.amount)}</b>
           <span aria-hidden="true"><i style={{width:(received ? 100*group.amount/received : 0)+'%'}}/></span>
         </button>)}
       </div>}
     </div>
-    <Panel title="Contribution register" action={<div className="cashier-buttons">
+    <Panel className="giving-register" title="Contribution register" action={<div className="cashier-buttons">
       <Button size="sm" tone="quiet" aria-pressed={table} onClick={() => viewTable(!table)}>{table ? 'List view' : 'Table view'}</Button>
-      <Button size="sm" tone="secondary" disabled={!found.length} onClick={exportCsv}>Export view</Button>
+      <Button size="sm" tone="secondary" disabled={!found.length} onClick={exportCsv} title="Download all matching gifts as CSV">Export view</Button>
     </div>}>
       <div className="giving-search">
-        <Field label="Find a gift" type="search" autoComplete="off" value={query} onChange={e => {search(e.target.value);turn(0)}} placeholder="Donor, receipt or method"/>
-        <Field label="Contribution status" kind="select" value={status} options={[choice('','All statuses'),choice('recorded','Recorded'),choice('posted','Posted'),choice('void','Void')]} onChange={e => {filter(e.target.value);turn(0)}}/>
+        <Field label="Find a gift" type="search" autoComplete="off" value={query} onChange={e => search(e.target.value)} placeholder="Donor, receipt or method"/>
+        <Field label="Contribution status" kind="select" value={status} options={[choice('','All statuses'),choice('recorded','Recorded'),choice('posted','Posted'),choice('void','Void')]} onChange={e => filter(e.target.value)}/>
       </div>
       <div className="giving-hits">
         <small role="status">{found.length} {found.length === 1 ? 'match' : 'matches'} · {usd(selectedTotal)} excluding voids{fund ? ' · '+funds.get(fund) : ''}</small>
         {filtered && <Button size="sm" tone="quiet" onClick={clear}>Clear filters</Button>}
       </div>
-      {table ? <DataTable label="Contribution register" rows={found} onSelect={row => open(row.id)} columns={[
-        {key:'receiptNumber',label:'Receipt'}, {key:'date',label:'Date'}, {key:'donor',label:'Donor'},
-        {key:'amountCents',label:'Amount',render:row => usd(row.amountCents)}, {key:'fund',label:'Fund'}, {key:'via',label:'Method'},
-        {key:'status',label:'Status',render:row => <StatusBadge value={row.status}/>}
-      ]}/> : <>
-        {found.slice(current*20,current*20+20).map(row => <button type="button" key={row.id} className="giving-row" onClick={() => open(row.id)}>
+      {table ? <DataTable label="Contribution register" rows={found} onSelect={inspect} columns={columns} order={order} pageView={page}/> : <>
+        {order.description && <button type="button" className="chms-text-button" onClick={() => {
+          order.reset()
+          page.reset()
+        }}>Sorted by {order.description} · Clear sort</button>}
+        {found.length > 25 && page.controls}
+        {order.ordered.slice(page.start,page.end).map(row => <button type="button" key={row.id} className="giving-row" onClick={event => inspect(row,event.currentTarget)}>
           <span><strong>{row.donor}</strong><small>{row.receiptNumber}</small></span>
           <span>{row.fund}<small>{batchDate(row.date)} · {row.via}</small></span>
           <span><StatusBadge value={row.status}/></span>
           <b>{usd(row.amountCents)}</b>
         </button>)}
         {!found.length && <p>{filtered ? 'Try a different name or clear the filters.' : 'No gifts recorded for this month.'}</p>}
-        {found.length>20 && <div className="giving-pages">
-          <Button tone="quiet" disabled={!current} onClick={() => turn(current-1)}>Previous</Button>
-          <small>{current+1} / {Math.ceil(found.length/20)}</small>
-          <Button tone="quiet" disabled={(current+1)*20 >= found.length} onClick={() => turn(current+1)}>Next</Button>
-        </div>}
       </>}
+      {page.footer}
     </Panel>
-  </>
+  </div>
 }

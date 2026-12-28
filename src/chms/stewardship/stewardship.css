@@ -8,12 +8,12 @@
 .steward-desk :is(button,input,select,summary):focus-visible {
   outline:3px solid var(--parish-link); outline-offset:2px;
 }
-.steward-title,.giving-top,.giving-hits,.giving-pages,.deposit-tools,.deposit-work>.cashier-buttons {
+.steward-title,.giving-top,.giving-hits,.deposit-tools,.deposit-work>.cashier-buttons {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
 }
 .steward-title { margin-bottom:12px; }
 .steward-title h1 { margin:0; font:400 clamp(27px,3vw,37px)/1.18 Georgia,serif; letter-spacing:-.025em; }
-.steward-title span,.giving-hits small,.giving-pages small { font-size:13px; color:var(--giving-text); }
+.steward-title span,.giving-hits small { font-size:13px; color:var(--giving-text); }
 .steward-desk .chms-section-tabs { margin:0; }
 .steward-desk .omj-tabs__panel { min-width:0; }
 .steward-desk .omj-tabs__panel > [hidden] { display:none; }
@@ -60,7 +60,6 @@
 .giving-splits button:nth-child(3n) i { background:#b4d6f1; }
 .giving-search { display:grid; grid-template-columns:minmax(0,1fr) minmax(152px,.48fr); gap:12px; }
 .giving-hits { min-height:47px; }
-.giving-pages { margin-top:10px; }
 .giving-row,.deposit-row {
   display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.9fr) 105px minmax(98px,auto);
   gap:10px 18px; align-items:center; padding:16px 8px; border:0; border-top:1px solid var(--giving-line);
