@@ -2,6 +2,7 @@ import { assertOwn, businessDate, can, ChmsError, decimal, DEMO_DATE, DEMO_NOW, 
 import type { ChmsContext, ChmsRow, ChmsState, DomainModule } from '../core'
 import { annualStatement } from './stewardship'
 import { eventInvitesPerson } from './events'
+import { memberAssignment } from './ministries'
 
 /** Canonical shared demo identity. The portal never changes roles or creates a login. */
 export const PORTAL_DEMO_CONTEXT: Readonly<ChmsContext> = Object.freeze(demoContext('parishioner'))
@@ -60,7 +61,7 @@ export function portalSummary(state: ChmsState, context: ChmsContext, date = DEM
       ids.every(id => familyIds.has(id))
   })
   const volunteers = rows(state, 'volunteers', context).filter(row => row.personId === person.id), volunteerIds = new Set(volunteers.map(row => row.id))
-  const assignments = rows(state, 'assignments', context).filter(row => !hidden.has(row.eventId) && (row.personId === person.id || !row.personId && volunteerIds.has(row.volunteerId))).sort((a, b) => assignmentStart(a, events).localeCompare(assignmentStart(b, events)))
+  const assignments = rows(state, 'assignments', context).filter(row => !hidden.has(row.eventId) && (row.personId === person.id || !row.personId && volunteerIds.has(row.volunteerId))).map(memberAssignment).sort((a, b) => assignmentStart(a, events).localeCompare(assignmentStart(b, events)))
   return {
     person, household, family, contributions, annualGifts, annualTotalCents: exactTotal(annualGifts), upcoming, registrations, volunteers, assignments,
     pendingAssignments: assignments.filter(row => row.status === 'pending' && assignmentStart(row, events).slice(0, 10) >= today),

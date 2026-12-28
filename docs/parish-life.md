@@ -42,7 +42,7 @@ Sunday school requests are restricted to the parish office, an eligible submitte
 
 The parishioner role opens the personal home page. Try responding to the choir invitation, then open **Events** to see the duty in My plans. Register a family for the same liturgy. A confirmed party and a confirmed duty for the same occurrence produce one entry on the member's calendar. Cancelling the booking leaves the duty in place. The personal download skips waitlisted parties, duties awaiting a response and recurring assignments whose time is unconfirmed. Calendar files are local snapshots. Download again after changes.
 
-- **Serve** lets a volunteer apply to another ministry or update their existing availability.
+- **Serve** lets a volunteer search for a ministry, offer help or update their availability. Request cover for an accepted duty. It stays on the calendar while the leader reviews it. Once reassigned, a volunteer sees their own handoff status. The coordinator sees the replacement and whether they confirmed.
 - **Family** shows the people in the verified household. Review a change before requesting an office correction, or adjust contact and directory preferences.
 - **Requests** separates service requests, inquiries and published forms. Use **Contact the parish** to ask the office a question. An office user can reply and close it in one step. Open its dated entry under Requests for the answer. A confirmed household service can appear privately in My plans. Calendar downloads and printed plans omit private requests.
 - **Giving** keeps individual gifts and statements off the home page. Try filtering a year or fund, reviewing a statement, or recording a simulated gift. No real payment is possible.
@@ -100,7 +100,7 @@ Live service access requires verified server identity, parish and product permis
 
 ## Count a Sunday offering
 
-As treasurer, open **Stewardship & Finance**. The month arrows change the reporting period. Select a fund in the distribution to filter gifts. The total beside the search results covers just that view and excludes voids. The CSV follows the same filters and keeps the status of each row.
+As treasurer, open **Stewardship & Finance**. The month arrows change the reporting period. Select a fund in the distribution to filter gifts. The total beside the search results covers just that view and excludes voids. Move to a later page, switch to the table and sort by amount. Opening and closing a receipt keeps your place. Export includes every matching row in the same order, with its status and without private memos.
 
 1. Open a check batch dated November 1, 2026, select **Memorial prayers** and give the deposit a name. An optional linked event must fall on the deposit date in parish time.
 2. Record a gift for a named person or household. Try adding an anonymous gift. The service, date and method carry over. An apparent duplicate for the same donor requires a second look.

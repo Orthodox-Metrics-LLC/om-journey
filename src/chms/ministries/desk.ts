@@ -1,6 +1,6 @@
 import { can, DEMO_DATE, DEMO_NOW, rows, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { clockText, dayText, matchesSearch, shiftDay } from '../modules/event-calendar'
-import { assignmentDates, ministryEventDate } from '../modules/ministries'
+import { assignmentDates, memberAssignment, ministryEventDate } from '../modules/ministries'
 
 export const mediumDate = (date: string) => dayText(date, { month: 'short', day: 'numeric', year: 'numeric' })
 export const personName = (person?: ChmsRow) => person ? [person.firstName, person.lastName].filter(Boolean).join(' ') : 'Protected parish identity'
@@ -48,7 +48,7 @@ export function ministryDesk(state: ChmsState, context: ChmsContext) {
     const original = ministryEventDate(event, zone) === row.date
     const upcoming = openDuty(row) && canSchedule(event) && row.date >= DEMO_DATE &&
       (row.date !== DEMO_DATE || !original || Date.parse(event.end) > Date.parse(DEMO_NOW))
-    duties.push({ row, group, event, person: people.get(row.personId), upcoming,
+    duties.push({ row: manager ? row : memberAssignment(row), group, event, person: people.get(row.personId), upcoming,
       time: original ? clockText(event.start, zone) : '' })
   }
   duties.sort((a, b) => a.row.date.localeCompare(b.row.date) || Number(!a.time) - Number(!b.time) ||

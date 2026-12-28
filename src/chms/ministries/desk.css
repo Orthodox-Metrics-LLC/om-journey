@@ -220,3 +220,26 @@
 .md-application-review .md-actions .omj-button { min-height:44px; }
 .md-application-review .md-line a { padding-block:8px; }
 @media print { .md-application-review { display:none !important; } }
+
+.md-desk .md-replacement {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  text-align: left;
+  border: 1px solid var(--md-line);
+  border-inline-start: 4px solid var(--md-gold);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--md-gold) 9%, var(--md-paper));
+  color: var(--md-ink);
+  padding: 12px 14px;
+  margin-block: 15px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.md-desk .md-replacement small { display: block; color: var(--md-muted); margin-top: 4px; }
+.md-desk .md-replacement[aria-pressed="true"], .md-desk .md-replacement:hover { background: var(--md-tint); }
+.md-desk .md-replacement > span:last-child, .md-desk .md-duty .md-response-hint { color: var(--md-accent); font-weight: 650; }

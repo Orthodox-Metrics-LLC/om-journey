@@ -1,0 +1,58 @@
+.member-area .member-cover-update {
+  display: block;
+  padding: 12px 15px;
+  margin-top: 10px;
+  color: var(--omj-color-semantic-text-primary);
+  background: color-mix(in srgb, var(--member-paper) 90%, #e6ac39);
+  border-inline-start: 3px solid var(--parish-gold);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.member-serve .member-duty .member-cover-help, .member-area .member-cover-update small, .member-serve .member-team-match small, .member-serve .member-booking small {
+  display: block;
+  font-size: 13px;
+  margin-top: 4px;
+  color: var(--member-mute);
+  line-height: 1.5;
+}
+.member-serve .member-ministry-search .chms-panel > p { font-size: 14px; margin-block: 10px 16px; }
+.member-serve :is(.member-offer,.member-booking) { overflow-wrap: anywhere; }
+.member-serve .member-availability, .member-serve .member-booking p { white-space: pre-wrap; }
+.member-serve .member-offer + .member-offer, .member-serve .member-ministry-search .member-offer { border-top: 1px solid var(--member-line); }
+.member-serve .member-serve-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.member-serve .member-availability, .member-serve .member-offer form {
+  background: var(--member-subtle);
+  padding: 14px;
+  border-radius: 13px;
+}
+.member-serve .member-offer form { border-inline-start: 3px solid var(--parish-gold); }
+.member-serve .member-count, .member-serve .member-team-match {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.member-serve .member-team-match {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 8px;
+  background: var(--member-subtle);
+  color: var(--parish-link);
+  border-radius: 12px;
+  border: 1px solid var(--member-line);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.member-serve .member-team-match:hover { border-color: var(--parish-link); }
+.member-serve .member-booking:focus { outline: 2px solid var(--parish-link); outline-offset: 5px; border-radius: 8px; }
+@media(max-width:620px) {
+  .member-serve .chms-panel-heading { flex-wrap: wrap; gap: 4px; }
+  .member-serve .chms-panel-heading .omj-button { padding-inline: 5px; font-size: 12px; color: var(--parish-link); }
+  .member-serve .member-count { padding-block: 8px; }
+  .member-serve .member-offer form { padding: 12px 10px; }
+  .member-serve .member-offer form button { white-space: normal; min-height: 44px; height: auto; }
+}

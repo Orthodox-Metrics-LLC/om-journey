@@ -38,11 +38,13 @@ export function dutyLine(assignment: ChmsRow, event: ChmsRow, zone: string) {
   return date + ' · ' + (first === assignment.date ? clockText(event.start, zone) : 'Time to confirm')
 }
 
-export function currentDuties(summary: PortalSummary, events: ChmsRow[], zone: string) {
+export function currentDuties(summary: PortalSummary, events: ChmsRow[], zone: string, includeChanges = false) {
+  const statuses = ['pending','accepted','substitute_requested']
+  if (includeChanges) statuses.push('substituted')
   const published = new Map(events.filter(event => event.status === 'published').map(row => [row.id, row]))
   return summary.assignments.flatMap(row => {
     const event = published.get(row.eventId)
-    if (!event || !row.date || row.date < DEMO_DATE || !['pending','accepted','substitute_requested'].includes(row.status)) return []
+    if (!event || !row.date || row.date < DEMO_DATE || !statuses.includes(row.status)) return []
     if (row.date === DEMO_DATE && eventSpan(event, zone).last === row.date && Date.parse(event.end) <= Date.parse(DEMO_NOW)) return []
     return [{row, event}]
   }).sort((a,b) => Number(b.row.status === 'pending') - Number(a.row.status === 'pending') || a.row.date.localeCompare(b.row.date) || a.event.start.localeCompare(b.event.start))

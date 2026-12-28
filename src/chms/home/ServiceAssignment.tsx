@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { awaitingReplacement, personalCoverUpdate, sameDuty } from '../ministries/service'
 import { useChms } from '../api'
+import { EventBreadcrumb } from '../member/EventBreadcrumb'
 import { can, DEMO_DATE } from '../core'
 import { Actions, Button, Field, Link, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import { dayText, clockText, eventSpan } from '../modules/event-calendar'
@@ -28,7 +30,8 @@ export default function ServiceAssignment({ ministryId, assignmentId }: { minist
   const choices = c.volunteers.filter(volunteer => volunteer.ministryId === ministryId && volunteer.status === 'active' &&
     volunteer.personId !== row.personId && !busyPeople.has(volunteer.personId) && people.has(volunteer.personId))
     .map(volunteer => ({value: volunteer.personId, label: personLabel(people.get(volunteer.personId)) + (row.substitutePersonId === volunteer.personId ? ' · suggested' : '')}))
-  const replacement = c.assignments.find(item => item.id === row.replacementAssignmentId)
+  const replacement = manager && c.assignments.find(item => sameDuty(row, item))
+  const update = own && personalCoverUpdate(row)
   const respond = async (response: string, substitutePersonId?: string) => {
     setFailed(false)
     try {
@@ -38,7 +41,7 @@ export default function ServiceAssignment({ ministryId, assignmentId }: { minist
   }
   return <div className="parish-assignment">
     <PageHeader title={row.roleLabel} subtitle={dayText(row.date, { dateStyle: 'full' }) + ' · ' + when}
-      breadcrumb={<nav aria-label="Breadcrumb" className="chms-breadcrumb"><Link href="/parish">Parish home</Link> / <Link href={'/ministries/' + ministry.id}>{ministry.name}</Link></nav>}
+      breadcrumb={<nav aria-label="Breadcrumb" className="chms-breadcrumb">{own ? <EventBreadcrumb eventId={row.eventId} assignmentId={row.id}/> : <Link href="/parish">Parish home</Link>} / <Link href={'/ministries/' + ministry.id}>{ministry.name}</Link></nav>}
       />
     <Panel title={event.title} action={<StatusBadge value={row.status}/>}>
       <div className="parish-volunteer"><strong><PersonName id={row.personId}/></strong><span>{ministry.name}</span></div>
@@ -63,8 +66,12 @@ export default function ServiceAssignment({ ministryId, assignmentId }: { minist
           {status === 'substitute_requested' && <Button tone="secondary" disabled={busy} onClick={() => void respond('reject_substitute')}>Keep original assignment</Button>}
         </Actions>
       </div>}
-      {status === 'substitute_requested' && !manager && <p>The ministry leader will review your request for cover.</p>}
-      {replacement && <div className="chms-inline-note"><Link href={assignmentPath(replacement)}>Open replacement for <PersonName id={replacement.personId}/></Link></div>}
+      {update && <div role="status" className="chms-inline-note"><strong>{update.title}</strong><p>{update.detail}</p></div>}
+      {manager && awaitingReplacement(row) && <p className="chms-inline-note">Replacement awaiting reply. Confirm with the volunteer before counting this duty as covered.</p>}
+      {replacement && <div className="chms-inline-note">
+        <strong>{awaitingReplacement(replacement) ? 'Replacement awaiting reply' : replacement.status === 'accepted' ? 'Replacement accepted' : 'Replacement status'}</strong>
+        <p><Link href={assignmentPath(replacement)}>Open replacement for <PersonName id={replacement.personId}/></Link> · <StatusBadge value={replacement.status}/></p>
+      </div>}
       {failed && <Button tone="secondary" onClick={() => void refresh().then(() => {setFailed(false); setConfirm(''); pick('')}).catch(() => {})}>Refresh assignment</Button>}
       <div className="parish-foot">
         <Link href={'/events/' + event.id}>{originalDate === row.date ? 'Event details' : 'Original event'}</Link>

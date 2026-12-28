@@ -70,7 +70,7 @@ try {
   assert.match(calendar,/SUMMARY:Divine Liturgy/)
   assert.doesNotMatch(calendar,/Festival committee|Peter|p009|e001@|ATTENDEE|ORGANIZER/i)
   await field('Search parish events').fill('Divine Liturgy')
-  await button('Register').first().click()
+  await page.getByRole('button',{ name:/^Register · Divine Liturgy/ }).first().click()
   await heading('Register your family').waitFor()
   const add = page.locator('.ev-options input[type=checkbox]:enabled').first()
   await add.check()

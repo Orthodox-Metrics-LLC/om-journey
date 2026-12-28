@@ -62,6 +62,7 @@ export function usd(cents: number): string { return formatUsdCents(cents) }
 export function safeCsv(rows: unknown[][]): string { return rows.map(row => row.map(value => { let v = String(value ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replaceAll('"', '""') + '"' }).join(',')).join('\r\n') + '\r\n' }
 export function reference(state: ChmsState, name: CollectionName, id: unknown, context: ChmsContext, optional = false): ChmsRow | undefined { if (!id && optional) return undefined; return findRow(state, name, text(id, 'Related record', true), context) }
 export function assertOwn(context: ChmsContext, personId: string, householdId?: string) { if (can(context, 'people.manage') || context.personId === personId || (householdId && context.householdId === householdId)) return; throw new ChmsError(403, 'This record is outside your permitted family scope.') }
+const assignmentActions = new Set(['ministries.assign', 'ministries.respond', 'ministries.attendance'])
 export function applyCommand(source: ChmsState, modules: DomainModule[], context: ChmsContext, action: string, payload: Record<string, any>, commandId: string): { state: ChmsState; result: CommandResult } {
   if (context.tenantId !== source.tenantId) throw new ChmsError(403, 'Parish scope does not match.')
   const definition = modules.map(module => Object.hasOwn(module.commands, action) ? module.commands[action] : undefined).find(Boolean)
@@ -88,6 +89,18 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
           ...(saved ? { record:structuredClone(visible) } : {}) } }
       }
     }
+    // Saved assignment receipts can contain the previous or next volunteer's
+    // identity. Rebuild them with current ministry and event permissions.
+    if (assignmentActions.has(action)) {
+      const owner = modules.find(module => module.collections.includes('assignments'))
+      const visible = owner?.project(source, context).assignments ?? []
+      const id = action === 'ministries.assign' ? prior.result.record?.id : payload.id ?? payload.assignmentId
+      const record = visible.find(row => row.id === id)
+      if (!record) throw new ChmsError(403, 'This assignment is no longer available.')
+      const permitted = new Set(visible.filter(row => row.ministryId === record.ministryId && row.eventId === record.eventId).map(row => row.id))
+      const ids = prior.result.ids?.filter(id => permitted.has(id))
+      return { state: source, result: { message: 'This assignment was already saved.', record, ...(ids ? { ids } : {}) } }
+    }
     return { state: source, result: structuredClone(prior.result) }
   }
   const state = structuredClone(source)
@@ -106,6 +119,14 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const clergyReferenceIds = new Set(state.collections.sacramentalReferences.map(row => row.id))
   const result = { ...state, collections: emptyCollections(), receipts: {}, audit: state.audit.filter(row => !(context.role !== 'priest' && (row.action === 'orthodox.linkReference' || row.action === 'orthodox.revokeReference' || row.recordIds.some(id => clergyReferenceIds.has(id))))).filter(row => row.actorId === context.actorId || context.role === 'administrator' || (row.action.startsWith('people.') && can(context, 'people.read')) || (row.action.startsWith('giving.') && can(context, 'giving.read')) || (row.action.startsWith('finance.') && can(context, 'finance.read')) || (row.action.startsWith('orthodox.') && context.role === 'priest')) }
   for (const module of modules) { const projection = module.project(state, context); for (const name of module.collections) result.collections[name] = (projection[name] ?? []).filter(row => row.tenantId === context.tenantId) }
+  const assignments = new Set(result.collections.assignments.map(row => row.id))
+  result.audit = result.audit.flatMap(entry => {
+    if (!assignmentActions.has(entry.action)) return [entry]
+    if (!assignments.has(entry.recordIds[0])) return []
+    const recordIds = entry.recordIds.filter(id => assignments.has(id))
+    const full = can(context, 'ministries.manage') && recordIds.length === entry.recordIds.length
+    return [{ ...entry, recordIds, summary: full ? entry.summary : 'Volunteer assignment updated.' }]
+  })
   // Legacy free text must not reappear in activity logs or downloaded reports.
   // Retain the durable audit itself. Only its projected copy is filtered.
   const restricted = new Set(state.collections.submissions.filter(privateIntake).flatMap(row => [row.id, row.workflowRunId]))

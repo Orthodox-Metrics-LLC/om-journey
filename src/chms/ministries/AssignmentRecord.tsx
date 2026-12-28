@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sameDuty } from './service'
 import { ConfirmDialog } from '../../components/omj'
 import { useChms } from '../api'
 import { DEMO_DATE } from '../core'
@@ -18,7 +19,7 @@ export function AssignmentRecord({ duty, desk }: { duty: Duty; desk: MinistryDes
   const respond = open && group.status === 'active' && canSchedule(event) && (manager || row.personId === context.personId)
   const substitute = respond && manager && !past && ['pending', 'accepted'].includes(row.status)
   const attendance = manager && row.status === 'accepted' && row.date <= DEMO_DATE && !['cancelled', 'draft', 'archived'].includes(event.status)
-  const previous = desk.duties.find(item => item.row.id === row.replacesAssignmentId)
+  const previous = manager && desk.duties.find(item => sameDuty(item.row, row))
   const related = row.seriesId ? desk.duties.filter(item => item.row.seriesId === row.seriesId && item.row.id !== row.id) : []
   const volunteer = desk.volunteers.find(item => item.id === row.volunteerId)
   const available = desk.volunteers.filter(v => v.ministryId === group.id && v.status === 'active' &&

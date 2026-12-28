@@ -4,7 +4,9 @@ import { ChmsIcon } from '../ChmsApp'
 import { Button, go, Link, Notice, Panel, StatusBadge } from '../ui'
 import { DEMO_DATE, type ChmsRow } from '../core'
 import ParishLandscape from '../home/ParishLandscape'
-import { assignmentPath, comingSunday } from '../home/day'
+import { comingSunday } from '../home/day'
+import { personalCoverUpdate } from '../ministries/service'
+import './serving.css'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine, memberInbox, weekendEvents } from './member-week'
@@ -55,7 +57,10 @@ export function MemberHeader({ section }: { section: string }) {
   </>
 }
 
-export function Invitation({row, event, inSchedule}: {row: ChmsRow; event: ChmsRow; inSchedule?: boolean}) {
+export function Invitation({row, event, inSchedule, query, expanded}: {
+  row: ChmsRow; event: ChmsRow; inSchedule?: boolean; query?: string; expanded?: boolean
+}) {
+  const update = personalCoverUpdate(row)
   const {state, context, command, busy} = useChms()
   const [declining, decline] = useState(false)
   const [error, setError] = useState('')
@@ -70,11 +75,17 @@ export function Invitation({row, event, inSchedule}: {row: ChmsRow; event: ChmsR
   return <article className="member-duty" data-decision-open={declining || !!error}>
     {inSchedule ? <div className="weekend-invitation">
       <h3>{row.status === 'pending' ? 'Can you serve?' : row.status === 'accepted' ? 'Your next service' : 'Your assignment'}</h3>
-      <Link href={assignmentPath(row)}>{row.roleLabel}<ChmsIcon name="next"/></Link>
+      <MemberEventLink eventId={event.id} assignment={row} expanded={expanded}>{row.roleLabel}<ChmsIcon name="next"/></MemberEventLink>
     </div> : <div className="member-summary">
       <span className="member-emblem"><ChmsIcon name="ministries"/></span>
       <div><strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row, event, state.settings.timezone)}</small></div>
     </div>}
+    {update && <div className="member-cover-update" role="status">
+      <strong>{update.title}</strong><small>{update.detail}</small>
+    </div>}
+    {query !== undefined && row.status === 'accepted' && !update && <p className="member-cover-help">
+      Need cover? Open your assignment to request a substitute.
+    </p>}
     {error && <Notice tone="danger">{error}</Notice>}
     {row.status === 'pending' ? <>
       {declining && <p>Your ministry leader will see that you need cover. Decline this invitation?</p>}
@@ -87,7 +98,10 @@ export function Invitation({row, event, inSchedule}: {row: ChmsRow; event: ChmsR
           <Button disabled={busy} tone="secondary" onClick={() => decline(true)}>I can’t make it</Button>
         </>}
       </div>
-    </> : <div className="member-buttons"><StatusBadge value={row.status}/><Link href={assignmentPath(row)}>View assignment</Link></div>}
+    </> : <div className="member-buttons">
+      {(!update || row.status === 'accepted') && <StatusBadge value={row.status}/>}
+      <MemberEventLink eventId={event.id} assignment={row} query={query} expanded={expanded}>View assignment</MemberEventLink>
+    </div>}
   </article>
 }
 
@@ -177,7 +191,7 @@ export function MemberHome() {
                 <div><strong>{event.title}</strong>{hasBooking(event) && <small>Family registration confirmed</small>}</div>
                 <time dateTime={event.start}>{clockText(event.start,zone)}</time><ChmsIcon name="next"/>
               </MemberEventLink>
-              {service.map(({row}) => <Invitation key={row.id} row={row} event={event} inSchedule/>)}
+              {service.map(({row}) => <Invitation key={row.id} row={row} event={event} inSchedule expanded={expanded}/>)}
             </div>
           })}
           {all.length > featured.length && <Button tone="quiet" aria-expanded={expanded} onClick={() => expand(!expanded)}>

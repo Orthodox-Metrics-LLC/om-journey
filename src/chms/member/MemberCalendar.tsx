@@ -4,7 +4,8 @@ import { Button, download, Field, Link, nameOf, Notice, Panel, StatusBadge } fro
 import { type ChmsRow, DEMO_NOW, usd } from '../core'
 import { portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine } from './member-week'
-import { assignmentPath, human } from '../home/day'
+import { human } from '../home/day'
+import { personalCoverUpdate } from '../ministries/service'
 import { scheduledServices } from './request-history'
 import './requests.css'
 import { MemberEvent } from './MemberHome'
@@ -59,7 +60,8 @@ export default function MemberCalendar() {
   const summary = portalSummary(state,context)
   const origin = useEventReturn()
   const services = scheduledServices(summary)
-  const duties = currentDuties(summary, state.collections.events, state.settings.timezone).filter(({row}) => row.status === 'accepted')
+  const duties = currentDuties(summary, state.collections.events, state.settings.timezone, true)
+    .filter(({row}) => row.status === 'accepted' || personalCoverUpdate(row))
   const [query, search] = useState(() => origin && summary.upcoming.some(row => row.id === origin.eventId) ? origin.query ?? '' : '')
   const [id, select] = useState('')
   const [error,setError] = useState('')
@@ -133,9 +135,16 @@ export default function MemberCalendar() {
             <small>{dayText(row.scheduleDate, {dateStyle:'full'})}</small>
           </Link>)}
         </section>}
-        {duties.map(({row,event}) => <Link key={row.id} className="member-duty-link" href={assignmentPath(row)}>
-          <strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row,event,state.settings.timezone)}</small>
-        </Link>)}
+        {duties.map(({row,event}) => {
+          const update = personalCoverUpdate(row)
+          return <MemberEventLink key={row.id} className="member-duty-link" eventId={event.id} assignment={row} query={query} mine={mine}>
+            <strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row,event,state.settings.timezone)}</small>
+            {update && <span className="member-cover-update">
+              <strong>{update.title}</strong><small>{update.detail}</small>
+              {row.status === 'substitute_requested' && <small>Only accepted duties appear in your calendar download.</small>}
+            </span>}
+          </MemberEventLink>
+        })}
         {!!groups.length && <div className="member-plan-groups">
           <div className="member-plan-caption"><strong>Your event bookings</strong><small>Parish time</small></div>
           {groups.map(({event,eventId,parties}) => <section key={eventId} className="member-plan" data-plan={eventId} aria-label={event?.title}>
@@ -167,12 +176,14 @@ export default function MemberCalendar() {
           const expanded = id === event.id
           const full = event.waitlisted > 0 || event.occupied >= event.capacity
           const detail = [event.visibility === 'private' && 'Invitation', event.feeCents ? usd(event.feeCents) + ' per person · simulation' : 'Free', full && 'Waitlist'].filter(Boolean).join(' · ')
+          const action = expanded ? 'Close' : joined.has(event.id) ? 'Add family' : full ? 'Join waitlist' : 'Register'
+          const eventLabel = event.title + ' · ' + dayText(eventSpan(event,zone).first, {dateStyle:'full'}) + ' · ' + clockText(event.start,zone)
           return <MemberEvent event={event} detail={detail} key={event.id} query={query} mine={mine}>
             <div className="member-buttons">
-              <Button tone="secondary" aria-expanded={expanded} onClick={() => { if (mayClose()) select(expanded ? '' : event.id) }}>
-                {expanded ? 'Close' : joined.has(event.id) ? 'Add family' : full ? 'Join waitlist' : 'Register'}
+              <Button tone="secondary" aria-label={action + ' · ' + eventLabel} aria-expanded={expanded} onClick={() => { if (mayClose()) select(expanded ? '' : event.id) }}>
+                {action}
               </Button>
-              {joined.has(event.id) && <Button tone="quiet" onClick={() => jumpToBooking(event.id)}>View my booking</Button>}
+              {joined.has(event.id) && <Button tone="quiet" aria-label={'View my booking · ' + eventLabel} onClick={() => jumpToBooking(event.id)}>View my booking</Button>}
             </div>
             {expanded && <div className="ev-page"><RegistrationForm familyOnly event={event} registrations={party} onDirtyChange={onDirtyChange}/></div>}
           </MemberEvent>

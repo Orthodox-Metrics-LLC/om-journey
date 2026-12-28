@@ -6,7 +6,8 @@ const owned: DomainModule['collections'] = ['ministries', 'volunteers', 'assignm
 export const MINISTRY_RECURRENCES = ['none', 'weekly', 'biweekly', 'monthly'] as const
 const ministryFields = ['name', 'leaderPersonId', 'description', 'status', 'announcement', 'documentReferences']
 const volunteerFields = ['ministryId', 'personId', 'availability', 'status', 'roleLabel', 'joinedDate']
-const assignmentFields = ['ministryId', 'personId', 'volunteerId', 'eventId', 'date', 'roleLabel', 'recurrence', 'endDate', 'seriesId', 'status', 'response', 'substitutePersonId', 'replacementAssignmentId', 'replacesAssignmentId', 'present', 'attendanceRecordedAt']
+const personalAssignmentFields = ['ministryId', 'personId', 'volunteerId', 'eventId', 'date', 'roleLabel', 'recurrence', 'endDate', 'status', 'response', 'present', 'attendanceRecordedAt']
+const assignmentFields = [...personalAssignmentFields, 'seriesId', 'substitutePersonId', 'replacementAssignmentId', 'replacesAssignmentId']
 const applicationFields = ['ministryId', 'personId', 'availability', 'status', 'submittedDate', 'reviewedDate', 'decision']
 function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
 function scope(state: ChmsState, context: ChmsContext, capability: string) {
@@ -22,6 +23,16 @@ function pick(row: ChmsRow, fields: string[]): ChmsRow {
   if ('documentReferences' in result) result.documentReferences = (Array.isArray(result.documentReferences) ? result.documentReferences : []).map((doc: Record<string, any>) => ({ label: String(doc.label ?? ''), reference: String(doc.reference ?? '') }))
   return result
 }
+// A replacement inherits the original volunteer's series identifier. Even a
+// hidden link can disclose another person's assignment or private roster.
+function assignmentView(row: ChmsRow, context?: ChmsContext): ChmsRow {
+  const manager = context && can(context, 'ministries.manage')
+  const view = pick(row, manager ? assignmentFields : personalAssignmentFields)
+  if (!manager && !row.replacesAssignmentId && row.seriesId && row.recurrence !== 'none') view.seriesId = row.seriesId
+  if (row.status === 'substitute_requested' && ['accepted', 'pending'].includes(row.priorStatus)) view.priorStatus = row.priorStatus
+  return view
+}
+export function memberAssignment(row: ChmsRow) { return assignmentView(row) }
 function ministry(state: ChmsState, context: ChmsContext, id: unknown, manage = false): ChmsRow {
   const row = reference(state, 'ministries', id, context)!
   if (context.role === 'ministry_leader' && (context.ministryId !== 'm001' || row.id !== context.ministryId || row.leaderPersonId !== context.personId)) fail('This ministry is outside your leadership scope.', 403)
@@ -256,7 +267,7 @@ const commands: DomainModule['commands'] = {
     for (const date of dates) conflict(state, context, person.id, date)
     const created = dates.map(date => addRow(state, 'assignments', { ministryId: group.id, personId: person.id, volunteerId: volunteer.id, eventId: event.id, date, roleLabel, recurrence: payload.recurrence || 'none', endDate: dates.length === 1 && (!payload.recurrence || payload.recurrence === 'none') ? dates[0] : businessDate(payload.endDate, 'End date'), seriesId: '', status: 'pending', response: '', substitutePersonId: '', present: null, assignedBy: context.actorId }, 'as'))
     for (const row of created) row.seriesId = created[0].id
-    return { message: `${created.length} ministry assignment${created.length === 1 ? '' : 's'} scheduled.`, record: pick(created[0], assignmentFields), ids: created.map(row => row.id) }
+    return { message: `${created.length} ministry assignment${created.length === 1 ? '' : 's'} scheduled.`, record: assignmentView(created[0], context), ids: created.map(row => row.id) }
   } },
   'ministries.respond': { capability: 'ministries.read', run(state, context, payload) {
     scope(state, context, 'ministries.read'); payloadKeys(payload, ['id', 'response', 'substitutePersonId'])
@@ -273,14 +284,14 @@ const commands: DomainModule['commands'] = {
     if (response === 'cancel') {
       ministry(state, context, row.ministryId, true)
       row.status = 'cancelled'; row.response = 'cancel'; row.substitutePersonId = ''; touch(row)
-      return { message: 'Assignment cancelled; its history is retained.', record: pick(row, assignmentFields) }
+      return { message: 'Assignment cancelled; its history is retained.', record: assignmentView(row, context) }
     }
     if (['cover_decline', 'approve_substitute', 'reject_substitute'].includes(response)) {
       ministry(state, context, row.ministryId, true)
       if (response === 'cover_decline') {
         if (row.status !== 'declined') fail('This assignment is no longer declined. Refresh the service plan.', 409)
       } else if (row.status !== 'substitute_requested') fail('There is no pending substitute request for this assignment.', 409)
-      if (response === 'reject_substitute') { row.status = row.priorStatus === 'accepted' ? 'accepted' : 'pending'; row.response = 'reject_substitute'; row.substitutePersonId = ''; touch(row); return { message: 'Substitute request declined; original assignment retained.', record: pick(row, assignmentFields) } }
+      if (response === 'reject_substitute') { row.status = row.priorStatus === 'accepted' ? 'accepted' : 'pending'; row.response = 'reject_substitute'; row.substitutePersonId = ''; touch(row); return { message: 'Substitute request declined; original assignment retained.', record: assignmentView(row, context) } }
       const nomineeId = text(payload.substitutePersonId || row.substitutePersonId, 'Substitute parishioner', true)
       if (nomineeId === row.personId) fail('Choose a different volunteer as substitute.')
       const volunteer = activeVolunteer(state, context, group.id, nomineeId)
@@ -288,7 +299,7 @@ const commands: DomainModule['commands'] = {
       conflict(state, context, volunteer.personId, row.date)
       const replacement = addRow(state, 'assignments', { ministryId: group.id, personId: volunteer.personId, volunteerId: volunteer.id, eventId: row.eventId, date: row.date, roleLabel: row.roleLabel, recurrence: 'none', endDate: row.date, seriesId: row.seriesId, status: 'pending', response: '', substitutePersonId: '', replacesAssignmentId: row.id, present: null, assignedBy: context.actorId }, 'as')
       row.status = 'substituted'; row.response = response; row.substitutePersonId = nomineeId; row.replacementAssignmentId = replacement.id; touch(row)
-      return { message: 'Substitute assigned; the replacement must confirm separately.', record: pick(row, assignmentFields), ids: [row.id, replacement.id] }
+      return { message: 'Substitute assigned; the replacement must confirm separately.', record: assignmentView(row, context), ids: [row.id, replacement.id] }
     }
     activeVolunteer(state, context, group.id, row.personId)
     if (response === 'substitute') {
@@ -310,7 +321,7 @@ const commands: DomainModule['commands'] = {
       row.status = response === 'accept' ? 'accepted' : 'declined'; row.substitutePersonId = ''
     }
     row.response = response; row.respondedBy = context.actorId; touch(row)
-    return { message: response === 'substitute' ? 'Substitute request sent to the ministry leader for review.' : response === 'accept' ? 'Assignment accepted.' : 'Assignment declined.', record: pick(row, assignmentFields) }
+    return { message: response === 'substitute' ? 'Substitute request sent to the ministry leader for review.' : response === 'accept' ? 'Assignment accepted.' : 'Assignment declined.', record: assignmentView(row, context) }
   } },
   'ministries.attendance': { capability: 'ministries.manage', run(state, context, payload) {
     scope(state, context, 'ministries.manage'); payloadKeys(payload, ['assignmentId', 'present'])
@@ -321,7 +332,7 @@ const commands: DomainModule['commands'] = {
     if (row.date > DEMO_DATE) fail('Attendance cannot be recorded for a future assignment.')
     if (row.status !== 'accepted') fail('Only an accepted assignment can be marked attended or absent.', 409)
     Object.assign(row, { present: payload.present, status: 'completed', attendanceRecordedAt: DEMO_NOW, attendanceRecordedBy: context.actorId }); touch(row)
-    return { message: payload.present ? 'Volunteer attendance recorded: present.' : 'Volunteer attendance recorded: absent.', record: pick(row, assignmentFields) }
+    return { message: payload.present ? 'Volunteer attendance recorded: present.' : 'Volunteer attendance recorded: absent.', record: assignmentView(row, context) }
   } },
 }
 
@@ -336,7 +347,7 @@ export function ministriesProjection(state: ChmsState, context: ChmsContext): Pa
   return {
     ministries: groups.map(row => pick(row, ministryFields)),
     volunteers: rows(state, 'volunteers', context).filter(authorized).map(row => pick(row, volunteerFields)),
-    assignments: rows(state, 'assignments', context).filter(row => authorized(row) && visibleEvents.has(row.eventId)).map(row => pick(row, assignmentFields)),
+    assignments: rows(state, 'assignments', context).filter(row => authorized(row) && visibleEvents.has(row.eventId)).map(row => assignmentView(row, context)),
     ministryApplications: rows(state, 'ministryApplications', context).filter(authorized).map(row => pick(row, applicationFields)),
   }
 }
