@@ -1,10 +1,10 @@
 # A week at the parish
 
-Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
+Start the [local preview](../RUN_LOCAL.md#preview-the-parish-workspace) on the review branch. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
 
 ## Three things to try first
 
-After installing the dependencies in a clean checkout, run `pnpm exec vite --host 127.0.0.1 --port 5188 --strictPort` and open [Parish home](http://127.0.0.1:5188/parish). Each tab has its own role. Tabs on the same server share the same fictional parish. Use separate tabs to watch an office decision appear for the family.
+With the preview running, open [Parish home](http://127.0.0.1:5188/parish). Each tab has its own role. Tabs on the same server share the same fictional parish. Use separate tabs to watch an office decision appear for the family.
 
 1. **A first Sunday.** As a parishioner, open **Serve**. Choose **View assignment** on the choir invitation, check the room and open **Sunday plan** before answering. In **My plans**, compare the personal Catechumen class invitation with a household event. Only eligible family members can join a private booking.
 2. **A family correction.** Open the family profile for the younger Irene Iris009, request a correction, choose **Review changes** and select **Submit correction for review**. In a secretary tab, open the correction from Parish home. Compare the current and proposed values. Choose a **Review decision**, enter a **Review reason** the family can read and select **Commit review decision**. Return to My Parish and follow the update to the exact decision.
@@ -14,7 +14,7 @@ After installing the dependencies in a clean checkout, run `pnpm exec vite --hos
 
 Select **Search parish → How do I…?** to see common tasks for the current role. You can type a question in the same box. Try “Where is my service request?” to open the family’s request history or “How do I get a copy of my baptismal certificate?” to start a certificate request. “Where can I find a grave?” opens Remembrance for authorized staff. For a parishioner, it opens a blank question to the office. The shortcuts use local search rules. Choosing one opens a screen without submitting anything.
 
-In a secretary window, try “How do I find a member?” and “How do I register a member?” to compare the directory with the welcome desk. “Where are the requests?” offers both **Faith & Worship** and **Forms & Requests**. A question about a certificate or an office inquiry narrows the choice.
+In a secretary window, try “How do I find a member?” and “How do I register a member?” to compare the directory with the welcome desk. “Where are the requests?” offers both **Faith & Worship** and **Forms & Requests**. Try “How do I review an office inquiry?” to go directly to the forms queue.
 
 If Journey cannot check the current role or receives an incomplete response on startup, the workspace stays hidden. A lost connection offers **Try again** and an automatic check when the browser comes back online. **Demo setup** appears when a web page comes back in place of the parish service.
 
@@ -86,7 +86,7 @@ Search by name or phone, then choose how many people to see per page. Sorting an
 
 Sunday school requests are restricted to the parish office, an eligible submitter or a specifically assigned school leader with a current assignment. Emergency and access-needs fields require a deliberate reveal. General exports exclude that private text, including on older forms. This demonstration relies on the household roster and consent declaration. It does not verify legal guardianship or detect care information typed into unrelated text fields.
 
-For the school-year form, choose **Child attending** explicitly. To book one date, use the event page. A form asking for event places does not reserve seats. When an approved request covers a group, office staff confirm the names with the family and select each additional attendee before using **Register selected attendees**. A roster change or a new staff note can require another review. Check the booking or waitlist result before closing the request.
+As a parishioner, ask **How do I register for Sunday school?** in search. Choose the school year or a single class. For the school-year form, choose **Child attending** explicitly. To book one date, use the event page. A form asking for event places does not reserve seats. When an approved request covers a group, office staff confirm the names with the family and select each additional attendee before using **Register selected attendees**. A roster change or a new staff note can require another review. Check the booking or waitlist result before closing the request.
 
 In a profile, look for a relationship or birth year when two relatives have the same name. The **Copy** controls use the contact permissions already on file for an eligible adult. No text or email is sent.
 

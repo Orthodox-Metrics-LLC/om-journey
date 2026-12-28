@@ -2,9 +2,30 @@
 
 This is the existing OM Journey operations app expanded with a fictional Orthodox parish ChMS. It is a plain-local React/Vite project. No production deployment, live parish integration or managed hosting is configured.
 
-## Current Windows working copy
+## Preview the parish workspace
 
-The source is at `C:\Users\npars\OneDrive\Documents\manus-latest\.work\om-journey\source`. The requested preview runs at **http://192.168.1.77:5188/parish**. Original operations remain at `/overview` and in the sidebar. The upper-right fictional role selector provides nine ChMS views. It is not a sign-in screen and has no production credentials.
+Use fictional data only. The local server provides both the interface and its demo API. Opening the HTML file by itself leaves the app without a parish to load.
+
+For a first look at [the ChMS draft](https://github.com/Orthodox-Metrics-LLC/om-journey/pull/5), use Node 24 and a fresh folder. While the draft is open, clone its branch from a terminal in the parent directory.
+
+```sh
+git clone --single-branch --branch codex/chms-parish-life https://github.com/Orthodox-Metrics-LLC/om-journey.git om-chms-review
+```
+
+Open a terminal inside `om-chms-review`. If you already have a separate checkout of the review branch, start here. Use a fresh browser profile to keep this demonstration separate from previous Operations data. Leave `OM_CHMS_STORAGE_PATH` unset so the new checkout uses its own fictional parish.
+
+```sh
+npm exec --yes --package=pnpm@10.34.3 -- pnpm install --frozen-lockfile --ignore-scripts
+npm exec --yes --package=pnpm@10.34.3 -- pnpm exec vite --host 127.0.0.1 --port 5188 --strictPort
+```
+
+Open [Parish home](http://127.0.0.1:5188/parish) in two tabs of that browser profile. Choose **Parishioner** in one and **Parish secretary** in the other. Ask the office a question under **My Parish → Requests → Contact the parish**. Review it under **Forms & Requests** in the secretary tab. Use the [parish walkthrough](docs/parish-life.md) to try Sunday planning and memorial visits. [Operations](http://127.0.0.1:5188/overview) remains available.
+
+If port 5188 is occupied, leave the existing server alone. Choose a different free port in the Vite command and use that number in both tabs. Stop your own preview with Ctrl+C.
+
+## Machine-specific Windows LAN example
+
+The source is at `C:\Users\npars\OneDrive\Documents\manus-latest\.work\om-journey\source`. This separate machine uses **http://192.168.1.77:5188/parish**. Original operations remain at `/overview` and in the sidebar. The upper-right fictional role selector provides nine ChMS views. It is not a sign-in screen and has no production credentials.
 
 To start it after the current preview has stopped, open PowerShell in the source directory and run:
 
@@ -69,7 +90,9 @@ The browser acceptance runner uses the installed Chrome by default, creates a fr
 npm exec --yes --package=pnpm@10.34.3 -- pnpm run test:browser
 ```
 
-Chrome must be installed. Set `CHMS_TEST_BROWSER=msedge` to use an installed Edge, or `CHMS_TEST_PORT` to select another free isolated port. Results, fictional screenshots and actual worksheet/CSV downloads are written under `validation/browser-artifacts/`. This does not reset or mutate the normal LAN preview's IndexedDB or ChMS store.
+Use an installed Chrome browser or set `CHMS_CHROMIUM_PATH` to a compatible Chromium executable. Set `CHMS_TEST_BROWSER=msedge` to use an installed Edge, or `CHMS_TEST_PORT` to select another free isolated port. Results, fictional screenshots and actual worksheet/CSV downloads are written under `validation/browser-artifacts/`. This does not reset or mutate the normal LAN preview's IndexedDB or ChMS store.
+
+See [Verify locally](docs/parish-life.md#verify-locally) for the member, parish, stewardship and operator checks. Run the build before the compiled route check.
 
 ## Important demonstration boundaries
 

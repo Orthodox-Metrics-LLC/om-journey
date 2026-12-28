@@ -4,7 +4,7 @@ The original OM Journey React operations app is expanded in place with a connect
 
 [Parish life guide](docs/parish-life.md) covers the new home screen, family welcome, calendar, Sunday service plan and Remembrance. Open the app at `/` for the parish workspace or `/overview` for operations.
 
-**Start here:** [RUN_LOCAL.md](RUN_LOCAL.md) for installation, local/LAN start commands, two-store backups and validation. The current requested preview is **http://192.168.1.77:5188/parish**, with original operations at `/overview`.
+**[Start the local preview](RUN_LOCAL.md#preview-the-parish-workspace)** in a separate checkout of `codex/chms-parish-life`. Once Vite is running, open [Parish home](http://127.0.0.1:5188/parish) or [Operations](http://127.0.0.1:5188/overview). The setup guide also covers the machine-specific LAN example, both data stores and validation.
 
 **Linux LAN deployment:** [DEPLOYMENT.md](DEPLOYMENT.md) explains installation at `192.168.1.203:/var/www/om-journey`, the systemd/Nginx templates, the built UI plus local API, storage preservation, updates and rollback. This is a fictional LAN demonstration, not a production-security claim; no remote deployment has been performed.
 
