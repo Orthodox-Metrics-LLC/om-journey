@@ -43,25 +43,28 @@ function RegisterLink({ review, entry }: { review: Extract<RegisterReview, { sta
   </>
 }
 
-export function SourceNotes({ entry, loading }: { entry: RemembranceEntry; loading: boolean }) {
+export function SourceNotes({ entry, loading, unavailable }: { entry: RemembranceEntry; loading: boolean; unavailable: boolean }) {
   const { role, state, context } = useChms()
-  const { grave, register } = entry.source ?? {}
-  const linked = role === 'priest' && !loading && register && hasClergyBurialLink(state, context, entry.person)
+  const source = loading || unavailable ? undefined : entry.source
+  const { grave, register } = source ?? {}
+  const linked = role === 'priest' && register && hasClergyBurialLink(state, context, entry.person)
   const manage = <Link href={'/orthodox/references/' + entry.person.id}>Manage clergy link →</Link>
   return <section className="rem-sources" aria-label="Sample source details" aria-busy={loading}>
     <div>
       <h3>OM Cemetery</h3>
-      {loading ? <p>Checking placement…</p> : grave ? <p className="rem-grave">{graveLabel(grave)}</p> : entry.source?.placementReview
+      {loading ? <p>Checking placement…</p> : unavailable ? <p>Placement could not be verified.</p> :
+        grave ? <p className="rem-grave">{graveLabel(grave)}</p> : source?.placementReview
         ? <p>Check the interment and marker in OM Cemetery before planning a visit.</p>
         : <p>No confirmed grave available.</p>}
-      {!loading && grave && <SectionPlan location={grave} key={entry.person.id}/>}
+      {grave && <SectionPlan location={grave} key={entry.person.id}/>}
     </div>
     <div>
       <h3>OM Records</h3>
       {role !== 'priest' ? <p>The priest can check the burial register.</p> :
         loading ? <p>Checking reference…</p> :
+        unavailable ? <p>Reference could not be verified.</p> :
         register?.status === 'review' ? <RegisterLink review={register} entry={entry}/> :
-        register?.status === 'linked' ? <>
+        register?.status === 'linked' && linked ? <>
           <p>{register.name} · Buried {readableDate(register.burial)}</p>
           {manage}
         </> : register?.status === 'conflict' ? <p>Dates need review in OM Records before linking.</p> :

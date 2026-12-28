@@ -54,7 +54,7 @@ function affectsAccess(action: string, payload: Record<string, unknown>) {
     case 'people.createFamily': return true
     case 'people.welcomeHousehold': return Array.isArray(payload.members) && payload.members.length > 0
     // Invalidate the profile half of an open register comparison too.
-    case 'people.savePerson': return ['householdId','status','firstName','lastName','birthDate'].some(field => field in payload)
+    case 'people.savePerson': return ['householdId','status','firstName','lastName','birthDate','deceasedDate'].some(field => field in payload)
     case 'people.reviewCorrection': return payload.decision === 'approve'
     case 'people.import': return payload.reviewOnly !== true
     default: return false

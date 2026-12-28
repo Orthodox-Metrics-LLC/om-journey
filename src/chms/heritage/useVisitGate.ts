@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useChms } from '../api'
-import { referenceChannel } from '../reference-channel'
 import type { RemembranceEntry } from './HeritagePage'
 import { changedVisit, confirmVisit, unavailableVisit, visitItem } from './visit-review'
 
@@ -40,8 +39,8 @@ export function useVisitGate({entries,day,blocked,cover,recheck}:Gate) {
   },[cover])
 
   useLayoutEffect(() => {
-    // A new projection, role or placement cannot inherit permission from
-    // a previously displayed sheet or from a check still in flight.
+    // Both sheet hosts use useSources, which blocks the sheet synchronously
+    // on a cross-window reference change. A pending check cannot outlive it.
     if (previous.current && (blocked || previous.current !== scope)) invalidate()
     if (!blocked) previous.current = scope
   },[blocked,scope,invalidate])
@@ -68,10 +67,6 @@ export function useVisitGate({entries,day,blocked,cover,recheck}:Gate) {
   useEffect(() => {
     const hide = () => flushSync(invalidate)
     const visibility = () => { if (document.visibilityState !== 'visible') hide() }
-    const changed = () => {
-      hide()
-      if (document.visibilityState === 'visible') void retryCheck()
-    }
     const offline = () => { hide(); setIssue(unavailableVisit) }
     const beforePrint = () => {
       if (!grant.current) {
@@ -81,25 +76,19 @@ export function useVisitGate({entries,day,blocked,cover,recheck}:Gate) {
       if (grant.current.used || document.visibilityState !== 'visible') endPrint()
       else grant.current.used = true
     }
-    let channel:BroadcastChannel | undefined
-    try {
-      channel = new BroadcastChannel(referenceChannel)
-      channel.onmessage = event => { if (event.data === 'refresh') changed() }
-    } catch { /* The server check is still required on every action. */ }
     window.addEventListener('beforeprint',beforePrint)
     window.addEventListener('afterprint',endPrint)
     window.addEventListener('pagehide',hide)
     window.addEventListener('offline',offline)
     document.addEventListener('visibilitychange',visibility)
     return () => {
-      channel?.close()
       window.removeEventListener('beforeprint',beforePrint)
       window.removeEventListener('afterprint',endPrint)
       window.removeEventListener('pagehide',hide)
       window.removeEventListener('offline',offline)
       document.removeEventListener('visibilitychange',visibility)
     }
-  },[endPrint,invalidate,retryCheck])
+  },[endPrint,invalidate])
 
   async function authorize(action:'print' | (()=>void)) {
     if (active.current || grant.current || blocked || !entries.length || document.visibilityState !== 'visible' ||

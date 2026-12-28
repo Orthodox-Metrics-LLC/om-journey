@@ -166,7 +166,7 @@ export default function HeritagePage({ path }: { path: string }) {
             </div>
             <Link href={'/people/' + selected.person.id}>View profile →</Link>
           </header>
-          <SourceNotes entry={selected} loading={!entries && !error}/>
+          <SourceNotes entry={selected} loading={!entries && !error} unavailable={!!error}/>
           <MemorialPlan entry={selected} draft={drafts[selected.person.id]}
             onChange={draft => setDraft(selected.person.id, draft)}/>
         </article> : requested && all.some(entry => entry.person.id === requested) ?
