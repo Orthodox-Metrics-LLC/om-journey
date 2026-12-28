@@ -3,6 +3,7 @@ import { useChms } from '../api'
 import { can, DEMO_DATE, type ChmsRow } from '../core'
 import { ActionForm, Button, Field, Link, nameOf, Notice, Panel } from '../ui'
 import { useServiceStart } from './CertificateHandoff'
+import { IntakePath, preparationForm, preparationTitle, isPreparation, stockDescription } from './RequestPaths'
 import { acceptsRecordsQuestion, recordsTopic, topicLine } from '../heritage/records-question'
 import { useIntake } from '../intake/actions'
 import { Question } from '../intake/Submission'
@@ -44,7 +45,9 @@ export default function MemberForms({ contact }: { contact: boolean }) {
   const forms = published.filter(row => contact
     ? row.id === OFFICE_INQUIRY_ID && row.type === 'office-inquiry'
     : row.id !== OFFICE_INQUIRY_ID)
-  const [formId, select] = useState(contact ? OFFICE_INQUIRY_ID : '')
+  const start = useServiceStart()
+  const [formId, select] = useState(() => contact ? OFFICE_INQUIRY_ID :
+    start?.kind === 'intake' ? preparationForm(forms,start.form)?.id ?? '' : '')
   const [personId, person] = useState(context.personId)
   const [edits, update] = useState<Record<string,string>>({})
   const [saved, receipt] = useState('')
@@ -52,7 +55,7 @@ export default function MemberForms({ contact }: { contact: boolean }) {
   const form = forms.find(row => row.id === formId)
   const applicant = people.find(row => row.id === personId)
   const fields: WorkflowField[] = form?.fields || []
-  const start = useServiceStart()
+  const preparation = form && isPreparation(form)
   const fromRecords = contact && start?.kind === 'records-question' && context.role === 'parishioner'
   const records = fromRecords && form?.tenantId === context.tenantId && acceptsRecordsQuestion(form)
   const topicHeading = useRef<HTMLHeadingElement>(null)
@@ -101,7 +104,8 @@ export default function MemberForms({ contact }: { contact: boolean }) {
   return <div className="mr-editor">
     <Panel title={contact ? 'Contact the parish' : 'Other parish forms'}>
       {saved ? <div tabIndex={-1} ref={success} className="mr-receipt" role="status">
-        <h3>{contact ? 'Your question is with the parish office' : 'Your form is with the parish office'}</h3>
+        <h3>{contact ? 'Your question is with the parish office' : preparation ? 'Your preparation form is ready for review' : 'Your form is with the parish office'}</h3>
+        {preparation && <p>You can track the form below. A service date still needs separate confirmation by the priest.</p>}
         <p>Return to Requests to read updates or add a note. No email or text was sent.</p>
         {saved !== 'submitted' && <Link href={'/forms/' + encodeURIComponent(saved)}>View my request →</Link>}
       </div> : <>
@@ -109,8 +113,9 @@ export default function MemberForms({ contact }: { contact: boolean }) {
           {!form && <Notice>The office is currently closed to online inquiries. Please contact the parish directly.</Notice>}</> :
           !!forms.length ? <div className="mr-pickers">
             <Field kind="select" label="Parish form" value={formId} disabled={busy}
-              options={[{value:'',label:'Choose a parish form'},...forms.map(row => ({value:row.id,label:nameOf(row)}))]}
+              options={[{value:'',label:'Choose a parish form'},...forms.map(row => ({value:row.id,label:preparationTitle(row) || nameOf(row)}))]}
               onChange={event => choose(event.target.value, formId, select)}/>
+            {preparation && <IntakePath form={form} fromService={start?.kind === 'intake' && start.form === form.type}/>}
             <Field kind="select" label="Family applicant for this form" value={applicant ? personId : ''} disabled={busy}
               placeholder={applicant ? undefined : 'Choose a current family member'}
               options={people.map(row => ({value:row.id,label:nameOf(row)}))} onChange={event => choose(event.target.value, personId, person)}/>
@@ -120,8 +125,8 @@ export default function MemberForms({ contact }: { contact: boolean }) {
           : 'Choose a current household member or check your family profile with the office.'}</Notice>}
         {fromRecords && form && !records && <Notice>The office form changed. Return to Requests and choose Contact the parish to review it.</Notice>}
         {form && applicant && (!fromRecords || records) && (fields.length ? <form onSubmit={event => { event.preventDefault(); void submit() }}>
-          {!contact && <h3>{nameOf(form)}</h3>}
-          {!records && <p>{form.description}</p>}
+          {!contact && !preparationTitle(form) && <h3>{nameOf(form)}</h3>}
+          {!records && !stockDescription(form) && <p>{form.description}</p>}
           <fieldset disabled={busy}>
             {records && <div className="mr-records-topic">
               <h3 ref={topicHeading} tabIndex={-1}>A question about church records</h3>

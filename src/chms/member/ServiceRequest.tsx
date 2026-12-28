@@ -3,6 +3,7 @@ import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { useServiceStart } from './CertificateHandoff'
+import { ServicePath, serviceAudience } from './RequestPaths'
 import { certificateApplicant } from '../heritage/certificate'
 import { DEMO_DATE } from '../core'
 import { comingSunday, human } from '../home/day'
@@ -75,7 +76,7 @@ export default function ServiceRequest() {
   const start = initial?.kind === 'certificate' && certificateApplicant(state, context, initial.applicant) ? initial.applicant : ''
   const memorial = initial?.kind === 'memorial' ? initial : undefined
   const [originDate,suggest] = useState(memorial?.date)
-  const [type, choose] = useState<ParishService | undefined>(start ? 'certificate' : memorial ? 'memorial' : undefined)
+  const [type, choose] = useState<ParishService | undefined>(start ? 'certificate' : memorial ? 'memorial' : initial?.kind === 'service' ? initial.service : undefined)
   const [personId, person] = useState(start || context.personId)
   const [date, changeDate] = useState(memorial?.date || '')
   const [names, changeNames] = useState(memorial?.name || '')
@@ -89,19 +90,22 @@ export default function ServiceRequest() {
   const receipt = useRef({key:'', payload:''})
   const editor = useRef<HTMLDivElement>(null)
   const lastType = useRef<ParishService | undefined>(undefined)
+  const editingReview = useRef(false)
   const applicant = options.find(row => row.value === personId)
   const existing = requests.find(row => date && row.type === type && personId === row.personId &&
     !['cancelled','completed','rejected'].includes(row.status) && (row.scheduleDate || row.requestedDate) === date)
 
   useEffect(() => {
     if (!type && !lastType.current) return
-    const selector = !type ? '[data-service="' + lastType.current + '"]' : review ? 'h2' : 'form select'
+    const selector = !type ? '[data-service="' + lastType.current + '"]' : review ? 'h2' : editingReview.current ? 'form select' : '.mr-path'
     const target = editor.current?.querySelector<HTMLElement>(selector)
     lastType.current = type
+    editingReview.current = !!review
     if (!target) return
     if (review) target.tabIndex = -1
     target.focus({preventScroll:true})
-    editor.current?.scrollIntoView({block:'start'})
+    const frame = requestAnimationFrame(() => editor.current?.scrollIntoView({block:'start'}))
+    return () => cancelAnimationFrame(frame)
   }, [review, type])
   useEffect(() => {
     mounted.current = true
@@ -149,7 +153,7 @@ export default function ServiceRequest() {
 
   if (!type) return <div ref={editor} className="mr-service-request">
     <Panel title="Request a service">
-      <p>What would you like help with?</p>
+      <p>Choose a service or certificate. The parish reviews your request before a priest confirms a date.</p>
       <div className="service-choices">
         {REQUEST_TYPES.map(id => <div className="service-option" key={id}>
           <span className="service-mark"><ChmsIcon name={serviceIcon(id)}/></span>
@@ -174,7 +178,7 @@ export default function ServiceRequest() {
         {review.map(name => <li key={name}>{name}</li>)}
       </ul>}
       {notes.trim() && <p className="service-notes">{notes.trim()}</p>}
-      <p>The parish will review your preferred date. You can follow the request and reply here in My Parish.</p>
+      <p>{serviceAudience} Follow the review and reply here in My Parish.</p>
       {!applicant && <Notice tone="warning">Choose a current family applicant before you submit.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="member-buttons">
@@ -194,6 +198,7 @@ export default function ServiceRequest() {
         <span className="service-mark"><ChmsIcon name={serviceIcon(type)}/></span>
         <p>{service.guidance}</p>
       </div>
+      <ServicePath type={type}/>
       <div className="chms-form-grid">
         <Field label="Family applicant" required kind="select" value={applicant?.value ?? ''} onChange={e => person(e.target.value)}
           options={[{value:'',label:'Choose a family member'}, ...options]}/>

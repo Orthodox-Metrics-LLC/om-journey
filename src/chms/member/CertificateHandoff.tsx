@@ -2,7 +2,9 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 
 // One role lifetime and one navigation. No register key, grave location,
 // form draft, URL parameter or history state crosses the route boundary.
-type Start = {kind:'certificate'; applicant:string} | {kind:'memorial'; name:string; date:string} | {kind:'records-question'}
+export type RequestChoice = {kind:'intake'; form:'memorial' | 'baptism-wedding'} |
+  {kind:'service'; service:'memorial' | 'baptism_preparation' | 'marriage_preparation'}
+type Start = RequestChoice | {kind:'certificate'; applicant:string} | {kind:'memorial'; name:string; date:string} | {kind:'records-question'}
 const Handoff = createContext<MutableRefObject<Start | undefined> | null>(null)
 
 export function ServiceHandoff({ children }: { children: ReactNode }) {
@@ -29,6 +31,10 @@ function useTransfer() {
     next.current = start
     return true
   }
+}
+export function useRequestChoice() {
+  const transfer = useTransfer()
+  return (choice:RequestChoice) => transfer(choice)
 }
 export function useCertificateStart() {
   const transfer = useTransfer()
