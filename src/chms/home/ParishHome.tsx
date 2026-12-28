@@ -4,7 +4,8 @@ import { exactSum } from '../management-report'
 import { Button, Link, Panel, go } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
 import { dayText, eventSpan, shiftDay } from '../modules/event-calendar'
-import { assignmentPath, comingSunday, sundayBriefing, isOffice, parishEventTime, parishTasks, shortDate, upcomingEvents, type Category } from './day'
+import { comingSunday, sundayBriefing, isOffice, parishEventTime, parishTasks, requestBreakdown, shortDate, upcomingEvents, type Category } from './day'
+import SundayLinks from './SundayLinks'
 import { openDesks } from './search'
 import { parishScope, useParishReturn } from './useParishReturn'
 import ParishLandscape from './ParishLandscape'
@@ -13,27 +14,11 @@ import { RefreshWork } from './WorkUpdates'
 function SundayBriefing() {
   const { state, context } = useChms()
   const day = comingSunday()
-  const { pending, cover, confirmed, review, waiting, approved, shifts } = sundayBriefing(state, context, day)
-  const focus = (rows: typeof pending, kind: 'assignment' | 'request') =>
-    rows.length !== 1 ? '/parish/sunday' : kind === 'assignment' ? assignmentPath(rows[0]) : '/orthodox/' + rows[0].id
-  const plural = (count: number, single: string, many: string) => count + ' ' + (count === 1 ? single : many)
-  if (!shifts.length && !review.length && !waiting.length && !approved.length) return null
+  const briefing = sundayBriefing(state, context, day)
+  if (!briefing.shifts.length && !briefing.review.length && !briefing.waiting.length && !briefing.approved.length) return null
   return <section className="sunday-brief" aria-label="Sunday preparation">
     <span><ChmsIcon name="calendar"/>{dayText(day, {weekday:'long', month:'short', day:'numeric'})}</span>
-    <div>
-      {cover.length > 0 && <Link className="needs-cover" href={focus(cover, 'assignment')}>
-        {plural(cover.length, 'shift needs cover', 'shifts need cover')}<ChmsIcon name="next"/></Link>}
-      {pending.length > 0 && <Link href={focus(pending, 'assignment')}>
-        {plural(pending.length, 'reply pending', 'replies pending')}<ChmsIcon name="next"/></Link>}
-      {shifts.length > 0 && shifts.length === confirmed.length && <Link href="/parish/sunday">
-        <ChmsIcon name="check"/>{plural(confirmed.length, 'shift confirmed', 'shifts confirmed')}</Link>}
-      {review.length > 0 && <Link href={focus(review, 'request')}>
-        {plural(review.length, 'service to review', 'services to review')}<ChmsIcon name="next"/></Link>}
-      {waiting.length > 0 && <Link href={focus(waiting, 'request')}>
-        {waiting.length} awaiting family reply<ChmsIcon name="next"/></Link>}
-      {!review.length && !waiting.length && approved.length > 0 && <Link href="/parish/sunday">
-        {plural(approved.length, 'service confirmed', 'services confirmed')}<ChmsIcon name="next"/></Link>}
-    </div>
+    <SundayLinks briefing={briefing}/>
   </section>
 }
 
@@ -46,13 +31,34 @@ function Attention({ view: { active, expanded }, update }: HomeView) {
   if (isOffice(context)) categories.push('Welcome')
   const selection = active || tasks.find(task => task.urgent)?.category || categories.find(category => tasks.some(task => task.category === category)) || categories[0]
   const visible = tasks.filter(task => task.category === selection)
+  const preview = 5
+  function toggleRequests(trigger: HTMLButtonElement) {
+    update({ expanded: !expanded })
+    if (expanded) return
+    // On a phone the extra requests would otherwise open below the fold.
+    // Only advance focus on an explicit reveal, never when coming Back.
+    requestAnimationFrame(() => {
+      if (!trigger.isConnected || trigger.getAttribute('aria-expanded') !== 'true') return
+      if (document.activeElement !== trigger && document.activeElement !== document.body) return
+      const next = trigger.closest('.parish-attention')?.querySelectorAll<HTMLAnchorElement>('.parish-task')[preview]
+      if (!next || next.getBoundingClientRect().bottom <= window.innerHeight) return
+      next.focus({preventScroll:true})
+      next.scrollIntoView({block:'center'})
+    })
+  }
   return <Panel title="Needs your attention" className="parish-attention" action={<RefreshWork/>}>
     <div className="parish-tabs" role="group" aria-label="Work to review">
       {categories.map(category => <button key={category} type="button" aria-pressed={selection === category} onClick={() => update({ active: category, expanded: false })}>
         {category} <span>{tasks.filter(row => row.category === category).length}</span>
       </button>)}
     </div>
-    {visible.slice(0, expanded ? visible.length : 5).map(task =>
+    {selection === 'Requests' && !!visible.length && <div className="parish-foot parish-request-mix">
+      <span>{requestBreakdown(visible)}</span>
+      {visible.length > preview && <button type="button" aria-expanded={expanded} onClick={event => toggleRequests(event.currentTarget)}>
+        {expanded ? 'Show fewer requests' : 'View all ' + visible.length + ' requests'}<ChmsIcon name="next"/>
+      </button>}
+    </div>}
+    {visible.slice(0, expanded ? visible.length : preview).map(task =>
       <Link key={task.key ?? task.href + task.title} href={task.href} className="chms-list-row parish-task">
         <div className={'parish-symbol is-' + task.icon}><ChmsIcon name={task.icon}/></div>
         <span><strong>{task.title}</strong><small>{[task.detail, task.date && shortDate(task.date)].filter(Boolean).join(' · ')}</small></span>
@@ -63,8 +69,8 @@ function Attention({ view: { active, expanded }, update }: HomeView) {
       <ChmsIcon name="check"/><strong>{selection === 'Welcome' ? 'No open family follow-ups' : selection === 'Requests' ? 'No pending parish requests' : 'No open shifts to review'}</strong>
       {selection === 'Welcome' && <Link href="/people/welcome">Welcome a family</Link>}
     </div>}
-    {(visible.length > 5 || selection === 'Welcome') && <div className="parish-foot">
-      {visible.length > 5 && <button type="button" aria-expanded={expanded} onClick={() => update({ expanded: !expanded })}>{expanded ? 'Show fewer' : 'View all ' + visible.length + ' ' + selection.toLowerCase() + (selection === 'Requests' ? '' : ' tasks')}</button>}
+    {selection !== 'Requests' && (visible.length > preview || selection === 'Welcome') && <div className="parish-foot">
+      {visible.length > preview && <button type="button" aria-expanded={expanded} onClick={() => update({ expanded: !expanded })}>{expanded ? 'Show fewer' : 'View all ' + visible.length + ' ' + selection.toLowerCase() + ' tasks'}</button>}
       {selection === 'Welcome' && <Link href="/people/follow-ups">All follow-ups</Link>}
     </div>}
   </Panel>

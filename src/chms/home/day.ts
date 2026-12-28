@@ -5,6 +5,13 @@ import { dateInTimeZone } from '../../domain/dates'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 
 export type Category = 'Requests' | 'Team' | 'Welcome'
+const requestTypes = {
+  service: ['service', 'services'],
+  form: ['form', 'forms'],
+  question: ['question', 'questions'],
+  expense: ['expense', 'expenses'],
+  application: ['application', 'applications'],
+} as const
 export type ParishTask = {
   key?: string
   href: string
@@ -13,8 +20,18 @@ export type ParishTask = {
   action: string
   date?: string
   icon: string
-  category: Category
   urgent?: boolean
+} & ({ category: 'Requests'; requestType: keyof typeof requestTypes }
+  | { category: Exclude<Category, 'Requests'>; requestType?: never })
+
+// Count actionable rows, not every submission in the corresponding modules.
+export function requestBreakdown(tasks: ParishTask[]) {
+  const counts = new Map<keyof typeof requestTypes, number>()
+  for (const task of tasks) {
+    const type = task.requestType
+    if (type) counts.set(type, (counts.get(type) || 0) + 1)
+  }
+  return Array.from(counts, ([type, count]) => count + ' ' + requestTypes[type][count === 1 ? 0 : 1]).join(' · ')
 }
 export const shortDate = (date: string) => dayText(date, { month: 'short', day: 'numeric' })
 export const human = (label: string) => label.replace(/[_-]/g, ' ').replace(/^./, letter => letter.toUpperCase())
@@ -60,7 +77,8 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
         : row.status === 'approved' && clergy ? 'Schedule'
         : row.status === 'scheduled' && row.scheduleDate && row.scheduleDate <= DEMO_DATE && clergy ? 'Follow up' : ''
       if (action) tasks.push({
-        href: '/orthodox/' + row.id, icon: serviceIcon(row.type), category: 'Requests', title: human(row.type), action, urgent:action === 'Review reply',
+        href: '/orthodox/' + row.id, icon: serviceIcon(row.type), category: 'Requests', requestType: 'service',
+        title: row.type === 'memorial' ? 'Memorial service' : human(row.type), action, urgent:action === 'Review reply',
         date: row.scheduleDate || row.requestedDate, detail: people.get(row.personId) || 'Faith & worship',
       })
     }
@@ -87,24 +105,26 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
       const ref = row.id.replace(/^sub0*(\d+)$/, '#$1')
       const from = people.get(row.requesterPersonId) || ROLE_LABELS[row.assigneeRole as ChmsRole] || 'Parish office'
       tasks.push({
-        href:'/forms/' + encodeURIComponent(row.id), category:'Requests', icon:'message',
+        href:'/forms/' + encodeURIComponent(row.id), category:'Requests', requestType:'question', icon:'message',
         title:row.formTitle || 'Office question', detail:from + ' · ' + ref, date:day,
         action:corrected ? 'Review update' : row.status === 'approved' ? 'Finish' : row.status === 'in_review' ? 'Continue' : 'Reply',
         urgent:corrected,
       })
       continue
     }
+    const assignee = ROLE_LABELS[row.assigneeRole as ChmsRole] || 'Parish office'
+    const applicant = isOffice(context) && people.get(row.personId)
     tasks.push({
-      href: '/forms/' + row.id, category: 'Requests', icon: 'forms', title: row.formTitle || 'Parish request',
-      detail: ROLE_LABELS[row.assigneeRole as ChmsRole] || 'Parish office',
-      action: row.status === 'approved' ? 'Finish intake' : row.status === 'in_review' ? 'Continue' : 'Review',
+      href: '/forms/' + row.id, category: 'Requests', requestType: 'form', icon: 'forms', title: row.formTitle || 'Parish request',
+      detail: applicant ? applicant + ' · Assigned to ' + assignee.toLowerCase() : assignee,
+      action: row.status === 'approved' ? 'Finish intake' : row.status === 'in_review' ? 'Continue form' : 'Review form',
     })
   }
   for (const row of c.financialRequests) {
     const review = row.status === 'submitted' && can(context, 'finance.approve') && row.requestedBy !== context.actorId
     const post = row.status === 'approved' && can(context, 'finance.manage')
     if (review || post) tasks.push({
-      href: '/stewardship?tab=finance&request=' + encodeURIComponent(row.id), category: 'Requests', icon: 'giving',
+      href: '/stewardship?tab=finance&request=' + encodeURIComponent(row.id), category: 'Requests', requestType: 'expense', icon: 'giving',
       title: human(row.type), detail: row.payee || 'Stewardship', action: review ? 'Review' : 'Record expense',
     })
   }
@@ -112,7 +132,7 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
   for (const row of c.ministryApplications) {
     if (!manager || row.status !== 'pending' || !ministries.has(row.ministryId)) continue
     tasks.push({
-      key: 'application-' + row.id, href: applicationPath(row), category: 'Requests', icon: 'ministries', title: ministries.get(row.ministryId) + ' application',
+      key: 'application-' + row.id, href: applicationPath(row), category: 'Requests', requestType: 'application', icon: 'ministries', title: ministries.get(row.ministryId) + ' application',
       detail: people.get(row.personId) || 'Volunteer', action: 'Review',
     })
   }
@@ -150,16 +170,27 @@ export function sundayPlan(state: ChmsState, context: ChmsContext, day: string) 
   return { events, team, approved, requested }
 }
 
+export const shiftSection = (row: ChmsRow) => {
+  if (row.status === 'pending') return 'pending'
+  if (row.status === 'declined' || row.status === 'substitute_requested') return 'cover'
+  if (row.status === 'accepted' || row.status === 'completed') return 'confirmed'
+}
+export const serviceSection = (row: ChmsRow) =>
+  row.status === 'scheduled' ? 'scheduled' : row.status === 'information_requested' ? 'waiting' : 'review'
+
 // Only managers see other volunteers' responses. The secretary's personal
 // assignments must never stand in for a parish-wide headcount.
-export function sundayBriefing(state: ChmsState, context: ChmsContext, day = comingSunday()) {
-  const { team, requested, approved } = sundayPlan(state, context, day)
+export function sundayGroups({ team, requested, approved }: ReturnType<typeof sundayPlan>, context: ChmsContext) {
   const manager = can(context, 'ministries.manage')
   const shifts = manager ? team : []
-  const pending = shifts.filter(row => row.status === 'pending')
-  const cover = shifts.filter(row => row.status === 'declined' || row.status === 'substitute_requested')
-  const confirmed = shifts.filter(row => ['accepted', 'completed'].includes(row.status))
-  const review = requested.filter(row => row.status !== 'information_requested')
-  const waiting = requested.filter(row => row.status === 'information_requested')
+  const pending = shifts.filter(row => shiftSection(row) === 'pending')
+  const cover = shifts.filter(row => shiftSection(row) === 'cover')
+  const confirmed = shifts.filter(row => shiftSection(row) === 'confirmed')
+  const review = requested.filter(row => serviceSection(row) === 'review')
+  const waiting = requested.filter(row => serviceSection(row) === 'waiting')
   return { pending, cover, confirmed, review, waiting, approved, shifts }
+}
+
+export function sundayBriefing(state: ChmsState, context: ChmsContext, day = comingSunday()) {
+  return sundayGroups(sundayPlan(state, context, day), context)
 }

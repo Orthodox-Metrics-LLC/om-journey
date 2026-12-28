@@ -114,6 +114,7 @@
 :root[data-theme="dark"] .parish-actions .parish-secondary { background: #112741; border-color: #59718b; color: #ecf4ff; }
 :root[data-theme="dark"] .parish-actions .parish-secondary:hover { background: #294664; }
 .parish-home .chms-dashboard-grid { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
+.parish-home .chms-dashboard-grid:has(.parish-attention button[aria-expanded=true]) { align-items: start; }
 .parish-home .chms-panel { padding: 24px 25px 14px; }
 .parish-home .chms-panel-heading { margin-bottom: 16px; }
 .parish-home :is(.chms-panel-heading a,.parish-action,.parish-foot) { display: flex; align-items: center; gap: 5px; }
@@ -122,6 +123,18 @@
 .parish-tabs button[aria-pressed="true"] { border-color: var(--parish-active); color: var(--omj-color-semantic-text-primary); font-weight: 600; }
 .parish-tabs button span { display: inline-grid; min-width: 21px; padding: 2px 6px; border-radius: 6px; background: var(--subtle); font-size: 11px; }
 .parish-tabs button[aria-pressed="true"] span { background: var(--parish-active); color: var(--parish-on-active); }
+.parish-home .parish-request-mix {
+  gap: 10px; color: var(--muted); padding: 0; border: 0;
+  min-height: 40px; font-size: 12px; line-height: 1.5; font-weight: 500;
+}
+.parish-request-mix > span { padding-block: 8px; overflow-wrap: anywhere; }
+.parish-request-mix button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 40px; flex: none;
+  color: var(--parish-link); font-weight: 600; cursor: pointer;
+}
+.parish-request-mix button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.parish-home .parish-request-mix svg { width: 15px; height: 15px; transform: rotate(90deg); }
+.parish-request-mix button[aria-expanded=true] svg { transform: rotate(-90deg); }
 .parish-home .chms-list-row, .parish-sunday .chms-list-row { min-height: 69px; padding: 12px 0; gap: 13px; }
 .parish-home .chms-list-row strong, .parish-shortcuts strong, .parish-sunday .chms-list-row strong { font-size: 14px; line-height: 1.38; font-weight: 600; display: block; }
 .parish-home .chms-list-row small, .parish-shortcuts small, .parish-sunday .chms-list-row small { display: block; margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
@@ -161,14 +174,38 @@
 .parish-shortcuts a:hover { border-color: var(--omj-color-primitive-control-border); }
 .parish-week-nav, .parish-sunday-heading, .parish-coverage { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 22px; }
 .parish-sunday-heading { flex-wrap: wrap; }
-.sunday-print-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.sunday-tools { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.sunday-tools button, .sunday-week .sunday-links button {
+  display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--parish-link);
+  cursor: pointer; font-size: 13px; font-weight: 600;
+}
+.sunday-tools button:hover, .sunday-week .sunday-links button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.sunday-print-options {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 20px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--paper); padding: 10px 22px 18px;
+}
+.sunday-print-options > div { flex: 1 1 360px; min-width: 0; }
+.sunday-print-options .chms-intro { margin: 0; }
 .sunday-print-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 44px; font-size: 13px; }
 .sunday-print-options input { width: 18px; height: 18px; accent-color: var(--omj-color-semantic-action-primary); }
 .parish-sunday-heading h1 { font: 36px/1.25 Georgia,serif; letter-spacing: -.025em; }
 .parish-sunday-heading p { color: var(--muted); font-size: 13px; }
-.parish-week-nav { background: var(--paper); padding: 12px; border-radius: 14px; border: 1px solid var(--line); }
+.sunday-week {
+  background: var(--paper); border-radius: 14px; border: 1px solid var(--line); margin-bottom: 22px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+}
+.parish-week-nav { margin: 0; padding: 12px; flex: 1 1 444px; }
 .parish-week-nav .omj-button { padding: 8px; width: 44px; }
 .parish-week-nav h2 { font: 24px/1.2 Georgia,serif; text-align: center; }
+.sunday-week .sunday-links {
+  display: flex; justify-content: center; align-items: center; gap: 0 16px; padding: 0 10px;
+  flex: 1 1 auto; flex-wrap: wrap;
+}
+.sunday-week .sunday-links:empty { display: none; }
+.sunday-week .sunday-links button.needs-cover { color: var(--parish-gold); }
+.sunday-week .sunday-links svg:last-child { width: 15px; height: 15px; transform: rotate(90deg); }
+.parish-sunday .chms-list-row:focus { scroll-margin-block-start: clamp(126px, 30vh, 240px); }
+.parish-sunday .chms-list-row:focus:not(:focus-visible) { background-color: var(--subtle); }
 .parish-coverage { font-size: 12px; font-weight: 500; }
 .parish-coverage progress { accent-color: var(--parish-link); flex: 1; min-width: 0; height: 12px; }
 .parish-time { min-width: 70px; font-weight: 600; font-size: 13px; color: var(--parish-gold); }
@@ -181,6 +218,9 @@
 }
 @media screen and (max-width: 790px) {
   .parish-home .chms-dashboard-grid, .parish-sunday .chms-grid { grid-template-columns: 1fr; gap: 0; }
+  .parish-sunday-heading { margin-bottom: 10px; gap: 4px 14px; }
+  .sunday-week { margin-bottom: 16px; }
+  .sunday-week .sunday-links { flex-basis: 100%; border-top: 1px solid var(--line); background: var(--subtle); border-radius: 0 0 14px 14px; }
   .parish-hello { max-width: 80%; }
   .parish-home .parish-event { min-height: 68px; }
 }
@@ -206,6 +246,10 @@
   .parish-week-nav h2 { font-size: 19px; }
   .parish-sunday-heading h1 { font-size: 30px; }
   .parish-week-nav .omj-button { flex: none; }
+  .parish-sunday .sunday-links button { font-size: 12px; gap: 3px; }
+  .parish-sunday .sunday-links { column-gap: 10px; }
+  .sunday-print-options { padding-inline: 16px; }
+  .sunday-print-options .omj-button { flex: 1 1 auto; }
 }
 @media screen and (min-width: 425px) and (max-width: 640px) {
   .parish-hello { padding-bottom: 30vw; }
@@ -218,6 +262,10 @@
   .parish-home .parish-tabs { gap: 4px; }
   .parish-tabs button { font-size: 11px; }
   .parish-home .parish-task .parish-symbol { display: none; }
+  .parish-home .parish-task { min-height: 60px; padding-block: 8px; }
+  .parish-home .parish-attention { padding-top: 12px; }
+  .parish-home .parish-attention .chms-panel-heading { margin-bottom: 8px; }
+  .parish-sunday .sunday-links { column-gap: 6px; padding-inline: 2px; }
   .parish-shell .chms-role-selector span { font-size: 7px; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -337,6 +385,8 @@
 @media screen and (max-width: 370px) {
   .parish-day-links .sunday-brief a { gap: 1px; }
   .parish-home .sunday-brief a svg { width: 13px; height: 13px; }
+  .parish-home .parish-live { padding-inline: 10px; font-size: 12px; gap: 8px; }
+  .parish-home .parish-hello { padding-bottom: 64px; }
 }
 
 @media screen and (max-width: 1023px) {
