@@ -1,10 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { ChmsRow } from '../core'
 import { useChms } from '../api'
 import { can, DEMO_NOW } from '../core'
-import { Button, DownloadButton, go, Link, PageHeader, StatusBadge } from '../ui'
+import { Button, download, DownloadButton, go, Link, Notice, PageHeader, StatusBadge } from '../ui'
+import { visibleCalendarFile } from '../calendar-export/calendar'
 import { dateInTimeZone } from '../../domain/dates'
-import { currentOperationsCatalog, eventsCsv, eventsIcs } from './events'
+import { currentOperationsCatalog, eventsCsv } from './events'
 import { calendarRange, checkInOpen, clockText, dayText, eventSpan, matchesSearch, shiftDay, shiftMonth, type CalendarView } from './event-calendar'
 
 export type CalendarFilters = { day: string; view: CalendarView; query: string; period: string; type: string }
@@ -82,6 +83,7 @@ function AgendaRow({ event, location }: { event: ChmsRow; location: string }) {
 
 export default function EventCalendar({ filters, onChange }: { filters: CalendarFilters; onChange: (filters: CalendarFilters) => void }) {
   const { state, context } = useChms()
+  const [exportError, setExportError] = useState('')
   const manager = can(context, 'events.manage')
   const { day, view, query, period, type } = filters
   const timezone = state.settings.timezone
@@ -100,6 +102,14 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
       (period === 'all' || (period === 'past') === (Date.parse(event.end) <= Date.parse(DEMO_NOW))) &&
       (type === 'all' || type === event.type))
   const results = entries.filter(({ first, last }) => !range || first <= range.end && last >= range.start)
+  const saveCalendar = (scope: 'all' | 'view') => {
+    setExportError('')
+    try {
+      const file = visibleCalendarFile(state, context, scope === 'view' ? results.map(entry => entry.event.id) : undefined)
+      if (!file) return setExportError('No published dates are ready to export.')
+      download(file.filename, file.content, 'text/calendar;charset=utf-8')
+    } catch { setExportError('Download unavailable. Check your browser settings.') }
+  }
   const groups = new Map<string, typeof results>()
   for (const entry of results) {
     const key = entry.first
@@ -111,7 +121,10 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
   return <>
     <PageHeader title="Parish calendar" subtitle={`${describeDay(defaults.day)} · Demo clock · ${timezone.replaceAll('_', ' ')}`}
       primaryAction={manager && <Button onClick={() => go('/events/new')}>Create event</Button>}
-      secondaryActions={<DownloadButton filename="parish-events.ics" content={() => eventsIcs(state.collections.events, facilities)} mime="text/calendar;charset=utf-8">Export calendar</DownloadButton>} />
+      secondaryActions={<Button tone="secondary" disabled={!schedule.some(({ event }) => event.status === 'published')}
+        title="Download all published events you can see, including private invitations, regardless of filters."
+        onClick={() => saveCalendar('all')}>Export calendar · All dates</Button>} />
+    {exportError && <Notice tone="danger" onDismiss={() => setExportError('')}>{exportError}</Notice>}
     <section className="chms-panel ev-calendar" aria-label="Parish events">
       <div className="ev-calendar-head">
         <h2 aria-live="polite">{rangeHeading(filters)}</h2>
@@ -153,8 +166,11 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
         <p>{filtered ? 'Try another title, venue or event type.' : 'Choose another date or browse all parish events.'}</p>
         <Button tone="secondary" onClick={() => onChange({ ...defaults, view: 'all' })}>Browse all events</Button>
       </div>}
-      <footer className="ev-footer"><span>Calendar export includes all visible published events. CSV follows this view.</span>
-        <DownloadButton filename="parish-events.csv" content={() => eventsCsv(results.map(entry => entry.event))}>Export filtered list</DownloadButton>
+      <footer className="ev-footer">
+        <span>These files follow your dates and filters. The calendar skips drafts and includes private invitations.</span>
+        <Button tone="secondary" disabled={!results.some(({ event }) => event.status === 'published')}
+          onClick={() => saveCalendar('view')}>Export this view (.ics)</Button>
+        <DownloadButton filename="parish-events.csv" content={() => eventsCsv(results.map(entry => entry.event))}>Export filtered list (.csv)</DownloadButton>
       </footer>
     </section>
   </>

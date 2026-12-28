@@ -24,7 +24,7 @@ const adultCutoff = new Date(DEMO_DATE + 'T12:00:00Z')
 adultCutoff.setUTCFullYear(adultCutoff.getUTCFullYear() - 18)
 const adultBirthDate = adultCutoff.toISOString().slice(0, 10)
 // A missing or malformed birth date cannot authorize directory or prospective donor disclosure.
-function confirmedAdult(person: Record<string, any>) {
+export function confirmedAdult(person: Record<string, any>) {
   if (typeof person.birthDate !== 'string' || !person.birthDate) return false
   try { return businessDate(person.birthDate) <= adultBirthDate } catch { return false }
 }

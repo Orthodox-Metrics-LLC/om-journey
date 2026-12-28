@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { applyCommand, createState, demoContext, makeRow, projectState } from '../src/chms/core'
 import type { ChmsState, DomainModule } from '../src/chms/core'
 import { peopleModule } from '../src/chms/modules/people'
@@ -275,10 +275,32 @@ test('upcoming metrics exclude already-started events on the injected business d
 })
 
 test('every literal portal command targets a registered owner action and the page has no operations links or role elevation', () => {
-  const source = readFileSync(new URL('../src/chms/modules/PortalPage.tsx', import.meta.url), 'utf8')
+  const files = ['modules/PortalPage.tsx', 'modules/EventRoster.tsx']
+  for (const folder of ['member', 'member-family', 'member-giving', 'calendar-export']) {
+    const entries = readdirSync(new URL('../src/chms/' + folder + '/', import.meta.url))
+    files.push(...entries.filter(filename => /\.tsx?$/.test(filename)).map(filename => folder + '/' + filename))
+  }
+  const source = files.map(path => readFileSync(new URL('../src/chms/' + path, import.meta.url), 'utf8')).join('\n')
   const commands = [...source.matchAll(/command\('([^']+)'/g)].map(match => match[1])
   assert.ok(commands.includes('communications.markRead'))
   for (const action of commands) assert.ok(modules.some(module => Object.hasOwn(module.commands, action)), `${action} must be implemented by an owner`)
   assert.doesNotMatch(source, /setRole\(|localStorage|indexedDB|\/api\/chms|href=["']\/(?:assets|maintenance|finances|stewardship|people)/)
   assert.equal(portalModule.collections.length, 0)
+})
+
+test('staff personal view excludes bookings mixing households, moved participants or incomplete parties', () => {
+  const state = fixture()
+  const staff = { ...member, role:'administrator' as const }
+  const registration = state.collections.registrations[0]
+  for (const unverified of [
+    {householdId:'h010', participantIds:['p009']},
+    {householdId:'h009', participantIds:['p009','p010']},
+    {householdId:'h009', participantIds:['p129'], count:2},
+    {householdId:'h009', participantIds:['p009','p009']},
+  ]) {
+    state.collections.registrations = [{...registration, ...unverified}]
+    assert.deepEqual(portalSummary(state,staff).registrations,[])
+  }
+  state.collections.registrations = [{ ...registration, householdId:'h009', participantIds:['p009','p129'], count:2 }]
+  assert.equal(portalSummary(state,staff).registrations.length,1)
 })

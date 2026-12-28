@@ -1,0 +1,16 @@
+.om-calendar-download {
+  display: inline-grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+}
+.om-calendar-download .chms-count {
+  vertical-align: middle;
+  margin-inline-start: 3px;
+  font-size: 12px;
+  color: var(--omj-color-semantic-accent-text);
+  font-weight: 650;
+}
+.om-calendar-download > small { line-height: 1.45; }
+@media print { .om-calendar-download { display: none; } }

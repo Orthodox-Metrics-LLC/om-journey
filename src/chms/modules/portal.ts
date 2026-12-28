@@ -1,6 +1,7 @@
 import { assertOwn, businessDate, can, ChmsError, decimal, DEMO_DATE, DEMO_NOW, demoContext, findRow, moneyCents, reference, requireCapability, rows, text } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, DomainModule } from '../core'
 import { annualStatement } from './stewardship'
+import { eventInvitesPerson } from './events'
 
 /** Canonical shared demo identity. The portal never changes roles or creates a login. */
 export const PORTAL_DEMO_CONTEXT: Readonly<ChmsContext> = Object.freeze(demoContext('parishioner'))
@@ -41,12 +42,25 @@ export function portalSummary(state: ChmsState, context: ChmsContext, date = DEM
   // Sharing a household does not put another adult's giving on your personal statement.
   const contributions = rows(state, 'contributions', context).filter(row => row.personId === person.id)
   const annualGifts = contributions.filter(row => row.status === 'posted' && String(row.date ?? '').slice(0, 4) === today.slice(0, 4))
-  const events = rows(state, 'events', context)
+  // A parish calendar manager can see events that aren't personal invitations.
+  const hidden = new Set<string>()
+  const events = rows(state, 'events', context).filter(event => {
+    if (event.visibility !== 'private' || (event.personallyInvited ?? eventInvitesPerson(state,context,event,person.id))) return true
+    hidden.add(event.id)
+    return false
+  })
   const threshold = Date.parse(today === DEMO_DATE ? DEMO_NOW : today + 'T00:00:00Z')
   const upcoming = events.filter(row => row.status === 'published' && (eventStart(row).length === 10 ? eventStart(row) >= today : Date.parse(eventStart(row)) >= threshold)).sort((a, b) => eventStart(a).localeCompare(eventStart(b)))
-  const registrations = rows(state, 'registrations', context).filter(row => familyIds.has(row.personId) || row.householdId === household.id || Array.isArray(row.participantIds ?? row.personIds) && (row.participantIds ?? row.personIds).some((id: string) => familyIds.has(id)))
+  // Staff can see the wider register in Events. My Parish is always personal.
+  const registrations = rows(state, 'registrations', context).filter(row => {
+    const ids = row.participantIds ?? row.personIds ?? [row.personId]
+    return !hidden.has(row.eventId) && (!row.householdId || row.householdId === household.id) &&
+      Array.isArray(ids) && ids.length > 0 && (!row.personId || ids.includes(row.personId)) &&
+      (row.count === undefined || ids.length === row.count) && new Set(ids).size === ids.length &&
+      ids.every(id => familyIds.has(id))
+  })
   const volunteers = rows(state, 'volunteers', context).filter(row => row.personId === person.id), volunteerIds = new Set(volunteers.map(row => row.id))
-  const assignments = rows(state, 'assignments', context).filter(row => row.personId === person.id || !row.personId && volunteerIds.has(row.volunteerId)).sort((a, b) => assignmentStart(a, events).localeCompare(assignmentStart(b, events)))
+  const assignments = rows(state, 'assignments', context).filter(row => !hidden.has(row.eventId) && (row.personId === person.id || !row.personId && volunteerIds.has(row.volunteerId))).sort((a, b) => assignmentStart(a, events).localeCompare(assignmentStart(b, events)))
   return {
     person, household, family, contributions, annualGifts, annualTotalCents: exactTotal(annualGifts), upcoming, registrations, volunteers, assignments,
     pendingAssignments: assignments.filter(row => row.status === 'pending' && assignmentStart(row, events).slice(0, 10) >= today),

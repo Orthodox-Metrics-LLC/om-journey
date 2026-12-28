@@ -7,9 +7,9 @@ import { checkInOpen, matchesSearch } from './event-calendar'
 
 type EventProps = { event: ChmsRow; registrations: ChmsRow[] }
 
-export function RegistrationForm({ event, registrations }: EventProps) {
+export function RegistrationForm({ event, registrations, familyOnly = false }: EventProps & { familyOnly?: boolean }) {
   const { context, state, command, busy, clearNotice } = useChms()
-  const manager = can(context, 'events.manage')
+  const manager = !familyOnly && can(context, 'events.manage')
   const [primary, setPrimary] = useState(manager ? '' : context.personId)
   const [others, setOthers] = useState<string[]>([])
   const [query, setQuery] = useState('')
@@ -99,7 +99,11 @@ export function EventRoster({ event, registrations, desk = false, onRegister }: 
     if (busy || pending) return
     setError(''); setChecked(undefined); setPending(registration.id)
     try {
-      const result = await command('events.' + action, action === 'cancelRegistration' ? { id: registration.id } : { registrationId: registration.id })
+      const result = action === 'cancelRegistration'
+        ? await command('events.cancelRegistration', {id:registration.id})
+        : action === 'checkIn'
+          ? await command('events.checkIn', {registrationId:registration.id})
+          : await command('events.payRegistration', {registrationId:registration.id})
       if (action === 'checkIn') {
         clearNotice()
         setChecked({ message: `${attendee(registration.personId)} · ${result.message}`, attendanceId: result.alreadyPresent ? undefined : result.record?.id })

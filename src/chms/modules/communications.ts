@@ -236,7 +236,10 @@ export const communicationsModule: DomainModule = {
     const visibleIds = new Set(visible.map(message => message.id))
     const ministryPeople = context.role === 'ministry_leader' ? rosterIds(state, context, 'm001') : undefined
     return {
-      messages: visible.map(message => pick(message, managementIds.has(message.id) ? messageFields : ['title', 'body', 'channel', 'status', 'sendAt', 'sentAt', 'mode'])),
+      messages: visible.map(message => ({
+        ...pick(message, managementIds.has(message.id) ? messageFields : ['title', 'body', 'channel', 'status', 'sendAt', 'sentAt', 'mode']),
+        publicPost: publicMessage(message),
+      })),
       templates: can(context, 'communications.manage') ? rows(state, 'templates', context).filter(template => template.status === 'active' && templatePermitted(state, context, template)).map(template => pick(template, templateFields)) : [],
       deliveries: rows(state, 'deliveries', context).filter(delivery => delivery.personId === context.personId || managementIds.has(delivery.messageId) && (!ministryPeople || ministryPeople.has(delivery.personId))).filter(delivery => visibleIds.has(delivery.messageId)).map(delivery => pick(delivery, deliveryFields)),
       notifications: rows(state, 'notifications', context).filter(notification => notification.personId === context.personId && (!notification.messageId || visibleIds.has(notification.messageId))).map(notification => pick(notification, notificationFields)),

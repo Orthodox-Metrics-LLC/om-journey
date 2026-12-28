@@ -10,6 +10,16 @@ Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional paris
 
 Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical name, a household, a ministry or an event. This search excludes private notes and contacts supplied solely for finance.
 
+## Join in as a parishioner
+
+The parishioner role opens the personal home page. Try responding to the choir invitation, then open **Events** to see the duty in My plans. Register a family for the same liturgy. A confirmed party and a confirmed duty for the same occurrence produce one entry on the member's calendar. Cancelling the booking leaves the duty in place. The personal download skips waitlisted parties, duties awaiting a response and recurring assignments whose time is unconfirmed. Calendar files are local snapshots. Download again after changes.
+
+- **Serve** lets a volunteer apply to another ministry or update their existing availability.
+- **Family** shows the people in the verified household. Review a change before requesting an office correction, or adjust contact and directory preferences.
+- **Requests** separates service requests, inquiries and published forms. A submitted request stays visible through review.
+- **Giving** keeps individual gifts and statements off the home page. Try filtering a year or fund, reviewing a statement, or recording a simulated gift. No real payment is possible.
+- **Inbox** collects personal messages and announcements. The home page omits direct message text.
+
 ## Prepare for Sunday
 
 Open **Parish home** and follow a volunteer duty to the exact assignment. A roster manager can record a decline, choose eligible cover and follow the replacement to a separate confirmation. A recurring duty appears on its scheduled Sunday even when the original event belongs to a previous week.
@@ -28,7 +38,7 @@ Live service access requires verified server identity, parish and product permis
 
 ## Verify locally
 
-Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment` and `pnpm validate:data`. For browser coverage run `pnpm test:parish`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
+Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment` and `pnpm validate:data`. For browser coverage run `pnpm test:member`, `pnpm test:parish`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
 
 ## Design references
 

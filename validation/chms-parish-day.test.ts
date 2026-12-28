@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
 import { comingSunday, parishTasks, sundayPlan, upcomingEvents } from '../src/chms/home/day'
+import { memberInbox } from '../src/chms/member/member-week'
 import { searchParish } from '../src/chms/home/search'
 
 function view(role: ChmsRole = 'administrator') {
@@ -98,4 +99,18 @@ test('recurring Sunday duty appears on the assigned date without fabricating a s
   assert.ok(!sunday.events.some(row => row.id === duty.eventId))
   state.collections.events.find(event => event.id === duty.eventId)!.status = 'cancelled'
   assert.ok(!sundayPlan(state, context, '2026-11-15').team.some(row => row.id === 'following-week'))
+})
+
+test('only explicitly parish-wide announcements may be previewed outside the member inbox', () => {
+  const state = createState(CHMS_MODULES), context = demoContext('parishioner')
+  const targeted = state.collections.messages.find(row => row.id === 'msg002')!
+  Object.assign(targeted,{ channel:'announcement', audienceKind:'person', audienceId:context.personId })
+  const projection = projectState(state,CHMS_MODULES,context)
+  const inbox = memberInbox(projection,context)
+  assert.equal(inbox.length,2)
+  assert.equal(inbox.filter(row => row.personal).length,1)
+  assert.equal(inbox.find(row => row.id === 'not001')!.personal,true)
+  assert.equal(inbox.find(row => row.id === 'msg001')!.personal,false)
+  const office = demoContext('administrator')
+  assert.ok(!memberInbox(projectState(state,CHMS_MODULES,office),office).some(item => item.title === targeted.title))
 })

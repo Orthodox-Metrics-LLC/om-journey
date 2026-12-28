@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { useChms } from '../api'
+import { ChmsIcon } from '../ChmsApp'
+import { Button, go, Link, Notice, Panel, StatusBadge } from '../ui'
+import { DEMO_DATE, type ChmsRow } from '../core'
+import ParishLandscape from '../home/ParishLandscape'
+import { assignmentPath } from '../home/day'
+import { clockText, dayText, eventSpan } from '../modules/event-calendar'
+import { portalAssignmentPayload, portalSummary } from '../modules/portal'
+import { currentDuties, dutyLine, memberInbox } from './member-week'
+import './member.css'
+
+export const memberSections = [
+  {key:'home', path:'/my-parish', label:'Home', title:'My parish', icon:'home'},
+  {key:'events', path:'/my-parish/events', label:'Events', title:'Calendar & events', icon:'calendar'},
+  {key:'serve', path:'/my-parish/serve', label:'Serve', title:'Serve & volunteer', icon:'ministries'},
+  {key:'family', path:'/my-parish/family', label:'Family', title:'My family', icon:'family'},
+  {key:'requests', path:'/my-parish/requests', label:'Requests', title:'Requests & contacts', icon:'forms'},
+  {key:'giving', path:'/my-parish/giving', label:'Giving', title:'My giving', icon:'giving'},
+  {key:'inbox', path:'/my-parish/inbox', label:'Inbox', title:'Parish inbox', icon:'message'},
+]
+export function MemberHeader({ section }: { section: string }) {
+  const { state, context } = useChms()
+  const {person} = portalSummary(state, context)
+  const unread = memberInbox(state, context).filter(row => !row.read).length
+  const current = memberSections.find(item => item.key === section) ?? memberSections[0]
+  return <>
+    {section === 'home' ? <header className="parish-hero member-hero">
+      <ParishLandscape/>
+      <div className="parish-hello">
+        <div className="parish-date"><ChmsIcon name="sunrise"/>{dayText(DEMO_DATE, {weekday:'long', month:'long', day:'numeric'})}</div>
+        <h1>Welcome, {person.firstName || 'friend'}</h1>
+        <p>{state.settings.parishName}</p>
+      </div>
+    </header> : <header className="member-heading">
+      <h1>{current.title}</h1>
+      <Link href="/my-parish"><ChmsIcon name="prev"/> My parish</Link>
+    </header>}
+    <nav className="member-links" aria-label="My parish">
+      {memberSections.map(item => <a key={item.key} href={item.path} aria-current={current.key === item.key ? 'page' : undefined}
+        onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); go(item.path) } }}>
+        <ChmsIcon name={item.icon}/>{item.label}
+        {item.key === 'inbox' && unread > 0 && <b aria-label={unread + ' unread'}>{unread}</b>}
+      </a>)}
+    </nav>
+  </>
+}
+
+export function Invitation({row, event}: {row: ChmsRow; event: ChmsRow}) {
+  const {state, context, command, busy} = useChms()
+  const [declining, decline] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (answer: 'accept' | 'decline') => {
+    if (busy) return
+    try {
+      setError('')
+      await command('ministries.respond', portalAssignmentPayload(state, context, row.id, answer))
+      decline(false)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save this response.') }
+  }
+  return <article className="member-duty">
+    <div className="member-summary">
+      <span className="member-emblem"><ChmsIcon name="ministries"/></span>
+      <div><strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row, event, state.settings.timezone)}</small></div>
+    </div>
+    {error && <Notice tone="danger">{error}</Notice>}
+    {row.status === 'pending' ? <>
+      {declining && <p>Your ministry leader will see that you need cover. Decline this invitation?</p>}
+      <div className="member-buttons">
+        {declining ? <>
+          <Button disabled={busy} onClick={() => void submit('decline')}>Decline invitation</Button>
+          <Button disabled={busy} tone="secondary" onClick={() => decline(false)}>Go back</Button>
+        </> : <>
+          <Button disabled={busy} onClick={() => void submit('accept')}>I can serve</Button>
+          <Button disabled={busy} tone="secondary" onClick={() => decline(true)}>I can’t make it</Button>
+        </>}
+      </div>
+    </> : <div className="member-buttons"><StatusBadge value={row.status}/><Link href={assignmentPath(row)}>View assignment</Link></div>}
+  </article>
+}
+
+export function MemberEvent({event, detail, children}: {event: ChmsRow; detail?: string; children?: React.ReactNode}) {
+  const {state} = useChms()
+  const zone = state.settings.timezone
+  const {first, last} = eventSpan(event, zone)
+  const time = clockText(event.start, zone) + ' – ' + (last === first ? '' : dayText(last,{month:'short',day:'numeric'})+' ') + clockText(event.end, zone)
+  return <div className="member-event">
+    <Link href={'/events/' + event.id + '/overview'} className="member-summary">
+      <span className="member-day">{dayText(first, {month:'short'})}<b>{Number(first.slice(-2))}</b></span>
+      <div><strong>{event.title}</strong><small>{dayText(first, {weekday:'short'})} · {time}</small>
+        {detail && <small className="member-detail">{detail}</small>}
+      </div><ChmsIcon name="next"/>
+    </Link>
+    {children}
+  </div>
+}
+
+export function MemberHome() {
+  const {state, context, busy, refresh} = useChms()
+  const summary = portalSummary(state, context)
+  const inbox = memberInbox(state, context)
+  const duties = currentDuties(summary, state.collections.events, state.settings.timezone)
+  const invitations = duties.filter(({row}) => row.status === 'pending')
+  const showing = (invitations.length ? invitations : duties).slice(0, 2)
+  const updates = inbox.filter(item => !item.personal)
+  const privateCount = inbox.filter(item => item.personal && !item.read).length
+  const [updated, setUpdated] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const reload = async () => {
+    setRefreshing(true); setUpdated(false)
+    try { await refresh(); setUpdated(true) }
+    catch { /* The shared notice contains the API error. */ }
+    finally { setRefreshing(false) }
+  }
+  return <>
+    <div className="member-columns">
+      <div>
+        {showing.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}
+          action={<Link href="/my-parish/serve">All duties</Link>}>
+          {showing.map(({row,event}) => <Invitation key={row.id} row={row} event={event}/>)}
+        </Panel>}
+        <Panel title="Around the parish" action={<Link href="/my-parish/inbox">Open inbox</Link>}>
+          {privateCount > 0 && <Link className="member-summary member-unread" href="/my-parish/inbox">
+            <span className="member-emblem"><ChmsIcon name="message"/></span>
+            <div><strong>{privateCount} new {privateCount === 1 ? 'message' : 'messages'}</strong><small>Open your personal inbox to read.</small></div>
+            <ChmsIcon name="next"/>
+          </Link>}
+          {updates.slice(0, 2).map(post => <div className="member-post" key={post.id}>
+            <strong>{post.title}</strong><p>{post.body}</p>
+          </div>)}
+          {!privateCount && !updates.length && <p>You’re caught up. New announcements will appear here.</p>}
+        </Panel>
+        <Link className="member-summary member-help" href="/my-parish/requests">
+          <span className="member-emblem"><ChmsIcon name="cross"/></span>
+          <div><strong>How can the parish help?</strong><small>Request a service, send a question or check on a reply.</small></div>
+          <ChmsIcon name="next"/>
+        </Link>
+      </div>
+      <Panel title="Coming up" action={<Link href="/my-parish/events">All events</Link>}>
+        {summary.upcoming.slice(0,5).map(event => <MemberEvent key={event.id} event={event}
+          detail={summary.registrations.some(r => r.eventId === event.id && r.status === 'confirmed') ? 'Family registration confirmed' : ''} />)}
+        {!summary.upcoming.length && <p>There are no upcoming events to show.</p>}
+        <div className="member-cal-foot"><Link href="/my-parish/events">View my plans</Link><small>Times shown in parish time</small></div>
+      </Panel>
+    </div>
+    <div className="member-refresh"><span role="status">{updated && 'Your parish information is up to date.'}</span>
+      <Button disabled={busy} busy={refreshing} tone="quiet" onClick={() => void reload()}>Refresh my parish</Button></div>
+  </>
+}

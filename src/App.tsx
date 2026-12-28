@@ -431,11 +431,23 @@ function Shell({ path }: { path: string }) {
   const route = navigation.find((item) => path === item.path || path.startsWith(`${item.path}/`))
   const allowedModules = new Set<ModuleId>(role && showOperations ? ROLE_CATALOG[role].navigation : [])
   const parishItems = CHMS_NAVIGATION.filter(item => chmsNavAllowed(item.path, chms.context))
+  const memberView = chms.role === 'parishioner'
   const administrationPaths = ['/stewardship', '/forms', '/connections']
+  const groups = memberView ? ['Parish life', 'Parish resources'] : ['Parish life', 'Administration']
+  const memberLabels: Record<string, string> = {
+    '/parish': 'My parish', '/people': 'Parish directory', '/ministries': 'Ministries', '/events': 'Parish calendar',
+    '/communications': 'Parish messages', '/orthodox': 'Faith & worship', '/forms': 'Published forms',
+    '/stewardship': 'Stewardship', '/connections': 'Connected services',
+  }
+  const sidebarItems = memberView
+    ? parishItems.filter(item => item.path !== '/my-parish').map(item => ({...item, label:memberLabels[item.path] ?? item.label}))
+    : parishItems
+  const inSection = (href:string) => path === href || path.startsWith(href + '/') ||
+    (memberView && href === '/parish' && (path === '/my-parish' || path.startsWith('/my-parish/')))
   const currentParish = parishItems.find(item => path === item.path || path.startsWith(item.path + '/'))
   const guides = [{ path: '/projector-guide', label: 'Equipment purchase guide' }, { path: '/maintenance-expense-guide', label: 'Maintenance expense guide' }, { path: '/monthly-activity-guide', label: 'Monthly activity guide' }, { path: '/access-guide', label: 'Access guide' }]
   const destinations = [
-    ...parishItems.map(item => ({ ...item, group: administrationPaths.includes(item.path) ? 'Administration' : 'Parish life', icon: <ChmsIcon name={item.icon} /> })),
+    ...sidebarItems.map(item => ({ ...item, group: groups[administrationPaths.includes(item.path) ? 1 : 0], icon: <ChmsIcon name={item.icon} /> })),
     ...navigation.filter(item => allowedModules.has(item.key)).map(item => ({ ...item, group: 'Parish operations', icon: icon(item.key) })),
     ...(showOperations ? guides.map(item => ({ ...item, group: 'Guides & help', icon: icon('documents') })) : []),
     ...(role === 'parish_administrator' && showOperations ? [{ path: '/team-access', label: 'Team & access', group: 'Settings', icon: icon('vendors') }] : []),
@@ -472,9 +484,9 @@ function Shell({ path }: { path: string }) {
           </span>
         </div>
         <nav aria-label="Main navigation">
-          {['Parish life', 'Administration'].map((label, index) => {
-            const items = parishItems.filter(item => administrationPaths.includes(item.path) === (index === 1))
-            return items.length > 0 && <NavigationGroup key={label} id={index === 0 ? 'parish' : 'administration'} label={label} active={items.some(item => path === item.path || path.startsWith(item.path + '/'))}>{items.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path || path.startsWith(item.path + '/') ? 'active' : ''}`} current={path === item.path || path.startsWith(item.path + '/')} onNavigate={() => setMobileOpen(false)}><span className="side-icon"><ChmsIcon name={item.icon} /></span>{item.label}</AppLink>)}</NavigationGroup>
+          {groups.map((label, index) => {
+            const items = sidebarItems.filter(item => administrationPaths.includes(item.path) === (index === 1))
+            return items.length > 0 && <NavigationGroup key={label} id={index === 0 ? 'parish' : 'administration'} label={label} active={items.some(item => inSection(item.path))}>{items.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${inSection(item.path) ? 'active' : ''}`} current={inSection(item.path)} onNavigate={() => setMobileOpen(false)}><span className="side-icon"><ChmsIcon name={item.icon} /></span>{item.label}</AppLink>)}</NavigationGroup>
           })}
           {showOperations && <NavigationGroup id="operations" label="Parish operations" active={!!route} initiallyOpen={false}>{navigation.filter(item => allowedModules.has(item.key)).map(item => <AppLink key={item.key} href={item.path} className={`side-link ${route?.key === item.key ? 'active' : ''}`} current={route?.key === item.key} onNavigate={() => setMobileOpen(false)}><span className="side-icon">{icon(item.key)}</span>{item.label}</AppLink>)}</NavigationGroup>}
           {showOperations && <NavigationGroup id="guides" label="Guides & help" active={guides.some(item => item.path === path)} initiallyOpen={false}>{guides.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path ? 'active' : ''}`} current={path === item.path} onNavigate={() => setMobileOpen(false)}><span className="side-icon">{icon('documents')}</span>{item.label}</AppLink>)}</NavigationGroup>}

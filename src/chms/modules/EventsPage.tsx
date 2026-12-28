@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
+import { EventCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
 import { can, DEMO_NOW, type ChmsRow } from '../core'
 import { Button, DownloadButton, go, Link, Notice, PageHeader, Panel, StatusBadge, usd } from '../ui'
 import EventCalendar, { defaultCalendar } from './EventCalendar'
 import { EventInvitations, EventPreparation, NewEvent } from './EventPreparation'
 import { EventRoster, RegistrationForm } from './EventRoster'
 import { checkInOpen } from './event-calendar'
-import { currentOperationsCatalog, eventsIcs, publicWebsiteExport } from './events'
+import { currentOperationsCatalog, publicWebsiteExport } from './events'
 import './events.css'
 
 function EventOverview({ event, showDesk, open }: { event: ChmsRow; showDesk: boolean; open: boolean }) {
@@ -94,7 +95,7 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
     <PageHeader title={event.title} breadcrumb={<Link href="/events">← Parish calendar</Link>}
       subtitle={`${parishTime(event.start)} – ${parishTime(event.end)} · ${room?.name ?? 'Parish venue'}`}
       context={<span>Demo clock · {state.settings.timezone.replaceAll('_', ' ')}</span>}
-      secondaryActions={event.status === 'published' && <DownloadButton filename={`${event.id}.ics`} content={() => eventsIcs([event], facilities)} mime="text/calendar;charset=utf-8">Add to calendar</DownloadButton>}
+      secondaryActions={event.status === 'published' && <EventCalendarDownload eventId={event.id} />}
       primaryAction={desk && page !== 'check-in' ? <Button onClick={() => go(`${url}/check-in`)}>Open check-in</Button> :
         accepts && page !== 'register' && page !== 'check-in' ? <Button onClick={() => go(`${url}/register`)}>Register attendees</Button> : undefined} />
     {section && page !== section && <Notice tone="warning">This view is unavailable for your role or the current event time.</Notice>}

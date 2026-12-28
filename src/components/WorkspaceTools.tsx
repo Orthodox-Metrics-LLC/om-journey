@@ -18,7 +18,14 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const titleId = useId()
   const update = (value: string) => { setQuery(value); setLimit(12) }
   const shortcuts: WorkspaceDestination[] = [
-    { path: '/parish/sunday', label: 'Prepare for Sunday', group: 'Service plan', icon: <ChmsIcon name="book"/> },
+    ...(context.role === 'parishioner' ? [
+      { path: '/my-parish/family', label: 'My family', group: 'Profile & privacy', icon: <ChmsIcon name="family"/> },
+      { path: '/my-parish/events', label: 'My plans', group: 'Events & bookings', icon: <ChmsIcon name="calendar"/> },
+      { path: '/my-parish/serve', label: 'Serve & volunteer', group: 'My assignments & availability', icon: <ChmsIcon name="ministries"/> },
+      { path: '/my-parish/inbox', label: 'My inbox', group: 'Messages', icon: <ChmsIcon name="message"/> },
+      { path: '/my-parish/giving', label: 'My giving', group: 'Gifts & statements', icon: <ChmsIcon name="giving"/> },
+      { path: '/my-parish/requests/service', label: 'Request a service', group: 'Memorials & blessings', icon: <ChmsIcon name="cross"/> },
+    ] : [{ path: '/parish/sunday', label: 'Prepare for Sunday', group: 'Service plan', icon: <ChmsIcon name="book"/> }]),
     ...(can(context, 'people.manage') ? [
       { path: '/people/welcome', label: 'Welcome a family', group: 'Register a household', icon: <ChmsIcon name="family"/> },
       { path: '/people/follow-ups', label: 'Family follow-ups', group: 'Parish office', icon: <ChmsIcon name="people"/> },
