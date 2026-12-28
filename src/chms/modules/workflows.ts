@@ -1,5 +1,5 @@
 import { noticesByAuthor } from './notice-authorship'
-import { requestMember } from './member-scope'
+import { currentRosterMember, requestMember } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, updateRow, usd } from '../core'
 import { careField, privateIntake, privateUpdate, schoolRequest } from '../intake/privacy'
 import type { ChmsContext, ChmsRole, ChmsRow, ChmsState, CollectionName, Collections, DomainModule } from '../core'
@@ -105,6 +105,28 @@ function requireCurrentReview(state: ChmsState, context: ChmsContext, record: Ch
   const run = runOf(state, context, record)
   if (run.personId !== record.personId || run.householdId !== record.householdId ||
     !Array.isArray(run.history) || run.history.length !== expected) fail(INTAKE_CHANGED, 409)
+}
+
+// Only the office shortcut crosses from an approved form into Events. Check
+// this handoff in the same transaction that books the named attendees.
+export function requireEventIntake(state: ChmsState, context: ChmsContext, payload: Record<string, unknown>) {
+  requireCapability(context, 'events.manage')
+  scope(state, context, 'forms.manage')
+  const record = submission(state, context, payload.intakeId)
+  requireManager(context, record)
+  if (record.formType !== 'event-registration' || record.status !== 'approved') fail('Review the approved event request before registering.', 409)
+  requireCurrentReview(state, context, record, payload.expectedHistoryLength)
+  if (record.data.attendees > 1 && !can(context,'people.read') && record.householdId !== context.householdId) {
+    fail('Ask the parish office to verify the household roster.',403)
+  }
+  if (record.data.eventId !== payload.eventId || record.personId !== payload.personId ||
+      record.data.attendees !== payload.count || !Array.isArray(payload.participantIds) ||
+      (record.data.attendees > 1 && record.householdId !== payload.householdId)) {
+    fail('Select the named attendees for the requested event and party size.')
+  }
+  const person = reference(state, 'people', record.personId, context)
+  const home = reference(state, 'households', record.householdId, context)
+  if (!requestMember(person, home)) fail('Review the current household before registering.', 409)
 }
 function history(state: ChmsState, context: ChmsContext, record: ChmsRow, event: string, from: string, notes: string, visibility: 'requester' | 'staff' = 'requester') {
   const run = runOf(state, context, record)
@@ -427,7 +449,20 @@ function validateRelated(state: ChmsState, context: ChmsContext, record: ChmsRow
   if (handoff.collection === 'pledges' && !related.personId) { if (!related.householdId || related.householdId !== record.householdId) fail('The pledge is outside the requested household.') }
   else if (related.personId !== record.personId) fail('The related record belongs to a different parish person.')
   if (related.householdId && related.householdId !== record.householdId) fail('The related record belongs to a different household.')
-  if (handoff.collection === 'registrations' && (related.eventId !== record.data.eventId || related.count !== record.data.attendees)) fail('The registration does not match the event and requested party size.')
+  if (handoff.collection === 'registrations') {
+    if (related.eventId !== record.data.eventId || related.count !== record.data.attendees) fail('The registration does not match the event and requested party size.')
+    // A household can change between booking and completion. Never attach an
+    // outdated party just because the applicant and headcount still match.
+    if (related.count > 1) {
+      const home = reference(state, 'households', record.householdId, context)
+      const party = related.participantIds
+      if (!Array.isArray(party) || party.length !== related.count || party[0] !== record.personId ||
+          new Set(party).size !== related.count ||
+          party.some(id => !currentRosterMember(reference(state, 'people', id, context), home))) {
+        fail('Review the current household and event roster before linking this booking.',409)
+      }
+    }
+  }
   if (handoff.collection === 'ministryApplications' && related.ministryId !== record.data.ministryId) fail('The related application is for a different ministry.')
   if (handoff.collection === 'financialRequests' && (related.type !== 'reimbursement' || related.amountCents !== record.data.amount)) fail('The financial request must match reimbursement type and exact amount.')
   if (handoff.collection === 'pledges' && related.amountCents !== record.data.amount) fail('The pledge must match the exact commitment amount.')

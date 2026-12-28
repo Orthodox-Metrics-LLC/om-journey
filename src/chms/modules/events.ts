@@ -1,4 +1,5 @@
 import { currentPerson, currentRosterMember, listedMember } from './member-scope'
+import { requireEventIntake } from './workflows'
 import { checkInOpen, parishInput, parishInstant, shiftDay, shiftMonth } from './event-calendar'
 import originalSeed from '../../../data/seed.json'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, usd } from '../core'
@@ -286,6 +287,7 @@ export const eventsModule: DomainModule = {
     } },
     'events.register': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context, 'portal.self'); const event = eventFor(state, context, payload.eventId); openEvent(event)
+      if ('intakeId' in payload || 'expectedHistoryLength' in payload) requireEventIntake(state, context, payload)
       const person = reference(state, 'people', payload.personId, context)!, household = reference(state, 'households', payload.householdId, context, true), count = integer(payload.count ?? 1, 'Party size', 1, 300)
       if (['deceased', 'transferred', 'inactive'].includes(person.status)) fail('This person is not eligible for a new event registration.')
       if (household && !isHouseholdMember(person, household)) fail('The person must belong to the selected active family.')

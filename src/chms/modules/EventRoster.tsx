@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, ChmsError, DEMO_NOW, decimal, safeCsv, type ChmsRow } from '../core'
-import { Button, Field, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
+import { Button, Field, Link, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
 import { VerifiedDownload } from '../VerifiedDownload'
 import { useAccessRefresh } from '../useAccessRefresh'
 import { checkInOpen, clockText, dayText, eventSpan, matchesSearch } from './event-calendar'
@@ -59,6 +59,9 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
     receipt.current?.focus({ preventScroll:true })
     receipt.current?.scrollIntoView({ block:'center' })
   },[saved])
+  const school = !manager && /^sunday school$/i.test(event.title.trim())
+  const schoolForm = school && state.collections.forms.find(row => row.tenantId === context.tenantId &&
+    row.type === 'sunday-school' && row.status === 'published' && row.isPublic === true)
   const personal = !manager && invitationFor(event,context,registrations).personal
   const eligible = useMemo(() => registrationCandidates(state.collections.people,context,familyOnly,event),
     [state.collections.people, context, familyOnly, event])
@@ -191,6 +194,9 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
                 {names.get(member.id)}{enrolled.has(member.id) && ' · Already registered'}
               </label>)}</div>
             </fieldset>}
+            {school && <p className="chms-muted">This booking covers one date only. For the school year, {schoolForm
+              ? <>open <Link href="/my-parish/requests/forms">Parish forms</Link> to request enrollment.</>
+              : 'contact the parish office.'}</p>}
             {event.visibility === 'private' && <p className="chms-muted">{personal ? 'This invitation is for you only.' : 'Every attendee needs an invitation to this event.'}</p>}
             {error && <Notice tone="danger">{error}<p>Retrying this group uses the same request.</p></Notice>}
             {(!walkIn || person) && <div className="ev-footer ev-registration-summary">

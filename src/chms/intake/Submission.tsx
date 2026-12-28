@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { can, decimal, DEMO_DATE, DEMO_NOW, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { Button, Field, go, nameOf, Notice, Panel } from '../ui'
@@ -27,6 +28,18 @@ function fieldRecords(field: WorkflowField, state: ChmsState, context: ChmsConte
   })
 }
 
+// Native phone pickers clip long labels. Keep parish-authored titles intact.
+export function formChoice(row: ChmsRow) {
+  if (row.id === 'form-sunday-school' && row.title === 'Sunday school registration') return 'Sunday school year'
+  if (row.id === 'form-event-registration' && row.title === 'Event registration request') return 'Event booking request'
+  return nameOf(row)
+}
+
+export function registrationHelp(type?: string) {
+  if (type === 'sunday-school') return 'Choose the child for the school year. The parish reviews each request. For a single date, use the calendar.'
+  if (type === 'event-registration') return 'Choose the first attendee. This asks the office for help and reserves no seats. For groups, confirm the other names with the office.'
+}
+
 interface QuestionProps {
   field: WorkflowField
   type: string
@@ -47,7 +60,8 @@ export function Question({ field, type, value, onChange, facilityId, familyId }:
     if (required) help ||= 'Answer Yes to give the required consent.'
   }
   if (field.type === 'reference') {
-    options = fieldRecords(field, state, context, type, familyId).map(row => ({ value: row.id, label: nameOf(row) }))
+    options = fieldRecords(field, state, context, type, familyId).map(row => ({ value: row.id,
+      label: field.collection === 'events' ? nameOf(row) + ' · ' + formatParishDate(row.start, state.settings.timezone) : nameOf(row) }))
     if (field.collection === 'people' && value && !options.some(option => option.value === value)) {
       options.push({value,label:'Person no longer available',disabled:true})
       help = required ? 'Choose a current person.' : 'Choose a current person or clear this answer.'
@@ -83,9 +97,10 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
   // changes the applicant's current home while these answers are being typed.
   const [{personId,homeId}, person] = useState({personId:context.personId,homeId:context.householdId})
   const [answers, set] = useState<Record<string, string>>({})
-  const { save, error, busy, confirmDiscard, release, problem } = useIntake(personId !== context.personId || Object.values(answers).some(Boolean))
+  const { save, error, busy, confirmDiscard, release, problem } = useIntake((!!personId && personId !== context.personId) || Object.values(answers).some(Boolean))
   const chosen = forms.find(row => row.id === formId)
   const fields: WorkflowField[] = chosen?.fields || []
+  const school = chosen?.type === 'sunday-school'
   const office = can(context, 'people.manage')
   const homes = new Map(state.collections.households.filter(row => row.tenantId === context.tenantId).map(row => [row.id,row]))
   const people = state.collections.people.filter(row => requestMember(row,homes.get(row.householdId)) &&
@@ -97,7 +112,8 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
   function choose(id: string) {
     if (id === formId || !confirmDiscard()) return
     select(id)
-    person({personId:context.personId,homeId:context.householdId})
+    person(forms.some(row => row.id === id && row.type === 'sunday-school')
+      ? {personId:'',homeId:''} : {personId:context.personId,homeId:context.householdId})
     set({})
     problem('')
     if (id) requestAnimationFrame(() => currentForm.current?.querySelector('select')?.focus())
@@ -114,7 +130,7 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
   return <>
     <Panel title="Choose a parish form" action={<span className="chms-count">{forms.length} available</span>}>
       {!!forms.length && <Field label="Form" kind="select" value={formId} disabled={busy} onChange={event => choose(event.target.value)}
-        options={[{ value:'', label:'Browse available forms' }, ...forms.map(row => ({ value: row.id, label: row.title }))]}/>}
+        options={[{ value:'', label:'Browse available forms' }, ...forms.map(row => ({ value: row.id, label: formChoice(row) }))]}/>}
       {!chosen && <div className="iq-catalog">
         {forms.map(row => <button type="button" key={row.id} onClick={() => choose(row.id)}>
           <strong>{row.title}</strong><p>{row.description}</p><small>{row.fields.length} questions · {roleLabel(row.assigneeRole)}</small>
@@ -127,8 +143,9 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
         <p>{chosen.description}</p>
         <form ref={currentForm} onSubmit={event => { event.preventDefault(); void submit() }}>
           <fieldset disabled={busy}>
-            <Field label="Request concerns" kind="select" required value={applicant ? personId : ''} options={[
-              { value:'', label:'Choose a person' },
+            <Field label={school ? 'Child attending' : 'Request concerns'} help={registrationHelp(chosen.type)}
+              kind="select" required value={applicant ? personId : ''} options={[
+              { value:'', label:school ? 'Choose a child' : 'Choose a person' },
               ...people.map(row => ({ value: row.id, label: nameOf(row) + (row.id === context.personId ? ' · You' : row.birthDate ? ' · Born ' + row.birthDate.slice(0,4) : ' · ' + row.id) })),
             ]} onChange={event => {
               if (Object.values(answers).some(Boolean) && !window.confirm('Changing the person will clear these answers. Continue?')) return
@@ -141,7 +158,7 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
             {office && applicant && <small>Household · {nameOf(homes.get(homeId))}</small>}
             {applicant && ['new-member','visitor'].includes(chosen.type) && !!contact.length &&
               <Button tone="secondary" onClick={() => set({ ...answers, ...Object.fromEntries(contact.map(field => [field.key, applicant[field.key]])) })}>Fill blank contact details from profile</Button>}
-            {fields.map(field => <Question key={field.key} field={field} type={chosen.type} value={answers[field.key] || ''} facilityId={answers.facilityId}
+            {(!school || !!personId) && fields.map(field => <Question key={field.key} field={field} type={chosen.type} value={answers[field.key] || ''} facilityId={answers.facilityId}
               familyId={chosen.type === 'baptism-wedding' && field.key === 'sponsorPersonId' ? applicant?.householdId ?? '' : undefined}
               onChange={value => {
                 const next = { ...answers, [field.key]: value }
@@ -150,10 +167,10 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
               }}/>)}
             {error && <Notice tone="danger">{error}</Notice>}
             {!fields.length && <p>This form has no available questions. Contact the office for assistance.</p>}
-            <div className="iq-row iq-submit">
+            {(!school || !!personId) && <div className="iq-row iq-submit">
               <small role="status">{count ? count + ' required ' + (count === 1 ? 'answer' : 'answers') + ' left' : 'Review your answers before submitting.'}</small>
               <Button type="submit" disabled={!fields.length || !applicant} busy={busy}>Submit request</Button>
-            </div>
+            </div>}
           </fieldset>
         </form>
       </Panel>

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
-import { can, type ChmsRow } from '../core'
+import { can, ChmsError, type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel, PersonName, StatusBadge } from '../ui'
 import { workflowAnswer, workflowAssigneeRoles, workflowCanManage, workflowStaffAccess, type WorkflowField } from '../modules/workflows'
 import { useIntake } from './actions'
+import EventIntake from './EventIntake'
 import { ReviewActivity, useRequestReview } from './ReviewActivity'
 import ReadRequestUpdates from '../member/ReadRequestUpdates'
 import { careField, privateIntake } from './privacy'
@@ -76,7 +77,7 @@ function History({ record, staff }: { record: ChmsRow; staff: boolean }) {
 }
 
 export default function RequestDetail({ record }: { record: ChmsRow }) {
-  const { state, context } = useChms()
+  const { state, context, refresh } = useChms()
   const { id } = record
   const manager = workflowCanManage(context, record)
   const checkpoint = useRequestReview(manager ? record : undefined)
@@ -107,6 +108,8 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const [completion, setCompletion] = useState('')
   const [related, link] = useState('')
   const [created, setCreated] = useState('')
+  const [attendees, setAttendees] = useState<string[]>([])
+  const bookingReceipt = useRef<HTMLParagraphElement>(null)
   const heading = useRef<HTMLElement>(null)
   const reply = useRef<HTMLDivElement>(null)
   const firstReview = manager && review && !inquiry && !independent && record.status !== 'in_review'
@@ -126,10 +129,18 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   }
   const hasNote = !!(notes.staff || notes.requester)
   const changedAssignment = !!assignment && assignment !== record.assigneeRole
-  const dirty = (!terminal(record) || blocked) && (hasNote || !!(reason || withdrawal || completion || related) || changedAssignment || decision !== defaultDecision)
+  const choosingParty = !!attendees.length && !matches.length
+  const dirty = (!terminal(record) || blocked) && (hasNote || choosingParty || !!(reason || withdrawal || completion || related) || changedAssignment || decision !== defaultDecision)
   const { busy, error, save } = useIntake(dirty)
   const [initialStatus] = useState(record.status)
   useEffect(() => { if (!blocked && record.status !== initialStatus) heading.current?.focus() }, [record.status, initialStatus, blocked])
+
+  useEffect(() => {
+    if (created && record.formType === 'event-registration') {
+      bookingReceipt.current?.focus({preventScroll:true})
+      bookingReceipt.current?.scrollIntoView({block:'center'})
+    }
+  },[created,record.formType])
 
   function otherDraft(present: boolean) {
     return !present || window.confirm('This will discard other unsaved changes on this request. Continue?')
@@ -149,15 +160,26 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
       setVisibility(manager ? 'staff' : 'requester')
     }
   }
-  async function createRelated() {
-    const result = record.formType === 'volunteer'
-      ? await save('ministries.apply', { ministryId: record.data.ministryId, personId: record.personId, availability: record.data.availability })
-      : await save('events.register', { eventId: record.data.eventId, personId: record.personId, householdId: record.data.attendees > 1 ? record.householdId : '', count: record.data.attendees })
+  async function createApplication() {
+    const result = await save('ministries.apply', { ministryId: record.data.ministryId, personId: record.personId, availability: record.data.availability })
     if (result?.record) { link(result.record.id); setCreated(result.record.id) }
   }
-
-  const ready = record.formType === 'volunteer' ? record.data.ministryId && record.data.availability :
-    record.formType === 'event-registration' && record.data.eventId && Number.isSafeInteger(record.data.attendees)
+  async function register(party: Record<string,unknown>) {
+    if (blocked || !approved || !manager || !access || matches.length) return
+    const result = await save('events.register', { ...party, intakeId:id, expectedHistoryLength }, reason => {
+      if (checkpoint.conflict(reason)) return true
+      if (reason instanceof ChmsError && [400,409].includes(reason.status)) void refresh().catch(() => {})
+      return false
+    })
+    if (result?.record && !result.record.requiresParticipantReview && result.record.status !== 'cancelled') {
+      setAttendees([])
+      link(result.record.id)
+      setCreated(result.record.id)
+    }
+  }
+  const eventRequest = record.formType === 'event-registration' && record.data.eventId && Number.isSafeInteger(record.data.attendees)
+  const booking = eventRequest ? matches.find(row => row.id === related) : undefined
+  const missingParty = eventRequest && !!related && !booking
   const drafts: [string, string][] = [
     [inquiry ? 'Office reply' : 'Review reason', reason], ['Completion notes', completion],
     ['Private staff note', notes.staff], ['Requester-visible note', notes.requester], ['Withdrawal reason', withdrawal],
@@ -256,23 +278,31 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
           </> : <p>Ask the Operations coordinator to confirm the repair plan before you close this request.</p>)}
           <p>{handoff.authority}</p>
           {!created && !!matches.length && <p className="iq-success">{matches.length === 1 ? 'One matching record is available.' : matches.length + ' matching records are available.'} Check the record before linking it below.</p>}
-          {manager && access && ready && !matches.length && !related &&
-            <Button busy={busy} disabled={blocked} onClick={() => void createRelated()}>{record.formType === 'volunteer' ? 'Create ministry application from this intake' : 'Register the requested family through Events'}</Button>}
+          {manager && access && eventRequest && <EventIntake record={record} matches={matches} others={attendees}
+            blocked={blocked || !!missingParty} choose={setAttendees} register={party => void register(party)}/>}
+          {manager && access && record.formType === 'volunteer' && record.data.ministryId && record.data.availability && !matches.length && !related &&
+            <Button busy={busy} disabled={blocked} onClick={() => void createApplication()}>Create ministry application from this intake</Button>}
           {access && !inquiry && !maintenance && <p><Link href={handoff.href}>{handoff.label} →</Link></p>}
           {manager && !access && !maintenance && <p>Coordinate this action with the responsible staff. You can close the intake once follow-up is documented.</p>}
-          {created && <p role="status" className="iq-success">Created {created}. Add completion notes to finish the intake.</p>}
+          {created && related === created && !missingParty && <p role="status" className="iq-success" ref={bookingReceipt} tabIndex={-1}>
+            {booking ? 'Booking ' + label(booking.status).toLowerCase() + ' · ' : 'Created '}{created}. Add completion notes to finish the intake.
+          </p>}
+          {missingParty && <Notice tone="warning">The selected booking needs review. Check the event roster or clear the link to close intake only.</Notice>}
           {manager && <form onSubmit={event => {
             event.preventDefault()
-            if (!blocked && otherDraft(hasNote)) void save('workflows.complete', { id, notes: completion, relatedRecordId: related, expectedHistoryLength }, checkpoint.conflict)
+            if (blocked || missingParty) return
+            if (choosingParty ? !window.confirm('Close this request without registering the selected attendees? Unsaved notes will also be discarded.') : !otherDraft(hasNote)) return
+            void save('workflows.complete', { id, notes: completion, relatedRecordId: related, expectedHistoryLength }, checkpoint.conflict)
           }}>
             <fieldset disabled={busy || blocked}>
               {handoff.collection && access && <Field label={'Related ' + handoff.collection + ' record (optional)'} kind="select" value={related} onChange={event => link(event.target.value)}
                 options={[{ value:'', label:'Close intake only · no linked record' }, ...matches.map(row => ({ value: row.id, label: [row.id, row.status].filter(Boolean).join(' · ') })),
-                  ...(created && !matches.some(item => item.id === created) ? [{ value: created, label: created }] : [])]}
+                  ...(missingParty ? [{ value:related,label:'Booking needs review',disabled:true }] :
+                    !eventRequest && created && !matches.some(item => item.id === created) ? [{ value: created, label: created }] : [])]}
                 help="The requester can see the linked record ID."/>}
               <Field label="Completion notes" name="notes" kind="textarea" rows={3} required maxLength={2000} value={completion}
                 onChange={event => setCompletion(event.target.value)} help={maintenance ? 'The requester sees this update. Explain the next step and include a confirmed task number only if appropriate.' : 'Visible to the requester. Explain what was done and any remaining steps.'}/>
-              <Button type="submit" busy={busy}>{maintenance ? 'Close parish request' : 'Complete intake workflow'}</Button>
+              <Button type="submit" busy={busy} disabled={!!missingParty}>{maintenance ? 'Close parish request' : 'Complete intake workflow'}</Button>
             </fieldset>
           </form>}
         </Panel>}

@@ -6,7 +6,7 @@ import { useServiceStart } from './CertificateHandoff'
 import { IntakePath, preparationForm, preparationTitle, isPreparation, stockDescription } from './RequestPaths'
 import { acceptsRecordsQuestion, recordsTopic, topicLine } from '../heritage/records-question'
 import { useIntake } from '../intake/actions'
-import { Question } from '../intake/Submission'
+import { formChoice, Question, registrationHelp } from '../intake/Submission'
 import { portalContactPayload, portalFormPayload, portalSummary } from '../modules/portal'
 import { OFFICE_INQUIRY_ID, type WorkflowField } from '../modules/workflows'
 import './requests.css'
@@ -53,6 +53,7 @@ export default function MemberForms({ contact }: { contact: boolean }) {
   const [saved, receipt] = useState('')
   const success = useRef<HTMLDivElement>(null)
   const form = forms.find(row => row.id === formId)
+  const school = form?.type === 'sunday-school'
   const applicant = people.find(row => row.id === personId)
   const fields: WorkflowField[] = form?.fields || []
   const preparation = form && isPreparation(form)
@@ -105,6 +106,8 @@ export default function MemberForms({ contact }: { contact: boolean }) {
     <Panel title={contact ? 'Contact the parish' : 'Other parish forms'}>
       {saved ? <div tabIndex={-1} ref={success} className="mr-receipt" role="status">
         <h3>{contact ? 'Your question is with the parish office' : preparation ? 'Your preparation form is ready for review' : 'Your form is with the parish office'}</h3>
+        {school && <p>The parish will review the school-year request for {nameOf(applicant)} before confirming enrollment.</p>}
+        {form?.type === 'event-registration' && <p>This request reserves no seats. Check My plans for the booking after office review.</p>}
         {preparation && <p>You can track the form below. A service date still needs separate confirmation by the priest.</p>}
         <p>Return to Requests to read updates or add a note. No email or text was sent.</p>
         {saved !== 'submitted' && <Link href={'/forms/' + encodeURIComponent(saved)}>View my request →</Link>}
@@ -113,14 +116,26 @@ export default function MemberForms({ contact }: { contact: boolean }) {
           {!form && <Notice>The office is currently closed to online inquiries. Please contact the parish directly.</Notice>}</> :
           !!forms.length ? <div className="mr-pickers">
             <Field kind="select" label="Parish form" value={formId} disabled={busy}
-              options={[{value:'',label:'Choose a parish form'},...forms.map(row => ({value:row.id,label:preparationTitle(row) || nameOf(row)}))]}
-              onChange={event => choose(event.target.value, formId, select)}/>
+              options={[{value:'',label:'Choose a parish form'},...forms.map(row => ({value:row.id,label:preparationTitle(row) || formChoice(row)}))]}
+              onChange={event => choose(event.target.value, formId, id => {
+                select(id)
+                if (forms.some(row => row.id === id && row.type === 'sunday-school')) person('')
+                else if (school) person(context.personId)
+              })}/>
             {preparation && <IntakePath form={form} fromService={start?.kind === 'intake' && start.form === form.type}/>}
-            <Field kind="select" label="Family applicant for this form" value={applicant ? personId : ''} disabled={busy}
-              placeholder={applicant ? undefined : 'Choose a current family member'}
-              options={people.map(row => ({value:row.id,label:nameOf(row)}))} onChange={event => choose(event.target.value, personId, person)}/>
+            <Field kind="select" label={school ? 'Child attending' : 'Family applicant for this form'}
+              help={registrationHelp(form?.type)} required={school} value={applicant ? personId : ''} disabled={busy}
+              placeholder={school ? 'Choose a child' : applicant ? undefined : 'Choose a current family member'}
+              options={people.map(row => {
+                const name = nameOf(row)
+                const same = people.some(other => other.id !== row.id && nameOf(other) === name)
+                return {value:row.id,label:same ? name + ' · ' + (row.id === context.personId ? 'You' : row.id) : name}
+              })} onChange={event => choose(event.target.value, personId, person)}/>
           </div> : <p>No other parish forms are available.</p>}
-        {!applicant && <Notice tone="warning">{dirty
+        {form?.type === 'event-registration' && can(context,'events.read') && <p>
+          Want to choose everyone yourself? <Link href="/my-parish/events">Find events →</Link>
+        </p>}
+        {!applicant && (!school || !!personId) && <Notice tone="warning">{dirty
           ? 'The applicant is no longer available. Nothing was submitted. Choosing another family member clears these answers.'
           : 'Choose a current household member or check your family profile with the office.'}</Notice>}
         {fromRecords && form && !records && <Notice>The office form changed. Return to Requests and choose Contact the parish to review it.</Notice>}

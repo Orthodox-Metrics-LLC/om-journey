@@ -79,7 +79,7 @@ try {
   await page.goto(base+'/my-parish/requests/forms')
   await button('Switch to dark mode').click()
   const form = field('Parish form')
-  const family = field('Family applicant')
+  const family = field('Child attending')
   await form.selectOption('form-sunday-school')
   await family.selectOption('p243')
   await field('Sunday school ministry').selectOption('m005')
