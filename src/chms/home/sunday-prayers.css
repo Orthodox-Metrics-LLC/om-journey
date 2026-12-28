@@ -1,0 +1,35 @@
+.commemoration-tools { margin-top:16px; }
+.commemoration-tools p { font-size:14px; line-height:1.5; margin:12px 0; }
+.commemoration-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.commemoration-tools .commemoration-held { border-inline-start:3px solid var(--parish-gold); padding:4px 12px; font-size:14px; }
+.commemoration-held a { display:block; color:var(--parish-link); padding:10px 0; }
+.commemoration {
+  margin:16px 0;
+  padding:26px 16px 16px;
+  text-align:center;
+  background:var(--subtle);
+  border:1px solid var(--line);
+  border-radius:12px;
+  overflow-wrap:anywhere;
+  --ink:var(--parish-gold);
+}
+.commemoration .commemoration-heading { break-inside:avoid; break-after:avoid; }
+.commemoration .prayer-olive { display:block; margin:0 auto 12px; width:min(76%,150px); height:auto; color:var(--ink); }
+.commemoration .commemoration-heading h3 { font:normal 26px/1.18 Georgia,serif; margin:0 0 6px; }
+.commemoration time, .commemoration small { display:block; font-size:13px; line-height:1.6; color:var(--muted); }
+.commemoration ul { margin:18px 0; padding:0; list-style:none; }
+.commemoration ul+ul::before { content:""; width:60px; display:block; margin:0 auto 18px; border-top:1px solid var(--ink); break-after:avoid; }
+.commemoration li { font:normal 23px/1.42 Georgia,serif; break-inside:avoid; }
+@media print {
+  .sunday-paper .commemoration {
+    --ink:#7c5422;
+    background:white; border:none; margin:0; padding:0;
+    color:#171717;
+  }
+  .sunday-paper .commemoration .prayer-olive { width:38mm; }
+  .sunday-paper .commemoration h3 { font-size:23pt; }
+  .sunday-paper .commemoration time, .sunday-paper .commemoration small { font-size:10pt; color:#444; }
+  .sunday-paper .commemoration li { font-size:19pt; }
+  .sunday-paper .commemoration li:first-child { break-before:avoid; }
+  .sunday-paper .commemoration small { break-before:avoid; }
+}

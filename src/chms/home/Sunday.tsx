@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { can, type ChmsRow } from '../core'
 import { useChms } from '../api'
 import { Button, Grid, Link, Notice, Panel, PersonName, StatusBadge, go } from '../ui'
+import { Commemoration, PrayerReview, useSundayPrayers } from './SundayPrayers'
 import { SundayPaper, useSundayPrint } from './SundayPaper'
 import { ChmsIcon } from '../ChmsApp'
 import { canPrepareWeek, issueSunday, weekPath } from '../communications/week'
@@ -45,6 +46,18 @@ export default function Sunday({ path }: { path: string }) {
   const manager = can(context, 'ministries.manage')
   const roster = manager ? [...briefing.cover, ...briefing.pending, ...briefing.confirmed, ...team.filter(row => !shiftSection(row))] : team
   const {details, includeDetails, checking, print, message, paper, sheet} = useSundayPrint(path)
+  const prayers = useSundayPrayers(day)
+  const memorials = approved.some(row => row.type === 'memorial')
+  const [namesOnly, choosePrint] = useState(false)
+  async function preparePrint(names:boolean) {
+    if (checking || busy || prayers.loading || (names && !prayers.list?.count)) return
+    choosePrint(names)
+    await print()
+    if (names) prayers.hide()
+  }
+  // Both actions share one verified print slot. A stale private job must
+  // never fall back to printing a different sheet or the staff plan.
+  const ready = !!sheet && (!namesOnly || !!prayers.list?.count)
   const date = dayText(day, {dateStyle:'full'})
   const week = (amount: number) => go('/parish/sunday/' + shiftDay(day, amount * 7))
   const page = useRef<HTMLDivElement>(null)
@@ -107,7 +120,9 @@ export default function Sunday({ path }: { path: string }) {
         </Panel>}
         {office && <Panel title="Confirmed services" action={<Link href="/remembrance">Remembrance</Link>}>
           <RequestList requests={approved} approved/>
-          {approved.some(row => row.type === 'memorial') && <VisitReview key={day} day={day}/>}
+          {memorials && <PrayerReview day={day} review={prayers} disabled={checking || busy}
+            message={namesOnly && !prayers.list && !prayers.loading ? message : ''} onPrint={() => preparePrint(true)}/>}
+          {memorials && <VisitReview key={day} day={day}/>}
         </Panel>}
       </div>
       <div>
@@ -130,13 +145,14 @@ export default function Sunday({ path }: { path: string }) {
           {details ? <>{office || manager || can(context, 'events.manage') ? 'Staff' : 'Personal'} copy includes private events, {manager ? 'team names and responses' : 'your assignments'}{office && ' and confirmed requests with applicant names'}.</>
             : 'The printed plan shows public events only. Private details stay off the page unless selected.'}
         </p>
-        {message && <Notice tone="warning">{message}</Notice>}
+        {message && (!namesOnly || !memorials) && <Notice tone="warning">{message}</Notice>}
       </div>
-      <Button icon={<ChmsIcon name="print"/>} disabled={busy} aria-disabled={checking || undefined}
-        aria-describedby="sunday-print-scope" onClick={print}>{checking ? 'Checking plan…' : 'Print service plan'}</Button>
+      <Button icon={<ChmsIcon name="print"/>} disabled={busy || prayers.loading} aria-disabled={checking || undefined}
+        aria-describedby="sunday-print-scope" onClick={() => preparePrint(false)}>{checking && !namesOnly ? 'Checking plan…' : 'Print service plan'}</Button>
     </div>
-    <div className="sunday-paper" ref={paper} data-verified={sheet ? true : undefined}>
-      {sheet ? <SundayPaper day={day} privateCopy={sheet.privateCopy}/> :
+    <div className="sunday-paper" ref={paper} data-verified={ready || undefined}>
+      {ready && sheet ? namesOnly && prayers.list ? <Commemoration day={day} list={prayers.list}/> :
+        <SundayPaper day={day} privateCopy={sheet.privateCopy}/> :
         <p>To print the latest Sunday plan, close this preview and choose <strong>Print service plan</strong>.</p>}
     </div>
   </div>
