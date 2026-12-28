@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, type ChmsRow } from '../core'
-import { REFERENCE_TYPES } from '../modules/orthodox'
 import { Button, Field, Link, nameOf, Panel } from '../ui'
 import { useReferenceAccess } from './useReferenceAccess'
 import { ReferenceDisclosure } from './ReferenceDisclosure'
-import { recordFamily, supportsRecords } from './register'
+import { recordFamily, requestReferenceTypes, supportsRecords } from './register'
 import RegisterReview from './RegisterReview'
 import './request-records.css'
 
@@ -69,7 +68,7 @@ function Authorization({ request, subject, close }: { request: ChmsRow; subject:
     onConfirm={save} onCancel={() => { if (!pending.current && (!dirty || discard())) close(false) }}>
     <div className="rr-person"><span>Parish profile · {subject.id}</span><strong>{nameOf(subject)}</strong></div>
     <Field label="Reference type" kind="select" value={type} required disabled={busy}
-      options={[{ value: '', label: 'Choose a type' }, ...REFERENCE_TYPES.map(value => ({ value, label: typeName(value) }))]}
+      options={[{ value: '', label: 'Choose a type' }, ...requestReferenceTypes.map(value => ({ value, label: typeName(value) }))]}
       onChange={event => { changed(); setType(event.target.value) }}/>
     <div className="rr-id">
       <Field label="Fictional identifier" value={identifier} required maxLength={120} autoComplete="off"
@@ -95,7 +94,7 @@ function SubjectReferences({ subject, request, draftQuestion }: RecordProps & { 
   const references = state.collections.sacramentalReferences.filter(row =>
     row.tenantId === state.tenantId && row.personId === subject.id && row.recordSystem === 'OM Records' &&
     row.status === 'linked' && row.authorizedRole === 'priest' && row.authorizedBy && row.authorizedAt &&
-    row.authorizationReason && REFERENCE_TYPES.includes(row.type))
+    row.authorizationReason && requestReferenceTypes.includes(row.type))
   return <>
     <div className="rr-profile">
       <h3>{nameOf(subject)}</h3>

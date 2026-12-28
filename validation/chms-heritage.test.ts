@@ -193,7 +193,7 @@ test('merging cannot move an open memorial or reconcile conflicting dates of rep
 test('staff can connect an existing family memorial exactly once without rewriting names or exposing the grave', () => {
   const original = fixture(), staff = demoContext('secretary'), member = demoContext('parishioner')
   const row = original.collections.worshipRequests.find(row => row.id === 'wr-demo-001')!
-  const payload = {id:row.id,departedPersonId:'p129',expectedDate:row.requestedDate}
+  const payload = {id:row.id,departedPersonId:'p129',expectedDate:row.requestedDate,expectedHistoryLength:row.history.length}
   const connect = (state:ChmsState, input:object = payload, context = staff) => applyCommand(state,modules,context,'orthodox.connectMemorial',input,'link-'+ ++sequence)
   assert.throws(() => connect(original,payload,member),/Only parish staff/)
   assert.throws(() => connect(original,{...payload,departedPersonId:'p043'}),/household/)

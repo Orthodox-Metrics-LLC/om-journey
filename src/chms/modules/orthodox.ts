@@ -4,7 +4,7 @@ import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, f
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 import { currentReferenceSubject } from '../heritage/certificate'
 import { eligibleApplicant, memorialOnDate } from '../heritage/remembrance'
-import { currentReviews, recordFamily, requireReviewLink, supportsRecords } from '../heritage/register'
+import { currentReviews, recordFamily, requestReferenceTypes, requireReviewLink, supportsRecords } from '../heritage/register'
 
 export const REQUEST_TYPES = ['memorial', 'house_blessing', 'catechumen', 'marriage_preparation', 'baptism_preparation', 'clergy_appointment', 'certificate'] as const
 export const REFERENCE_TYPES = ['baptism', 'chrismation', 'marriage', 'burial', 'certificate'] as const
@@ -220,7 +220,7 @@ export const orthodoxModule: DomainModule = {
       return { message: 'Request submitted persistently for review; no live appointment or communication was sent.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.connectMemorial': { capability: 'worship.read', run(state, context, payload) {
-      scope(state, context, 'worship.read'); keys(payload, ['id', 'departedPersonId', 'expectedDate'])
+      scope(state, context, 'worship.read'); keys(payload, ['id', 'departedPersonId', 'expectedDate', 'expectedHistoryLength', 'reviewKey'])
       if (!queue(context)) fail('Only parish staff and clergy can connect a departed profile.', 403)
       const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context)
       if (record.type !== 'memorial' || !['submitted','triaged','information_requested','approved','scheduled'].includes(record.status)) {
@@ -231,6 +231,7 @@ export const orthodoxModule: DomainModule = {
       if (!record.householdId || applicant.householdId !== record.householdId) fail('Check the applicant’s current household first.',409)
       const day = businessDate(record.scheduleDate || record.requestedDate, 'Memorial date')
       if (day !== text(payload.expectedDate,'Reviewed date',true)) fail('The service date changed. Refresh and review the new date.',409)
+      requireCurrentRequest(record, payload.expectedHistoryLength)
       record.departedPersonId = validateMemorial(state, context, applicant, payload.departedPersonId, day, record.id)
       event(record, context, 'connect_memorial', record.status)
       return { message: 'Memorial connected. The original names and service date are unchanged.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
@@ -333,6 +334,9 @@ export const orthodoxModule: DomainModule = {
         const request = findRow(state,'worshipRequests',text(payload.requestId,'Parish request',true),context)
         if (!supportsRecords(request)) {
           fail('Open a current preparation or certificate request before linking a reference.',409)
+        }
+        if (!requestReferenceTypes.includes(payload.type)) {
+          fail('Review burial references for a departed profile in Remembrance.',409)
         }
         if (payload.visibleToFamily) fail('References reviewed from a request must remain clergy-only.',403)
         if (!recordFamily(state,request).some(row => row.id === person.id)) {

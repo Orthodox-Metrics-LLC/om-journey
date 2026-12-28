@@ -3,6 +3,7 @@ import { mkdir, readFile, open, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
+import { createMemorialReview } from './memorial-review'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import type { Plugin } from 'vite'
@@ -104,6 +105,7 @@ export function createChmsService(options: ApiOptions = {}) {
   // A validator belongs to this demo store lifetime and one role projection.
   // A restarted service or identity switch always requires a new projection.
   const instance = randomUUID()
+  const memorial = createMemorialReview()
   // Each source read still runs its owners' authorization and projection
   // against the current parish. Other modules can contain thousands of gifts.
   const references = modules.filter(owner => owner.collections.includes('sacramentalReferences'))
@@ -132,6 +134,12 @@ export function createChmsService(options: ApiOptions = {}) {
     const pending = queue.then(async () => {
       if (action === 'orthodox.linkReference' && !state!.receipts[commandId]) {
         checkSampleBurialLink(projectState(state!, modules, context), context, payload)
+      }
+      if (action === 'orthodox.connectMemorial') {
+        memorial.authorize(context)
+        if (!Object.hasOwn(state!.receipts, commandId)) {
+          memorial.check(projectState(state!, clergy, context), context, payload)
+        }
       }
       if (action === 'people.merge') {
         requireMergeRole(context)
@@ -200,6 +208,9 @@ export function createChmsService(options: ApiOptions = {}) {
         return respond(response, 200, readVisit(await project(context, clergy), context, request.headers['x-om-visit']))
       }
       if (request.method === 'GET' && pathname === '/api/chms/remembrance') {
+        if ('x-om-request' in request.headers || 'x-om-person' in request.headers) {
+          return respond(response, 200, memorial.read(await project(context, clergy), context, request.headers['x-om-request'], request.headers['x-om-person']))
+        }
         const view = await project(context, context.role === 'priest' ? clergy : people)
         return respond(response, 200, readRemembrance(view, context))
       }

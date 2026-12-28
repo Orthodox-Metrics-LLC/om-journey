@@ -99,5 +99,5 @@ test('losing eligibility prevents a stale decision, family question, new connect
   const {departedPersonId,...unlinked} = memorial
   const received = command(fixture(),'submitRequest',unlinked,demoContext('parishioner'))
   change(received.state)
-  assert.throws(() => command(received.state,'connectMemorial',{id:received.result.record!.id,departedPersonId,expectedDate:memorial.requestedDate}),/current adult/)
+  assert.throws(() => command(received.state,'connectMemorial',{id:received.result.record!.id,departedPersonId,expectedDate:memorial.requestedDate,expectedHistoryLength:received.result.record!.history.length}),/current adult/)
 })

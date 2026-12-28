@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
-import { businessDate, can, DEMO_DATE, type ChmsRow } from '../core'
+import { businessDate, can, ChmsError, DEMO_DATE, type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel } from '../ui'
+import { focusTarget } from '../worship/RequestDraft'
 import { useSources } from './useSources'
 import { eligibleApplicant, graveLabel, memorialOnDate, readableDate } from './remembrance'
 import './connect-memorial.css'
@@ -12,25 +13,38 @@ function dateOf(value: unknown) {
   try { return businessDate(value) } catch { return '' }
 }
 
-function ConfirmLink({ request, person, reload }: { request: ChmsRow; person: ChmsRow; reload: () => Promise<void> }) {
+function ConfirmLink({ request, person, reviewKey, reload }: { request: ChmsRow; person: ChmsRow; reviewKey: string; reload: () => Promise<void> }) {
   const { busy, command } = useChms()
   const [checked, check] = useState(false)
   const [error, setError] = useState('')
+  const [stale, markStale] = useState(false)
+  const warning = useRef<HTMLDivElement>(null)
   const [key] = useState(requestId)
   const pending = useRef(false)
   async function connect() {
-    if (!checked || pending.current || busy) return
+    if (!checked || pending.current || busy || stale || document.hidden) return
     pending.current = true
     setError('')
     try {
       await command('orthodox.connectMemorial', {
         id: request.id, departedPersonId: person.id, expectedDate: request.scheduleDate || request.requestedDate,
+        expectedHistoryLength: request.history?.length ?? 0, reviewKey,
       }, key)
     } catch (reason) {
       check(false)
+      markStale(reason instanceof ChmsError && reason.status === 409)
       setError(reason instanceof Error ? reason.message : 'Unable to connect this memorial. Please try again.')
+      requestAnimationFrame(() => focusTarget(warning.current))
     } finally { pending.current = false }
   }
+  if (stale) return <div ref={warning}><Notice tone="warning" action={<Button tone="secondary" disabled={busy}
+    onClick={async event => {
+      const detail = event.currentTarget.closest('.worship-detail')
+      await reload()
+      requestAnimationFrame(() => {
+        if (detail?.isConnected) focusTarget(detail.querySelector<HTMLElement>('.wr-conversation li:last-child') ?? detail.querySelector('h2'))
+      })
+    }}>Refresh request</Button>}>{error}</Notice></div>
   return <>
     {error && <Notice tone="danger" action={<Button tone="secondary" size="sm" disabled={busy}
       onClick={() => void reload()}>Refresh records</Button>}>{error}</Notice>}
@@ -46,14 +60,14 @@ function ConfirmLink({ request, person, reload }: { request: ChmsRow; person: Ch
 // so a check made against an older preview cannot carry forward.
 function PlacementReview({ request, person, date }: { request: ChmsRow; person: ChmsRow; date: string }) {
   const { state, busy } = useChms()
-  const { entries, error, reload } = useSources()
+  const { entries, error, reload, reviewKey } = useSources({requestId:request.id, personId:person.id})
   const source = entries?.find(row => row.personId === person.id)
   const existing = memorialOnDate(state.collections.worshipRequests, person.id, date, request.id)
   if (error || (entries && !source)) return <Notice tone="warning"
     action={<Button size="sm" tone="secondary" disabled={busy} onClick={() => void reload()}>Refresh records</Button>}>
     {error || 'The selected profile is missing from the current parish records.'}
   </Notice>
-  if (!source) return <p role="status">Checking OM Cemetery…</p>
+  if (!source || !reviewKey) return <p role="status">Checking OM Cemetery…</p>
   return <>
     <div role="status" className="rem-connect-pair">
       <div><small>Parish profile</small><strong>{nameOf(person)}</strong>Reposed {readableDate(person.deceasedDate)}</div>
@@ -62,7 +76,7 @@ function PlacementReview({ request, person, date }: { request: ChmsRow; person: 
     </div>
     {existing ? <Notice tone="warning">A memorial already exists for this person and date.{' '}
       <Link href={'/orthodox/' + existing.id}>Open existing request</Link></Notice> :
-      <ConfirmLink request={request} person={person} reload={reload}/>}
+      <ConfirmLink key={reviewKey} request={request} person={person} reviewKey={reviewKey} reload={reload}/>}
   </>
 }
 

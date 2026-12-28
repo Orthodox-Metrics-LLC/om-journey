@@ -1,6 +1,7 @@
 import { can, ChmsError, DEMO_TENANT, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 
 export type ReviewOutcome = 'reviewed' | 'follow_up'
+export const requestReferenceTypes = ['baptism', 'chrismation', 'marriage', 'certificate'] as const
 export type ReviewSummary = { requestId: string; outcome: ReviewOutcome }
 export type RegisterCard =
   | { kind: 'baptism' | 'chrismation' | 'reception' | 'baptism_and_chrismation'; name: string; birthDate: string; date: string }
@@ -35,7 +36,7 @@ export function reviewableLink(link: ChmsRow, request: ChmsRow) {
     ? !link.requestId && link.personId === request.personId
     : link.authorizedHouseholdId === request.householdId
   return supportsRecords(request) && link.tenantId === request.tenantId && link.recordSystem === 'OM Records' &&
-    ['baptism', 'chrismation', 'marriage', 'certificate'].includes(link.type) && link.status === 'linked' &&
+    requestReferenceTypes.includes(link.type) && link.status === 'linked' &&
     link.authorizedRole === 'priest' && scoped &&
     (!link.requestId || link.requestId === request.id && link.visibleToFamily === false) &&
     [link.authorizedAt, link.authorizedBy, link.authorizationReason].every(value => typeof value === 'string' && value.trim())
