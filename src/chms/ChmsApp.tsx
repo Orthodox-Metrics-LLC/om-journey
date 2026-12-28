@@ -2,10 +2,11 @@ import ParishHome from './home/ParishHome'
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useChms } from './api'
 import { can, ChmsRole, ROLE_IDS, ROLE_LABELS } from './core'
-import { Button, DataTable, Grid, Link, Notice, PageHeader, Panel, go } from './ui'
+import { Button, Link, Notice, go } from './ui'
 
 import './chms.css'
 
+export const IntegrationPage = lazy(() => import('./connections/ConnectionsPage'))
 const Sunday = lazy(() => import('./home/Sunday'))
 const HeritagePage = lazy(() => import('./heritage/HeritagePage'))
 const PeoplePage = lazy(() => import('./modules/PeoplePage'))
@@ -47,7 +48,7 @@ export const CHMS_NAVIGATION = [
   { path: '/remembrance', label: 'Remembrance', icon: 'candle', capability: 'people.read' },
   { path: '/forms', label: 'Forms & Requests', icon: 'forms', capability: 'forms.read' },
   { path: '/my-parish', label: 'My Parish', icon: 'family', capability: 'portal.self' },
-  { path: '/connections', label: 'Integrations & Readiness', icon: 'connect', capability: 'portal.self' },
+  { path: '/connections', label: 'Connected services', icon: 'connect', capability: 'portal.self' },
 ]
 export const isChmsPath = (path: string) => CHMS_NAVIGATION.some(item => path === item.path || path.startsWith(item.path + '/'))
 export function chmsNavAllowed(path: string, context: ReturnType<typeof useChms>['context']) { const item = CHMS_NAVIGATION.find(item => item.path === path); if (!item) return false; if (path === '/stewardship') return can(context, 'giving.read') || can(context, 'giving.self') || can(context, 'finance.summary'); if (path === '/forms') return can(context, 'forms.read') || can(context, 'forms.self'); return can(context, item.capability) }
@@ -88,11 +89,4 @@ export function ChmsPage({ path }: { path: string }) {
       </Suspense>
     </WorkspaceBoundary>
   </div>
-}
-export function IntegrationPage() {
-  const { context } = useChms()
-  const [actions, setActions] = useState<Array<{ action: string; capability: string; domain: string }>>([])
-  const [error, setError] = useState('')
-  useEffect(() => { void fetch('/api/chms/actions', { headers: { 'X-OM-Demo-Role': context.role, 'X-OM-Tenant': context.tenantId } }).then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error); setActions(data.actions) }).catch(reason => setError(String(reason.message))) }, [context.role, context.tenantId])
-  return <><PageHeader title="Integrations & production readiness" subtitle="Clear product boundaries, governed service actions and explicit demonstration adapters." /><Notice tone="warning" title="Local demonstration, not a production parish service">The role selector is a fictional identity adapter. It is not Keycloak authentication. Payments, email, SMS, website publication and external records are not connected to live services.</Notice><Grid><Panel title="Orthodox Platform responsibilities"><dl className="chms-definitions"><dt>OrthodoxPlatform</dt><dd>Discovery, enrollment and sign-in entry.</dd><dt>OM Journey</dt><dd>People, stewardship, parish administration and operations.</dd><dt>OM Records</dt><dd>Authoritative sacramental records; Journey stores authorized references only.</dd><dt>OMAI / Keycloak / FreeIPA</dt><dd>Entitlements, application identity and system identity; not recreated here.</dd><dt>Workshop / Cemetery / Pastoral Care</dt><dd>Website publication, burial records and restricted pastoral services remain separate products.</dd><dt>MyOM / Chat / Files / Meetings / Calendar</dt><dd>Existing-service adapters pending verified contracts and configuration.</dd></dl></Panel><Panel title="Local persistence & safeguards"><p>ChMS commands use a serialized, atomic local JSON commit; existing operations retain their validated browser repository.</p><p>The API rechecks tenant, capability and record scope. Posted finances use exact cents and unique source references. Sensitive finance and ecclesiastical approvals stay under authorized human control.</p><p>OMBrain can eventually call the same catalog below, but cannot bypass those checks. Production requires real authentication, relational constraints, backups, verified service contracts and secure hosting.</p><p><Link href="/overview">Existing operations overview</Link> · <Link href="/stewardship">Stewardship management reports</Link></p></Panel></Grid><Panel title="Actions permitted in this fictional role">{error && <Notice tone="danger">{error}</Notice>}<DataTable columns={[{ key: 'action', label: 'Service action' }, { key: 'domain', label: 'Domain' }, { key: 'capability', label: 'Required permission' }]} rows={actions.map((action, index) => ({ ...action, id: String(index), tenantId: '1', createdAt: '', updatedAt: '' }))} /></Panel></>
 }
