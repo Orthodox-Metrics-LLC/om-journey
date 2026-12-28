@@ -6,7 +6,7 @@ import { Button, Notice } from '../ui'
 // registration have their own explicit review / retry boundaries.
 const queues = new Set([
   '/parish','/forms','/orthodox','/orthodox/requests','/communications','/communications/inbox',
-  '/people/follow-ups','/my-parish/inbox',
+  '/people/follow-ups','/my-parish/inbox','/connections',
 ])
 type Update = { check:()=>void; checking:boolean; stale:boolean; confirmed:boolean }
 const Queue = createContext<Update|null>(null)

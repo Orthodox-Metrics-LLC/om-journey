@@ -32,7 +32,7 @@ Every row uses the shared envelope `id`, `tenantId`, `createdAt`, `updatedAt`. T
 | `history` | Append-only events: `at`, `actorId`, `role`, `decision`, `from`, `to`, `notes` |
 | `notifications` | Embedded local notices: `id`, `at`, `recipient` (`family`/`queue`/`priest`), `message`, `channel: local_in_app`, `readBy` |
 
-Completion is an administrative workflow acknowledgment; it does not attest that a sacrament occurred and does not create a sacramental registry entry. Completion may be demonstrated against a future sample scheduled date; the local module is not an attendance or canonical evidence system.
+Completion closes an administrative request. It does not attest to a sacrament or create a sacramental register entry. A priest closing a future demo request must acknowledge the exact scheduled date. The family sees the prior date and an early closure notice. The service and any linked visit leave upcoming plans.
 
 ### `sacramentalReferences`
 
@@ -63,12 +63,14 @@ All handlers independently recheck tenant and capability; authorization does not
 
 | Action | Payload | Authorization and effect |
 | --- | --- | --- |
-| `orthodox.submitRequest` | `{ type, personId, requestedDate, names, notes }` | Worship-readable role. Priest/administrator/secretary can enter a parish applicant; other roles require authoritative own-household membership. Deceased/transferred applicants rejected. Creates submitted request, history, family notice and queue notice. |
-| `orthodox.reviewRequest` | `{ id, decision, scheduleDate?, notes }` | Queue roles only. Required notes. `triage` and `request_information` are administrative; `approve`, `reject`, `schedule`, `complete` require `context.role === 'priest'` even when administrator wildcard grants `worship.clergy`. |
-| `orthodox.linkReference` | `{ personId, recordSystem, externalId, type, authorizationReason, visibleToFamily }` | Explicit priest role only. Validates person/household, authority, opaque ID, uniqueness, type, reason and Boolean visibility. Creates reference authorization/history; family notice only if explicitly shared. |
-| `orthodox.saveSettings` | `{ calendar, jurisdiction }` | Priest or parish administrator only. Calendar exactly `new`/`old`; nonempty jurisdiction label up to 200 characters. Saves administrative settings, not canonical affiliation. |
+| `orthodox.submitRequest` | `{ type, personId, requestedDate, names, notes, expectedHouseholdId?, departedPersonId? }` | The priest, administrator and secretary must supply the reviewed household ID even from My Parish. Other roles require current family membership and omit the ID. Only memorials support a departed person, subject to a separate check. |
+| `orthodox.reviewRequest` | `{ id, expectedHistoryLength, decision, notes, question?, scheduleDate?, earlyCloseDate? }` | Office roles may triage or ask for information. Only the priest may approve, reject, schedule or complete. A separate question goes to the family. A future closure requires the exact confirmed date. |
+| `orthodox.replyRequest` | `{ id, questionId, message }` | An authorized household answers the currently open question. The reply returns to staff review. |
+| `orthodox.connectMemorial` | `{ id, departedPersonId, expectedDate, expectedHistoryLength, reviewKey }` | The office reviews the household, latest request and selected person. The server rechecks the reviewed placement and actor before committing. The link changes no external records. |
+| `orthodox.linkReference` | `{ personId, recordSystem, externalId, type, authorizationReason, visibleToFamily, requestId?, householdId? }` | Only the priest can grant a reference. Request-specific grants stay private. Use Remembrance to check burial details for a departed profile. |
+| `orthodox.saveSettings` | `{ calendar, jurisdiction, expected? }` | The priest or administrator can choose `new` or `old` and set a label of up to 200 characters. The editor supplies both prior values in `expected` to detect concurrent changes. This leaves event dates and canonical affiliation unchanged. |
 | `orthodox.saveCouncilMember` | `{ id?, personId, position, termStart, termEnd, status, notes }` | Priest/administrator/secretary with `people.manage`. Creates or updates validated term and retained history; never changes person/authentication role. |
-| `orthodox.cancelRequest` | `{ id, notes }` | Priest or authoritative own household. Ordinary admin/secretary cannot withdraw another family’s request. Nonempty cancellation reason; closes nonterminal request without deleting history. |
+| `orthodox.cancelRequest` | `{ id, expectedHistoryLength, notes }` | The priest or current household may withdraw an open request. A reason is required. The history stays intact. |
 | `orthodox.revokeReference` | `{ id, reason }` | Explicit priest role only. Linked references only; disables family visibility, retains external identifier/history, does not mutate external OM Records. |
 | `orthodox.readNotification` | `{ collection, id, notificationId }` | Collection only `worshipRequests`/`sacramentalReferences`. Rechecks record and notice projection. Adds context actor to persistent read state; another actor’s read state is not exposed. |
 
@@ -101,7 +103,7 @@ The projector returns only owned keys and copies explicitly permitted top-level 
 
 The page provides working request submission, queue search/type/status filters, request detail/history, priest processing, household/priest withdrawal, reference authorization/revocation, shared settings, council creation/editing/history and local read-notice actions. Profile links use already-projected identity data. Direct unsupported roles get an access notice; each action also enforces its server rule. There are no placeholder live send/payment/fetch buttons.
 
-Calendar choices select five explicitly labeled sample rows: two feasts, one fast interval, and two name-day examples. Their civil dates are hand-authored administrative fixtures. They are **not verified authoritative calculations**, do not cover the full year, and do not derive movable feasts/Pascha, fasting dispensations or jurisdiction-specific practice. Every calendar panel/export includes `CALENDAR_DISCLAIMER`; settings do not imply that the samples become official.
+Church dates uses five hand-authored samples. Two feasts, one fast period and two name days illustrate each convention. A preview lists public events overlapping those dates in parish time. It neither establishes a liturgical association nor infers anyone’s name day. The sample does not calculate movable feasts or fasting rules.
 
 CSV exports are computed from current permitted records and filters. Request export contains IDs/type/applicant/requested/confirmed date/status/names, deliberately excluding applicant/review notes and notifications. Council export contains permitted term identity/position/dates/status, excluding internal notes/history. Sample calendar export includes convention and non-authority notice. Shared `safeCsv` escapes quotes and spreadsheet formula prefixes. No sacramental registry export exists.
 

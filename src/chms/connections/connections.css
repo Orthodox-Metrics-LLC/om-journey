@@ -38,9 +38,9 @@
 .cs-card header { display: flex; align-items: center; gap: 16px; }
 .cs-emblem { display: grid; flex: none; place-items: center; color: #ffe4b2; }
 .cs-emblem svg { grid-area: 1 / 1; }
-.cs-emblem .cs-arch { width: 62px; height: 70px; }
-.cs-emblem svg:last-child { width: 25px; height: 25px; margin-top: 4px; }
-.cs-page a, .cs-next button {
+.cs-page .cs-emblem .cs-arch { width: 62px; height: 70px; }
+.cs-page .cs-emblem svg:last-child { width: 25px; height: 25px; margin-top: 4px; }
+.cs-steps a, .cs-guide a, .cs-next button {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -69,8 +69,8 @@
 @container (max-width: 680px) {
   .cs-workflows, .cs-guide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .cs-card { gap: 12px; }
-  .cs-emblem .cs-arch { width: 50px; height: 56px; }
-  .cs-emblem svg:last-child { width: 21px; height: 21px; }
+  .cs-page .cs-emblem .cs-arch { width: 50px; height: 56px; }
+  .cs-page .cs-emblem svg:last-child { width: 21px; height: 21px; }
   .cs-card p, .cs-page > header p { font-size: 14px; }
   .cs-page > header { margin-block-end: 16px; }
   .cs-catalog { overflow-x: auto; }

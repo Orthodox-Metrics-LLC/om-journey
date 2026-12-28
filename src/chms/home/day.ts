@@ -1,4 +1,5 @@
 import { can, DEMO_DATE, DEMO_NOW, ROLE_LABELS, type ChmsContext, type ChmsRole, type ChmsRow, type ChmsState } from '../core'
+import { replied } from '../worship/request-order'
 import { serviceIcon } from '../worship/service-icons'
 import { workflowCanManage } from '../modules/workflows'
 import { dateInTimeZone } from '../../domain/dates'
@@ -72,7 +73,7 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
   if (isOffice(context)) {
     for (const row of c.worshipRequests) {
       const clergy = context.role === 'priest'
-      const action = row.status === 'submitted' ? (row.correspondence?.at(-1)?.kind === 'answer' ? 'Review reply' : 'Review')
+      const action = row.status === 'submitted' ? (replied(row) ? 'Review reply' : 'Review')
         : row.status === 'triaged' && clergy ? 'Decide'
         : row.status === 'approved' && clergy ? 'Schedule'
         : row.status === 'scheduled' && row.scheduleDate && row.scheduleDate <= DEMO_DATE && clergy ? 'Follow up' : ''

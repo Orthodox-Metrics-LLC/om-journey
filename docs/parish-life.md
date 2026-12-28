@@ -6,7 +6,7 @@ Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional paris
 
 When a service is in progress, office staff can open check-in directly on Parish home. Try searching for “check in,” “baptism” or “deposit” with Ctrl+K or Command+K. Available actions depend on your role. From the task list, open a longer queue or a day’s agenda, open an item and use Back to return to it.
 
-The office home screen, form list, service queue and inbox check for changes on return and once a minute while visible. Use **Refresh parish work** beside **Needs your attention** to check immediately. **Updates paused** means the visible list may be out of date. The refresh keeps the active search and leaves open decision editors alone. Each office question shows the sender, parish date and a short reference. The message stays inside the request.
+The office home screen, form list, service queue, connected services and inbox check for changes on return and once a minute while visible. Use **Refresh parish work** beside **Needs your attention** to check immediately. **Updates paused** means the visible list may be out of date. The refresh keeps the active search and leaves open decision editors alone. Each office question shows the sender, parish date and a short reference. The message stays inside the request.
 
 On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
 
@@ -16,11 +16,23 @@ In My Parish, **This weekend** shows public Saturday and Sunday events in parish
 
 Choose **Sunday plan** in **This weekend**. Follow the choir invitation, respond, and use **Sunday plan** to come back. Open **Sunday school**, register the family members who will attend and return to see the booking beside the room. The plan uses parish time. An overlap warning requires the same person to have confirmed commitments in both events. A priest-confirmed family date has no assumed start time. It stays out of calendar downloads and the plan stays out of print.
 
+## Explore dates and make a plan
+
+**Browse events** opens the parish calendar. Choose an event to check the time, room, cost, volunteer duties and your family’s bookings before registering. **My plans** focuses on personal commitments. Try filtering your bookings, opening **Sunday plan** and visiting a service. Back restores the previous selection and keyboard focus. Searches stay in the current browser session and clear on reload.
+
+**Church dates** shows five sample dates for the Nativity season. Expand the fast period or choose a published event on a particular day. Only public events appear here. Each match uses parish time, including events that cross midnight. A matching date alone says nothing about the purpose of an event.
+
+Compare **New calendar** and **Old calendar**. Switching the preview leaves saved preferences and event times alone. An event manager using the parish convention can choose **Plan an event** to start with that date. Opening the form leaves the calendar unchanged. Saving an event draft reserves its selected resources. A priest or administrator can edit the parish convention separately in **Calendar settings**.
+
 ## Ask the parish for a service
 
 In My Parish, choose **Requests** and **Request a service**. Each choice explains the next step. **Memorial** offers the next two Sundays as suggestions, or you can enter another preferred day. An existing family request for that date is linked for review. The office must confirm service dates.
 
 The review shows the names as they will be recorded. If two people share the same name, provide enough of each name to distinguish them. The submitted request opens directly so you can check its status. Changing the service clears the details only after you confirm.
+
+Office staff can use **Faith & Worship → Submit a parish request**. Search the roster and choose the living applicant explicitly. Check the receiving household and preview the names and notes before submitting. Changing applicants clears the previous household’s notes after confirmation. If the applicant moves, the office must review the new household.
+
+In **My Parish → Requests**, expand the request and check its reference before choosing **Withdraw request**. A new question or decision pauses the withdrawal so you can compare it with your draft. The reason and history stay with the request. Contact the office separately about any arrangements outside Journey.
 
 ## Prepare the parish bulletin
 
@@ -62,7 +74,8 @@ The parishioner role opens the personal home page. Try responding to the choir i
 - **Family** shows the people in the verified household. Review a change before requesting an office correction, or adjust contact and directory preferences.
 - **Requests** separates service requests, inquiries and published forms. Use **Contact the parish** to ask the office a question. An office user can reply and close it in one step. Open its dated entry under Requests for the answer. A confirmed household service can appear privately in My plans. Calendar downloads and printed plans omit private requests.
 - **Giving** keeps individual gifts and statements off the home page. Try filtering a year or fund, reviewing a statement, or recording a simulated gift. No real payment is possible.
-- **Inbox** collects personal messages and announcements. The home page omits direct message text.
+- **Inbox** counts personal messages and announcements together. Search by title or text, or show only unread items. Only the inbox shows the text of direct messages.
+- **Parish directory** shows shared listings and only the contact methods released to other parishioners. **My household** is a separate list. When a contact or consent changes in another session, review the current choices before saving again.
 
 ## Prepare for Sunday
 
@@ -110,11 +123,15 @@ For a household link, open `/orthodox/references` as the priest. Select **Link a
 
 For an eligible shared baptism reference, the household can choose **Request a copy** under **Shared records**. The service form opens with the applicant selected. The starter carries only the person into the form and leaves the register identifier with OM Records. Nothing is submitted until the family reviews and sends the request. ChMS does not issue a certificate.
 
+For a general question on an eligible shared reference, choose **Ask about this record**. Journey checks current access before opening a blank message. The optional “Church records” topic contains no names, sacramental details or identifiers. Only the words you choose to submit reach the office.
+
 Routine browser responses omit linked identifiers. **Show ID** checks current access for that reference. Switching away or printing clears a reveal, as does the 45-second timeout. Tabs in the same browser can ask one another to refresh without sending identifiers. A role change discards the old workspace. These demo checks cannot authenticate a real parish member or guarantee immediate withdrawal on a second device.
 
 ## Open connected services
 
 Visit `/connections` from the sidebar. Clergy can review pending work in OM Records and prepare a visit in OM Cemetery. The secretary can open parish requests and Remembrance. Members see their own permitted links and can ask for help. The administrator can also expand the technical details for the local simulation.
+
+A family needing to answer an open question can jump straight to that request. Staff see returned answers first in the relevant queue. The card shows the count and next step. Request text stays in the detail view.
 
 ## Prepare a memorial visit
 
@@ -123,6 +140,8 @@ In **My Parish → Family**, choose Irene Iris009 marked **Deceased**, born in 1
 Departed profiles keep factual corrections available. The app prevents new consent changes and retires directory and messaging preferences when a death is recorded. A link entered by clergy alone cannot establish a verified funeral match or grave placement. The memorial planner requires a current adult on the household roster who can receive the request.
 
 As a priest, open the fictional example at `/remembrance/p043` in the running app. Review the proposed OM Records funeral reference. Only clergy can authorize this link. Compare a case that has no matched grave. ChMS must never guess a burial site. Select a suggested remembrance date, check the calendar and submit a memorial request. Clergy decide the actual service date. Print the visit sheet only for staff who need the included grave locations.
+
+When linking a memorial, the office must review the latest family response and check the person and grave placement. A change during that review clears the old selection. Read any new answer before trying again. A separate prompt appears before a priest closes a demo request ahead of its confirmed date. Closing it removes the upcoming service and any related visit from the plan.
 
 For a memorial already submitted by a household, open its existing request in Faith & Worship. Staff may ask the family a question. It appears in My Parish separately from private staff notes. The reply returns to the office queue for review. Under Remembrance, choose the correct departed household member, check the date, names and any verified grave information, then explicitly confirm the connection. The family’s submitted names and service date remain unchanged. The family sees its question and status updates while the separate profile link and grave stay with staff.
 

@@ -1,6 +1,7 @@
 import { can, DEMO_DATE, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { isOffice } from '../home/day'
-import { portalIdentity } from '../modules/portal'
+import { compareRequests, replied } from '../worship/request-order'
+import { portalSummary } from '../modules/portal'
 
 type Action = { href: string; label: string }
 export type Service = {
@@ -13,10 +14,10 @@ export type Service = {
 }
 
 function nextInQueue(rows: ChmsRow[], label: string, singular: string, plural: string) {
-  const date = (row: ChmsRow) => String(row.scheduleDate || row.requestedDate || '9999')
-  const first = rows.sort((a, b) => date(a).localeCompare(date(b)))[0]
+  const first = rows.sort(compareRequests)[0]
   if (!first) return
-  return { description: rows.length + ' ' + (rows.length === 1 ? singular : plural), label, requestId: first.id }
+  const description = rows.length + ' ' + (rows.length === 1 ? singular : plural)
+  return { description:replied(first) ? 'Family replied · '+description : description, label, requestId:first.id }
 }
 
 function officeServices(state: ChmsState, context: ChmsContext): Service[] {
@@ -59,11 +60,13 @@ function officeServices(state: ChmsState, context: ChmsContext): Service[] {
 
 function householdServices(state: ChmsState, context: ChmsContext): Service[] {
   let identity
-  try { identity = portalIdentity(state, context) } catch { return [] }
+  try { identity = portalSummary(state, context) } catch { return [] }
   const { person, household } = identity
   if (household.status !== 'active' || !Array.isArray(household.memberIds) || ['transferred', 'deceased'].includes(person.status)) return []
   const family = new Set(state.collections.people.filter(row => row.tenantId === context.tenantId &&
     row.householdId === household.id && household.memberIds.includes(row.id) && row.status !== 'transferred').map(row => row.id))
+  const waiting = identity.requests.filter(row => row.canReply && row.status === 'information_requested' &&
+    row.correspondence?.at(-1)?.kind === 'question').sort(compareRequests)[0]
   const shared = state.collections.sacramentalReferences.some(row => row.tenantId === context.tenantId &&
     row.recordSystem === 'OM Records' && row.status === 'linked' && row.visibleToFamily === true &&
     row.authorizedRole === 'priest' && row.authorizedAt && !row.requestId && family.has(row.personId))
@@ -71,8 +74,9 @@ function householdServices(state: ChmsState, context: ChmsContext): Service[] {
     {
       icon: 'cross', title: 'Family requests',
       purpose: 'Ask for a service, follow a request or answer a question from the parish office.',
-      main: { href: '/my-parish/requests/service', label: 'Request a service' },
-      more: { href: '/my-parish/requests', label: 'Follow my requests' },
+      main:waiting ? {href:'/my-parish/requests/family/'+encodeURIComponent(waiting.id),label:'Reply to the parish'} :
+        { href: '/my-parish/requests/service', label: 'Request a service' },
+      more: { href: '/my-parish/requests', label: waiting ? 'All requests & services' : 'Follow my requests' },
     },
     shared ? {
       icon: 'book', title: 'OM Records',

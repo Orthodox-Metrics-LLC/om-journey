@@ -91,13 +91,14 @@ try {
   await follow('/orthodox/references')
   await page.route('**/api/chms/state', async route => {
     const response = await route.fetch()
+    if (response.status() === 304) return route.fulfill({ response })
     const json = await response.json()
     json.state.collections.sacramentalReferences = []
     await route.fulfill({ response, json })
   })
   await open('parishioner', false)
   assert.equal(await link('/orthodox/references').count(), 0)
-  assert.equal(await link('/my-parish/family').count(), 1)
+  assert.equal(await workspace.locator('.cs-workflows a[href="/my-parish/family"]').count(), 1)
   await page.unroute('**/api/chms/state')
   for (const [role, path] of Object.entries({
     operations: '/facilities', maintenance: '/maintenance', ministry_leader: '/ministries',
@@ -106,6 +107,38 @@ try {
     await open(role)
     assert.doesNotMatch(await workspace.innerText(), /OM Records|Cemetery|Review next/)
     await follow(path)
+  }
+  const submit = async (role,action,payload) => {
+    const res = await page.request.post(origin+'/api/chms/command',{
+      headers:{'X-OM-Demo-Role':role},
+      data:{action:'orthodox.'+action,payload,commandId:'connected-services-'+action},
+    })
+    const {result,error} = await res.json()
+    assert.equal(res.status(),200,error)
+    return result.record
+  }
+  const row = await submit('parishioner','submitRequest',{
+    personId:'p009',type:'certificate',requestedDate:'2027-03-15',notes:'Private certificate inquiry',
+  })
+  const asked = await submit('secretary','reviewRequest',{
+    id:row.id,expectedHistoryLength:row.history.length,decision:'request_information',
+    notes:'Fictional office reason',question:'Which family member is applying?',
+  })
+  await open('parishioner')
+  assert.doesNotMatch(await workspace.innerText(),/Private certificate|Which family|office reason/)
+  await workspace.getByRole('link',{name:'Reply to the parish'}).click()
+  await page.waitForURL(origin+'/my-parish/requests/family/'+row.id)
+  await page.getByText('Which family member is applying?',{exact:true}).waitFor()
+  await submit('parishioner','replyRequest',{
+    id:row.id,questionId:asked.correspondence.at(-1).id,message:'Private family answer',
+  })
+  for (const role of ['secretary','priest']) {
+    await open(role)
+    assert.doesNotMatch(await workspace.innerText(),/Private family answer|Private certificate|office reason/)
+    await workspace.getByText(/Family replied/).waitFor()
+    await button('Review next request').click()
+    await page.waitForURL(origin+'/orthodox/'+row.id)
+    await page.getByText('Private family answer',{exact:true}).waitFor()
   }
   assert.equal(reads.length, catalogReads, 'the workspace does not fetch private records or load the catalog without opening it')
   assert.deepEqual(errors, [])

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MemberResource } from '../member/MemberResource'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { can, ROLE_LABELS } from '../core'
@@ -114,15 +115,20 @@ export default function ConnectionsPage() {
   const { context, role, state } = useChms()
   if (context.role !== role || state.tenantId !== context.tenantId) return <p role="status">Checking parish access…</p>
   const services = connectedServices(state, context)
+  const panels = services.length > 0 ? <div className="cs-workflows">
+      {services.map(service => <ServicePanel key={service.title} service={service}/>)}
+    </div> : <Notice tone="warning">We couldn’t verify access to these services. Please contact the parish office.</Notice>
+  const notice = <p>These services use fictional data. Nothing is sent outside Journey.</p>
+  if (role === 'parishioner') return <div className="cs-page">
+    <MemberResource title="Connected services">{notice}{panels}</MemberResource>
+  </div>
   return <div className="cs-page">
     <header>
       <span className="cs-caption"><ChmsIcon name="connect"/>{ROLE_LABELS[role]}</span>
       <h1>Connected services</h1>
-      <p>These services use fictional data. Nothing is sent outside Journey.</p>
+      {notice}
     </header>
-    {services.length > 0 ? <div className="cs-workflows">
-      {services.map(service => <ServicePanel key={service.title} service={service}/>)}
-    </div> : <Notice tone="warning">We couldn’t verify access to these services. Please contact the parish office.</Notice>}
+    {panels}
     {role === 'administrator' && can(context, 'people.manage') && <Administration/>}
   </div>
 }

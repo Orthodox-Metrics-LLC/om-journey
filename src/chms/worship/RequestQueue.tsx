@@ -7,6 +7,7 @@ import { Button, DataTable, DownloadButton, Field, go, nameOf, PersonName, Statu
 import { dayText, matchesSearch } from '../modules/event-calendar'
 import { exportRequests, REQUEST_STATUSES, REQUEST_TYPES } from '../modules/orthodox'
 import { human } from '../home/day'
+import { compareRequests, replied } from './request-order'
 import { serviceIcon } from './service-icons'
 import './requests.css'
 
@@ -20,14 +21,6 @@ const groups = [
 ] as const
 const types = (values:readonly string[]) => values.map(value => ({value,label:human(value)}))
 const date = (day:string) => day && Number.isFinite(Date.parse(day + 'T00:00:00Z')) ? dayText(day,{month:'short',day:'numeric',year:'numeric'}) : 'No date'
-const replied = (row:ChmsRow) => row.status === 'submitted' && row.correspondence?.at(-1)?.kind === 'answer'
-function priority(row:ChmsRow) {
-  if (row.canReply || replied(row)) return 0
-  if (['submitted','triaged','approved'].includes(row.status)) return 1
-  if (row.status === 'scheduled') return 2
-  return row.status === 'information_requested' ? 3 : 4
-}
-
 export function RequestQueue({ active, office }:{active:boolean; office:boolean}) {
   const {state} = useChms()
   const [showFilters, setShowFilters] = useState(false)
@@ -62,7 +55,7 @@ export function RequestQueue({ active, office }:{active:boolean; office:boolean}
     [row.id,human(row.type),row.type,people.get(row.personId) || '',...(row.names ?? [])]))
   const current:readonly string[] = groups.find(group => group[0] === category)?.[2] ?? []
   const selected = found.filter(row => (!status || row.status === status) && (!current.length || current.includes(row.status)))
-    .sort((a,b) => priority(a)-priority(b) || (a.scheduleDate || a.requestedDate || '9999').localeCompare(b.scheduleDate || b.requestedDate || '9999'))
+    .sort(compareRequests)
   const filtered = Boolean(query || kind || status || category !== 'all')
   const clear = () => {search(''); setKind(''); setStatus(''); setCategory('all'); show(25)}
   return <section ref={queue} className="worship-queue chms-panel" aria-label={office ? 'Parish request queue' : 'Household requests'}>
