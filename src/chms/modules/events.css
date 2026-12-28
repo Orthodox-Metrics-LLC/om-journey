@@ -335,3 +335,55 @@
   .ev-picked .omj-button, .ev-picker-new .omj-button, .ev-walkin .ev-footer .omj-button { width: 100%; }
   .ev-picker .omj-field__control { font-size: 16px; }
 }
+
+/* Give the registration choices priority over the full event dashboard. */
+.ev-page .ev-register-head { margin-bottom: 14px; }
+.ev-register-band, .ev-resume-party {
+  display: flex;
+  gap: 5px 14px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  border-radius: 13px;
+  padding: 13px 18px;
+  margin-bottom: 10px;
+  background: var(--ev-navy);
+  color: white;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.ev-register-band strong { font: 400 19px/1.3 var(--ev-serif); }
+.ev-register-band span { font-size: 12px; color: #f1cb82; }
+.ev-register-band small { flex-basis: 100%; font-size: 12px; color: #d6e3ef; }
+.ev-resume-party {
+  color: inherit;
+  background: var(--ev-soft);
+  border-inline-start: 3px solid var(--ev-gold);
+  margin-bottom: 18px;
+}
+.ev-resume-party a { display: inline-flex; min-height: 44px; align-items: center; color: var(--ev-gold); font-weight: 600; }
+.ev-registration-form { min-width: 0; scroll-margin-top: 88px; }
+.ev-registration-form .ev-options { margin: 3px 0; }
+.ev-registration-form .ev-options label { min-height: 44px; }
+.ev-registration-form .ev-registration-summary {
+  margin-top: 0;
+  border: 1px solid var(--ev-line);
+  background: var(--ev-soft);
+  padding: 14px;
+  border-radius: 13px;
+}
+.ev-registration-summary > span { min-width: 0; display: grid; gap: 4px; font-size: 13px; }
+.ev-registration-summary small { font-size: 13px; }
+.ev-registration-summary strong { color: var(--omj-color-semantic-text-primary); font-size: 15px; font-weight: 600; }
+.ev-registration-result:focus-visible { outline: 2px solid var(--omj-color-semantic-focus-ring); outline-offset: 3px; }
+.ev-registration-form .omj-notice p { margin: 4px 0; }
+.ev-register-download { display: flex; justify-content: flex-end; margin: 0 0 18px; }
+@container events (max-width: 620px) {
+  .ev-register-band { padding: 11px 13px; gap: 3px 8px; }
+  .ev-register-band strong { font: 600 14px/1.45 var(--omj-font-family-body,system-ui); }
+  .ev-register-band + .ev-sections { margin-bottom: 12px; }
+  .ev-register-band + .ev-sections a { padding-inline: 7px; }
+  .ev-registration-form .ev-registration-summary { padding: 12px; }
+  .ev-registration-summary .omj-button { width: 100%; min-height: 44px; }
+  .ev-registration-form .chms-panel-heading { margin-bottom: 12px; }
+}

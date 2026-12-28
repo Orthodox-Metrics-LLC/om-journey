@@ -3,105 +3,188 @@ import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, DEMO_NOW, decimal, safeCsv, type ChmsRow } from '../core'
 import { Button, DownloadButton, Field, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
-import { checkInOpen, matchesSearch } from './event-calendar'
+import { checkInOpen, clockText, dayText, eventSpan, matchesSearch } from './event-calendar'
 import { ARRIVAL_REVIEW_MESSAGE } from './events'
 import WalkInPicker, { type WalkIn } from './WalkInPicker'
+import { changeFirst, registrationCandidates, reviewParty } from './registration'
+import { useRegistrationChoices } from './useRegistration'
 
 type EventProps = { event: ChmsRow; registrations: ChmsRow[] }
-
-export function RegistrationForm({ event, registrations, familyOnly = false, arrival, onDirtyChange }: EventProps & {
+type RegistrationProps = EventProps & {
   familyOnly?: boolean; arrival?: WalkIn; onDirtyChange?: (dirty: boolean) => void
+}
+
+export function RegistrationForm(props: RegistrationProps) {
+  const { context } = useChms()
+  const desk = !props.familyOnly && can(context,'events.manage')
+  const draft = useRegistrationChoices(desk ? props.arrival?.contact ?? '' : context.personId)
+  return <RegistrationEditor {...props} draft={draft} />
+}
+
+export function RegistrationEditor({ event, registrations, familyOnly = false, arrival, onDirtyChange, draft }: RegistrationProps & {
+  draft: ReturnType<typeof useRegistrationChoices>
 }) {
   const { context, state, command, busy, clearNotice } = useChms()
   const manager = !familyOnly && can(context, 'events.manage')
   const walkIn = manager && can(context, 'people.manage') ? arrival : undefined
-  const retry = useRef({ signature: '', id: '' })
+  const { choice, select, query, search, error, fail, dirty, attempt, inFlight, sendingNow, reset } = draft
+  const { primary, others } = choice
+  const [saved, setSaved] = useState('')
+  const form = useRef<HTMLDivElement>(null)
+  const receipt = useRef<HTMLDivElement>(null)
   const active = useRef(true)
   useEffect(() => {
     active.current = true
+    if (familyOnly) {
+      const heading = form.current?.querySelector('h2')
+      if (heading) {
+        heading.tabIndex = -1
+        heading.focus({ preventScroll:true })
+        form.current?.scrollIntoView({block:'start'})
+      }
+    }
     return () => { active.current = false }
-  }, [])
-  const [primary, setPrimary] = useState(manager ? walkIn?.contact ?? '' : context.personId)
-  const [others, setOthers] = useState<string[]>([])
-  const initial = useRef(primary)
-  const dirty = familyOnly && (initial.current !== primary || others.length > 0)
+  },[familyOnly])
   useEffect(() => { onDirtyChange?.(dirty) }, [onDirtyChange, dirty])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
-  const [query, setQuery] = useState('')
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState('')
-  const eligible = useMemo(() => state.collections.people.filter(person =>
-    (manager || person.id === context.personId || Boolean(context.householdId && person.householdId === context.householdId)) &&
-    !['inactive', 'transferred', 'deceased'].includes(person.status)),
-    [state.collections.people, manager, context.personId, context.householdId])
-  const enrolled = new Set(registrations.filter(r => r.status !== 'cancelled').flatMap(r => r.participantIds ?? [r.personId]))
-  const person = eligible.find(p => p.id === primary && !enrolled.has(p.id))
-  const household = state.collections.households.find(h => h.status === 'active' && h.id === person?.householdId && h.memberIds?.includes(person?.id))
-  const family = household ? eligible.filter(p => p.householdId === household.id && household.memberIds.includes(p.id) && p.id !== primary) : []
-  const party = person ? [person.id, ...others] : []
+  useEffect(() => {
+    if (!saved) return
+    receipt.current?.focus({ preventScroll:true })
+    receipt.current?.scrollIntoView({ block:'center' })
+  },[saved])
+  const eligible = useMemo(() => registrationCandidates(state.collections.people,context,familyOnly),
+    [state.collections.people, context, familyOnly])
+  const { person, household, family, enrolled, payload } = reviewParty(event.id,choice,eligible,state.collections.households,registrations)
+  const stale = dirty && !!primary && !payload
   const available = event.waitlisted ? 0 : Math.max(event.capacity - event.occupied, 0)
-  const full = !available || party.length > available
-  const amount = event.feeCents * party.length
+  const count = payload?.count ?? 0
+  const full = !available || count > available
+  const amount = event.feeCents * count
+  const zone = state.settings.timezone
+  const day = dayText(eventSpan(event,zone).first,{weekday:'short',month:'short',day:'numeric'})
+  const when = day + ' · ' + clockText(event.start,zone) + ' parish time'
+  const names = useMemo(() => {
+    const common = new Set<string>(), seen = new Set<string>()
+    for (const row of eligible) {
+      const key = row.householdId + ':' + nameOf(row)
+      if (seen.has(key)) common.add(key)
+      seen.add(key)
+    }
+    return new Map(eligible.map(row => {
+      const name = nameOf(row)
+      const same = common.has(row.householdId + ':' + name)
+      // Only use visible household facts. Staff can disambiguate by roster ID.
+      const extra = !same ? '' : manager ? row.id : row.id === context.personId ? 'You' :
+        row.birthDate ? 'Born ' + row.birthDate.slice(0,4) : row.id
+      return [row.id, name + (extra ? ' · ' + extra : '')]
+    }))
+  },[eligible,manager,context.personId])
+  const partyNames = (ids: string[]) => ids.map(id => names.get(id)).join(', ')
   const options = walkIn ? [] : eligible.filter(p => !enrolled.has(p.id) && (!query || p.id === primary || matchesSearch(query, [nameOf(p), p.id])))
-    .map(p => ({ value: p.id, label: nameOf(p) + (manager ? ` · ${p.id}` : '') }))
+    .map(p => ({ value: p.id, label: manager ? nameOf(p) + ' · ' + p.id : names.get(p.id)! }))
+  const booking = registrations.find(row => row.id === saved && row.eventId === event.id && row.status !== 'cancelled')
+  const booked = booking && !booking.requiresParticipantReview ? booking.participantIds ?? [booking.personId] : []
+  const bookedNames = booked.length && booked.every((id: string) => names.has(id)) ? partyNames(booked) : ''
   function choose(id: string) {
-    setPrimary(id); setOthers([]); setSaved(''); setError('')
+    const next = changeFirst(choice,id)
+    if (others.length && !next.others.length && !window.confirm('Clear the selected group and choose a different attendee?')) return false
+    select(next)
+    setSaved('')
+    fail('')
+    return true
   }
-  return <Panel className={walkIn ? 'ev-walkin' : undefined} title={walkIn ? 'Register a walk-in' : manager ? 'Register attendees' : 'Register your family'}
-    action={walkIn && <span className="chms-muted">{available
-      ? available + (available === 1 ? ' seat left' : ' seats left') : 'Waitlist only'}</span>}>
-    {saved && <Notice tone="success" onDismiss={() => setSaved('')}>{saved}</Notice>}
-    {!walkIn && !eligible.some(p => !enrolled.has(p.id)) ? <p>Everyone eligible is already on the roster.</p> :
-      <form className="chms-form" autoComplete="off" onSubmit={async e => {
-        e.preventDefault()
-        if (!person || busy) return
-        setError(''); setSaved('')
-        try {
-          const payload = {
-            eventId: event.id, personId: person.id, householdId: others.length ? household?.id : '',
-            count: party.length, participantIds: party,
+  function resetParty() {
+    reset()
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('input[type=search],select')?.focus())
+  }
+  return <div className="ev-registration-form" ref={form}>
+    <Panel className={walkIn ? 'ev-walkin' : undefined} title={walkIn ? 'Register a walk-in' : manager ? 'Register attendees' : 'Register your family'}
+      action={walkIn && <span className="chms-muted">{available
+        ? available + (available === 1 ? ' seat left' : ' seats left') : 'Waitlist only'}</span>}>
+      {booking && <div className="ev-registration-result" ref={receipt} tabIndex={-1} role="status">
+        <Notice tone="success" onDismiss={() => setSaved('')}>
+          <strong>{booking.status === 'waitlisted' ? 'Added to the waitlist' : 'Registration confirmed'} · {event.title}</strong>
+          <p>{when}</p>
+          {bookedNames && <p>{bookedNames}</p>}
+          {booking.status === 'waitlisted' ? <small>No payment collected.</small> :
+            booking.paymentStatus === 'due' && <small>{usd(booking.feeCents)} due · Simulation</small>}
+        </Notice>
+      </div>}
+      {stale ? <Notice tone="warning" title="Review your group">
+        A selection is no longer available. Choose everyone again before confirming.
+        <Button tone="secondary" onClick={resetParty} disabled={busy}>Choose attendees again</Button>
+      </Notice> : !walkIn && !eligible.some(p => !enrolled.has(p.id)) ? <p>Everyone eligible is already on the roster.</p> :
+        <form className="chms-form" autoComplete="off" onSubmit={async e => {
+          e.preventDefault()
+          if (!payload || busy || inFlight.current) return
+          inFlight.current = true
+          sendingNow(true)
+          fail('')
+          setSaved('')
+          try {
+            const signature = JSON.stringify(payload)
+            if (signature !== attempt.current.signature) attempt.current = { signature, id: requestId() }
+            const result = await command('events.register', payload, attempt.current.id)
+            if (!active.current) return
+            if (!result.record?.id || result.record.status === 'cancelled' || result.record.requiresParticipantReview) {
+              fail('This booking needs review. Check the event registrations before trying again.')
+              return
+            }
+            clearNotice()
+            reset()
+            if (walkIn) {
+              walkIn.onBooked(result.record.id)
+              return
+            }
+            setSaved(result.record.id)
+          } catch (reason) {
+            if (active.current) fail(reason instanceof Error ? reason.message : 'Could not register this party.')
+          } finally {
+            inFlight.current = false
+            if (active.current) sendingNow(false)
           }
-          const signature = JSON.stringify(payload)
-          if (signature !== retry.current.signature) retry.current = { signature, id: requestId() }
-          const result = await command('events.register', payload, retry.current.id)
-          retry.current.signature = ''
-          if (!active.current) return
-          clearNotice()
-          if (walkIn && result.record) {
-            walkIn.onBooked(result.record.id)
-            return
-          }
-          setSaved(`${nameOf(person)} · ${result.message}`)
-          initial.current = ''
-          setPrimary(''); setOthers([]); setQuery('')
-        } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not register this party.') }
-      }}>
-        <fieldset className="ev-party-fields" disabled={busy}>
-          {walkIn ? <WalkInPicker flow={walkIn} people={eligible} households={state.collections.households}
-            registrations={registrations} person={person} choose={choose} /> : <div className="chms-form-grid">
-            {manager && <Field type="search" label="Find a parishioner" placeholder="Name or member ID" value={query}
-              onChange={e => { setQuery(e.target.value); setPrimary(''); setOthers([]) }} />}
-            <Field label="Primary attendee" required kind="select" options={options} placeholder={options.length ? 'Choose a person' : 'No matching people'} value={person?.id ?? ''}
-              onChange={e => choose(e.target.value)} />
-          </div>}
-          {household && family.length > 0 && <fieldset className="ev-options">
-            <legend>Who else is coming from {nameOf(household)}?</legend>
-            <div>{family.map(member => <label key={member.id}>
-              <input type="checkbox" value={member.id} checked={others.includes(member.id)} disabled={enrolled.has(member.id)}
-                onChange={e => setOthers(e.target.checked ? [...others, member.id] : others.filter(id => id !== member.id))} />
-              {nameOf(member)}{family.some(p => p.id !== member.id && nameOf(p) === nameOf(member)) && ' · ' + member.id}{enrolled.has(member.id) && ' · Already registered'}
-            </label>)}</div>
-          </fieldset>}
-          {event.visibility === 'private' && <p className="chms-muted">Every attendee needs an invitation to this event.</p>}
-          {full && (!walkIn || person) && <p className="chms-muted">Your party will stay together on the waitlist. Fees are deferred until confirmation.</p>}
-          {error && <Notice tone="danger">{error}</Notice>}
-          {(!walkIn || person) && <div className="ev-footer">
-            <span aria-live="polite">{party.length ? `${party.length} ${party.length === 1 ? 'seat' : 'seats'} · ${amount ? usd(amount) + ' total (simulation)' : 'Free'}` : 'Choose the first person attending.'}</span>
-            <Button type="submit" busy={busy} disabled={!person}>{full ? 'Join waitlist' : 'Confirm registration'}</Button>
-          </div>}
-        </fieldset>
-      </form>}
-  </Panel>
+        }}>
+          <fieldset className="ev-party-fields" disabled={busy}>
+            {walkIn ? <WalkInPicker flow={walkIn} people={eligible} households={state.collections.households}
+              registrations={registrations} person={person} choose={choose} /> : <div className="chms-form-grid"
+              onKeyDown={event => {
+                if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.type === 'search') {
+                  event.preventDefault()
+                  event.currentTarget.querySelector('select')?.focus()
+                }
+              }}>
+              {manager && <Field type="search" label="Find a parishioner" placeholder="Name or member ID" value={query}
+                onChange={e => { if (choose('')) search(e.target.value) }} />}
+              <Field label="Primary attendee" required kind="select" options={options} placeholder={options.length ? 'Choose a person' : 'No matching people'} value={person?.id ?? ''}
+                onChange={e => choose(e.target.value)} />
+            </div>}
+            {household && family.length > 0 && <fieldset className="ev-options">
+              <legend>Who else is coming from {nameOf(household)}?</legend>
+              <div>{family.map(member => <label key={member.id}>
+                <input type="checkbox" value={member.id} checked={others.includes(member.id)} disabled={enrolled.has(member.id)}
+                  onChange={e => {
+                    fail('')
+                    select({primary, others:e.target.checked ? [...others, member.id] : others.filter(id => id !== member.id)})
+                  }} />
+                {names.get(member.id)}{enrolled.has(member.id) && ' · Already registered'}
+              </label>)}</div>
+            </fieldset>}
+            {event.visibility === 'private' && <p className="chms-muted">Every attendee needs an invitation to this event.</p>}
+            {error && <Notice tone="danger">{error}<p>Retrying this group uses the same request.</p></Notice>}
+            {(!walkIn || person) && <div className="ev-footer ev-registration-summary">
+              <span aria-live="polite" aria-atomic="true">{payload ? <>
+                <small>{full ? 'Waitlist for' : 'Registration for'} {event.title}</small>
+                <small>{when}</small>
+                <strong>{partyNames(payload.participantIds)}</strong>
+                <span>{count} {count === 1 ? 'seat' : 'seats'} · {amount ? usd(amount) + ' total (simulation)' : 'Free'}</span>
+                {full && <small>Your party will stay together on the waitlist. Fees are deferred until confirmation.</small>}
+              </> : 'Choose the first person attending.'}</span>
+              <Button type="submit" busy={busy} disabled={!payload}>{full ? 'Join waitlist' : 'Confirm registration'}</Button>
+            </div>}
+          </fieldset>
+        </form>}
+    </Panel>
+  </div>
 }
 
 export function EventRoster({ event, registrations, desk = false, onRegister, recentBooking }: EventProps & { desk?: boolean; recentBooking?: string; onRegister?: () => void }) {

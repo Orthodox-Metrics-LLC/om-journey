@@ -7,7 +7,8 @@ import { can, DEMO_NOW, type ChmsRow } from '../core'
 import { Button, DownloadButton, go, Link, Notice, PageHeader, Panel, StatusBadge, usd } from '../ui'
 import EventCalendar, { defaultCalendar } from './EventCalendar'
 import { EventInvitations, EventPreparation, NewEvent } from './EventPreparation'
-import { EventRoster, RegistrationForm } from './EventRoster'
+import { EventRoster, RegistrationEditor, RegistrationForm } from './EventRoster'
+import { useEventRegistration } from './useRegistration'
 import { checkInOpen } from './event-calendar'
 import { currentOperationsCatalog, publicWebsiteExport } from './events'
 import './events.css'
@@ -99,6 +100,9 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
     ...(desk ? [{ id: 'check-in', label: 'Check-in' }] : []),
   ]
   const page = section && sections.some(s => s.id === section) ? section : !manager && accepts ? 'register' : 'overview'
+  const registering = accepts && page === 'register'
+  const separateDesk = page === 'check-in' || walkIn && (section === 'arrival' || section === 'welcome')
+  const draft = useEventRegistration(manager ? '' : context.personId, event.id, accepts && !separateDesk)
   const parishTime = (value: string) => formatParishDate(value, state.settings.timezone)
   if (walkIn && section === 'welcome') return <FamilyWelcome path="/people/welcome" arrival={{
     title: event.title, returnTo: arrivalUrl,
@@ -119,21 +123,25 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
       onRegister={() => go(walkIn ? arrivalUrl : url + '/register')} />
   </>
   return <>
-    <PageHeader title={event.title} breadcrumb={<EventBreadcrumb eventId={event.id}/>}
+    <PageHeader title={event.title} className={registering ? 'ev-register-head' : undefined} breadcrumb={<EventBreadcrumb eventId={event.id}/>}
       subtitle={`${parishTime(event.start)} – ${parishTime(event.end)} · ${room?.name ?? 'Parish venue'}`}
       context={<span>Demo clock · {state.settings.timezone.replaceAll('_', ' ')}</span>}
-      secondaryActions={event.status === 'published' && <EventCalendarDownload eventId={event.id} />}
+      secondaryActions={!registering && event.status === 'published' && <EventCalendarDownload eventId={event.id} />}
       primaryAction={desk && page !== 'check-in' ? <Button onClick={() => go(`${url}/check-in`)}>Open check-in</Button> :
         accepts && page !== 'register' && page !== 'check-in' ? <Button onClick={() => go(`${url}/register`)}>Register attendees</Button> : undefined} />
     {section && page !== section && <Notice tone="warning">This view is unavailable for your role or the current event time.</Notice>}
-    <div className="ev-banner">
+    {registering ? <div className="ev-register-band">
+      <strong>{event.waitlisted || event.occupied >= event.capacity ? 'Waitlist open' : 'Registration open'}</strong>
+      <span>{event.type === 'liturgical' ? 'Liturgical' : 'Community'} · {event.visibility === 'private' ? 'Private' : 'Public'}</span>
+      <small>{event.occupied} of {event.capacity} seats filled · {event.waitlisted} waitlisted{manager && ' · ' + event.checkedIn + ' checked in'}</small>
+    </div> : <div className="ev-banner">
       <div><span>{event.type === 'liturgical' ? 'Liturgical' : 'Community'} · {event.visibility === 'private' ? 'Private' : 'Public'}</span>
         <strong>{!open ? 'Event ended' : event.status === 'draft' ? 'Draft for review' : event.waitlisted || event.occupied >= event.capacity ? 'Waitlist open' : 'Registration open'}</strong>
       </div>
       <div><span>Seats filled</span><strong>{event.occupied} / {event.capacity}</strong></div>
       <div><span>Waitlisted</span><strong>{event.waitlisted}</strong></div>
       {manager && <div><span>Checked in</span><strong>{event.checkedIn}</strong></div>}
-    </div>
+    </div>}
     <nav className="ev-sections" aria-label="Event sections">
       {sections.map(s => <a key={s.id} href={`${url}/${s.id}`} aria-current={page === s.id ? 'page' : undefined}
         onClick={e => {
@@ -142,10 +150,17 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
           if (s.id !== page) go(`${url}/${s.id}`)
         }}>{s.label}</a>)}
     </nav>
+    {!registering && accepts && draft.dirty && <div className="ev-resume-party">
+      <span>Registration in progress</span>
+      <Link href={url + '/register'}>Return to your group →</Link>
+    </div>}
     {page === 'overview' && <EventOverview event={event} showDesk={desk} open={open} />}
     {page === 'prepare' && manager && <EventPreparation event={event} />}
     {page === 'invite' && manager && open && <EventInvitations event={event} />}
-    {page === 'register' && accepts && <RegistrationForm event={event} registrations={registrations} />}
+    {registering && <>
+      <RegistrationEditor event={event} registrations={registrations} draft={draft}/>
+      <div className="ev-register-download"><EventCalendarDownload eventId={event.id}/></div>
+    </>}
     {(page === 'guests' || page === 'register') &&
       <EventRoster key={page} event={event} registrations={registrations} />}
     {page === 'register' && desk && <Button tone="secondary" onClick={() => go(`${url}/check-in`)}>Return to welcome desk</Button>}
