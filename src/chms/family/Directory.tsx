@@ -5,14 +5,16 @@ import { Button, DataTable, Field, nameOf, Panel, StatusBadge } from '../ui'
 import { PERSON_STATUSES } from '../modules/people'
 import { Monogram } from './FamilyWelcome'
 import { familyIndex, familyQuery } from './welcome'
+import { householdHints } from './profile-details'
 import { useDirectoryPages } from './DirectoryPages'
 import './family.css'
 
 type SelectPerson = (id: string, source: HTMLButtonElement) => void
-function profile(row: ChmsRow, select: SelectPerson) {
-  return <button type="button" className="family-person" aria-label={nameOf(row)} onClick={event => select(row.id, event.currentTarget)}>
+function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
+  return <button type="button" className="family-person" aria-label={[nameOf(row), hint].filter(Boolean).join(' · ')} onClick={event => select(row.id, event.currentTarget)}>
     <Monogram firstName={row.firstName} lastName={row.lastName} photo={row.photoDataUrl} />
     <span><strong>{nameOf(row)}</strong>
+      {hint && <small>{hint}</small>}
       {row.ecclesiasticalName && row.ecclesiasticalName !== row.firstName && <small>Church name · {row.ecclesiasticalName}</small>}
       <small className="family-mobile-contact">{row.email || row.phone || row.status}</small>
     </span>
@@ -99,11 +101,15 @@ export function HouseholdDirectory({ select }: { select: SelectPerson }) {
     <p className="chms-intro">Only members visible to you appear here.</p>
     {filtered.length ? page.controls : <p role="status">No matching households. Try another name, address or phone.</p>}
     <div className="family-homes">
-      {filtered.slice(page.start, page.end).map(h => <section key={h.id}>
-        <h2>{h.name}</h2>
-        {h.address && <p>{h.address}</p>}
-        {(byFamily.get(h.id) ?? []).map(person => <div key={person.id}>{profile(person, select)}</div>)}
-      </section>)}
+      {filtered.slice(page.start, page.end).map(h => {
+        const members = byFamily.get(h.id) ?? []
+        const hints = householdHints(h, members, state.collections.relationships)
+        return <section key={h.id}>
+          <h2>{h.name}</h2>
+          {h.address && <p>{h.address}</p>}
+          {members.map(person => <div key={person.id}>{profile(person, select, hints.get(person.id))}</div>)}
+        </section>
+      })}
     </div>
     {page.footer}
   </Panel>

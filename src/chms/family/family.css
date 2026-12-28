@@ -82,10 +82,57 @@
 .family-profile .family-person-header .family-monogram { width: 64px; height: 64px; font: 400 24px var(--family-serif); }
 .family-person-header h1 { font: 400 30px/1.2 var(--family-serif); }
 .family-person-header p { font-size: 13px; margin: 6px 0 0; }
+.family-person-header #profile-identity, .family-relative small { display: block; margin-top: 3px; color: var(--family-muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.family-person-header #profile-identity { font-size: 14px; }
+.family-contact-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.family-contact-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 10px 10px 16px;
+  background: var(--family-subtle);
+  border: 1px solid var(--family-border);
+  border-radius: 12px;
+  color: var(--family-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.family-contact-item:only-child { max-width: 520px; }
+.family-contact-label, .family-copy-help { display: block; font-size: 12px; color: var(--family-muted); font-weight: 400; }
+.family-contact-item [tabindex] { user-select: text; }
+.family-copy-help { grid-column: 1 / -1; }
+.family-copy {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 90px;
+  min-height: 44px;
+  gap: 6px;
+  background: var(--family-paper);
+  border: 1px solid var(--family-border);
+  border-radius: 9px;
+  color: var(--family-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.family-copy svg { width: 17px; height: 17px; flex-shrink: 0; }
+.family-copy:hover, .family-links a:hover { border-color: var(--family-accent); }
 .family-links { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
-.family-links a { display: inline-flex; gap: 9px; align-items: center; font-size: 13px; padding: 6px 14px 6px 6px; border-radius: 25px; border: 1px solid var(--family-border); color: var(--family-ink); text-decoration: none; }
+.family-links a { display: inline-flex; max-width: 100%; gap: 9px; align-items: center; font-size: 13px; padding: 6px 14px 6px 6px; border-radius: 25px; border: 1px solid var(--family-border); color: var(--family-ink); text-decoration: none; }
 .family-links a:hover { background: var(--family-subtle); }
 .family-links .family-monogram { width: 30px; height: 30px; font-size: 10px; }
+.family-relative { min-width: 0; font-weight: 500; }
+.family-member-link { display: inline-flex; align-items: center; color: var(--family-ink); min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.family-member-link:hover { text-decoration-color: var(--family-accent); }
+.family-members .chms-table { min-width: 0; width: 100%; }
 .family-search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .family-search .family-search-input { position: relative; flex: 1 1 230px; min-width: 0; }
 .family-search-input .omj-field__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -138,7 +185,16 @@
   .family-directory .welcome-days button { padding: 7px 5px; font-size: 11px; }
   .family-directory .welcome-days { align-self: stretch; }
   .family-workspace .family-profile .family-person-header { gap: 10px; }
+  .family-profile .family-person-header .family-monogram { width: 48px; height: 48px; font-size: 18px; }
+  .family-person-header .welcome-buttons .omj-button { min-height: 44px; padding-inline: 10px; }
   .family-workspace .family-person-header h1 { font-size: 25px; }
+  .family-contact-shortcuts { gap: 7px; margin-bottom: 14px; }
+  .family-contact-item { font-size: 13px; padding: 8px 8px 8px 12px; gap: 6px 8px; }
+  .family-members .chms-table :is(td, th) { padding: 9px; }
+}
+@media (max-width: 420px) {
+  .family-copy { min-width: 62px; }
+  .family-copy svg { display: none; }
 }
 .family-workspace .chms-grid > * { min-width: 0; }
 .family-workspace .family-filter-row > .welcome-days { flex: 0 1 auto; }

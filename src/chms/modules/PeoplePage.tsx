@@ -1,5 +1,6 @@
 import { editableFields, ProfileFields, profileValues } from '../family/ProfileFields'
-import ProfileOverview from '../family/ProfileOverview'
+import ProfileOverview, { ContactShortcuts } from '../family/ProfileOverview'
+import { householdHints, profileContacts } from '../family/profile-details'
 import FamilyWelcome, { Monogram } from '../family/FamilyWelcome'
 import Directory, { HouseholdDirectory } from '../family/Directory'
 import { FollowUp, FollowUpList } from '../family/FollowUps'
@@ -82,9 +83,15 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
   const { state, context, command, role } = useChms()
   const links = role === context.role ? profileConnections(state, context, person) : undefined
   const staff = can(context, 'people.manage'), family = person.projection === 'family' || staff
-  const household = state.collections.households.find(row => row.id === person.householdId)
-  const members = state.collections.people.filter(row => household && row.householdId === household.id)
-  const relationships = state.collections.relationships.filter(row => row.fromPersonId === person.id || row.toPersonId === person.id)
+  const household = state.collections.households.find(row => row.tenantId === context.tenantId && row.id === person.householdId)
+  const members = state.collections.people.filter(row => household && row.tenantId === context.tenantId && row.householdId === household.id)
+  const relationships = state.collections.relationships.filter(row => row.tenantId === context.tenantId && (row.fromPersonId === person.id || row.toPersonId === person.id))
+  const hints = householdHints(household, members, state.collections.relationships)
+  const contacts = role === context.role ? profileContacts(person, context) : []
+  const relativeName = (id: string) => [nameOf(state.collections.people.find(row => row.id === id)), hints.get(id)].filter(Boolean).join(' · ')
+  const memberLabel = (member: ChmsRow) => <span className="family-relative">
+    {nameOf(member)}{hints.has(member.id) && <small>{hints.get(member.id)}</small>}
+  </span>
   const [section, setSection] = useState('details')
   return <>
     <nav className="chms-breadcrumb" aria-label="Profile breadcrumb"><button type="button" className="chms-text-button" onClick={onClose}>People & directory</button><span aria-hidden="true"> / </span><span aria-current="page">{nameOf(person)}</span></nav>
@@ -92,7 +99,8 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
       <div className="welcome-row family-person-header">
         <Monogram firstName={person.firstName} lastName={person.lastName} photo={person.photoDataUrl} />
         <div>
-          <h1 tabIndex={-1}>{nameOf(person)}</h1>
+          <h1 tabIndex={-1} aria-describedby={hints.has(person.id) ? 'profile-identity' : undefined}>{nameOf(person)}</h1>
+          {hints.has(person.id) && <span id="profile-identity">{hints.get(person.id)}</span>}
           <p>{person.status && <StatusBadge value={person.status} />} {household?.name || (person.projection === 'directory' ? 'Parish directory' : 'Donor contact')}</p>
         </div>
         <div className="welcome-buttons">
@@ -102,21 +110,38 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
       </div>
       <div className="chms-section-tabs" role="group" aria-label="Person profile sections"><Actions>{['details', ...(family ? ['family', 'preferences', 'correction'] : []), ...(staff ? ['edit'] : []), ...(links ? ['connected'] : [])].map(id => <Button key={id} tone={section === id ? 'primary' : 'quiet'} aria-pressed={section === id} onClick={() => setSection(id)}>{id.replace(/^./, ch => ch.toUpperCase())}</Button>)}</Actions></div>
       {section === 'details' && <>
+        <ContactShortcuts contacts={contacts}/>
         {staff && household && <FollowUp household={household} />}
         {family && members.length > 1 && <div className="family-links" role="group" aria-label="Other household members">
           {members.filter(member => member.id !== person.id).map(member => <Link key={member.id} href={`/people/${member.id}`}>
             <Monogram firstName={member.firstName} lastName={member.lastName} photo={member.photoDataUrl} />
-            <span>{nameOf(member)}{member.status === 'deceased' && ' · Departed'}</span>
+            {memberLabel(member)}{member.status === 'deceased' && <span>Departed</span>}
           </Link>)}
         </div>}
       </>}
       {links && (section === 'details' || section === 'connected') &&
         <ProfileConnections person={person} links={links}/>}
-      {section === 'details' && <ProfileOverview person={person}/>}
-      {section === 'family' && family && <><p className="chms-intro">Review household members and relationship direction before adding or reconciling a family connection.</p><h3>{household?.name ?? 'Household unavailable'} <span className="chms-count">{members.length} members</span></h3><DataTable rows={members} empty="No household members are available in this role projection." columns={[{ key: 'firstName', label: 'First name' }, { key: 'lastName', label: 'Last name' }, { key: 'status', label: 'Status' }]} /><h3>Relationships <span className="chms-count">{relationships.length}</span></h3><DataTable rows={relationships} empty="No permitted relationships are recorded. Use the form below to add a family connection." columns={[{ key: 'kind', label: 'Relationship' }, { key: 'fromPersonId', label: 'From', render: row => nameOf(state.collections.people.find(p => p.id === row.fromPersonId)) }, { key: 'toPersonId', label: 'To', render: row => nameOf(state.collections.people.find(p => p.id === row.toPersonId)) }]} />
-        <ActionForm title="Add a family relationship" action="people.addRelationship" initialValues={{ fromPersonId: person.id }} fields={[{ key: 'toPersonId', label: 'Related person', required: true, options: [{ value: '', label: 'Choose a permitted person' }, ...(staff ? state.collections.people : members).filter(row => row.id !== person.id).map(row => ({ value: row.id, label: `${nameOf(row)} (${row.id})` }))] }, { key: 'kind', label: 'Kind — from this person to related person', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...choices(RELATIONSHIP_KINDS)] }]} submitLabel="Add relationship" />
+      {section === 'details' && <ProfileOverview person={person} contacts={contacts}/>}
+      {section === 'family' && family && <>
+        <p className="chms-intro">Review household members and relationship direction before adding or reconciling a family connection.</p>
+        <h3>{household?.name ?? 'Household unavailable'} <span className="chms-count">{members.length} members</span></h3>
+        <div className="family-members">
+          <DataTable rows={members} label="Household members" empty="No household members are available in this role projection." columns={[
+            { key: 'firstName', label: 'Member', sortValue: nameOf, render: member => member.id === person.id
+              ? memberLabel(member)
+              : <Link className="family-member-link" href={`/people/${member.id}`}>{memberLabel(member)}</Link> },
+            { key: 'status', label: 'Status' },
+          ]} />
+        </div>
+        <h3>Relationships <span className="chms-count">{relationships.length}</span></h3>
+        <DataTable rows={relationships} label="Relationships" empty="No permitted relationships are recorded. Use the form below to add a family connection." columns={[
+          { key: 'kind', label: 'Relationship' },
+          { key: 'fromPersonId', label: 'From', render: row => relativeName(row.fromPersonId), sortValue: row => relativeName(row.fromPersonId) },
+          { key: 'toPersonId', label: 'To', render: row => relativeName(row.toPersonId), sortValue: row => relativeName(row.toPersonId) },
+        ]} />
+        <ActionForm title="Add a family relationship" action="people.addRelationship" initialValues={{ fromPersonId: person.id }} fields={[{ key: 'toPersonId', label: 'Related person', required: true, options: [{ value: '', label: 'Choose a permitted person' }, ...(staff ? state.collections.people : members).filter(row => row.id !== person.id).map(row => ({ value: row.id, label: hints.has(row.id) ? relativeName(row.id) : `${nameOf(row)} (${row.id})` }))] }, { key: 'kind', label: 'Kind — from this person to related person', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...choices(RELATIONSHIP_KINDS)] }]} submitLabel="Add relationship" />
         <p className="chms-inline-note">Child means this person is the parent; guardian, godparent and sponsor are directional. Godchild reverses the godparent direction. Spouse and extended family are symmetric.</p>
-        {staff && relationships.some(row => row.status === 'active') && <ActionForm title="End an active relationship, retain its history" action="people.endRelationship" fields={[{ key: 'id', label: 'Active relationship', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...relationships.filter(row => row.status === 'active').map(row => ({ value: row.id, label: `${row.kind}: ${nameOf(state.collections.people.find(p => p.id === row.fromPersonId))} → ${nameOf(state.collections.people.find(p => p.id === row.toPersonId))}` }))] }, { key: 'reason', label: 'Reconciliation reason', required: true, kind: 'textarea' }]} submitLabel="End relationship" />}
+        {staff && relationships.some(row => row.status === 'active') && <ActionForm title="End an active relationship, retain its history" action="people.endRelationship" fields={[{ key: 'id', label: 'Active relationship', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...relationships.filter(row => row.status === 'active').map(row => ({ value: row.id, label: `${row.kind}: ${relativeName(row.fromPersonId)} → ${relativeName(row.toPersonId)}` }))] }, { key: 'reason', label: 'Reconciliation reason', required: true, kind: 'textarea' }]} submitLabel="End relationship" />}
         {staff && household && <GroupedPersonForm title="Add a household member" action="people.addPerson" initialValues={{ householdId: household.id }} groups={[...identityGroups, membershipGroup]} submitLabel="Add person to household" />}
       </>}
       {section === 'preferences' && family && <><p className="chms-intro">Directory visibility and communication consent are separate choices. Save only the preferences this person has agreed to.</p><ActionForm key={`prefs-${person.id}-${person.updatedAt}`} title="Directory and communication preferences" initialValues={{ personId: person.id, directoryVisible: String(person.directoryVisible ?? false), emailConsent: String(person.emailConsent ?? false), smsConsent: String(person.smsConsent ?? false) }} fields={[{ key: 'directoryVisible', label: 'Opt into directory name summary', options: yesNo }, { key: 'emailConsent', label: 'Consent to parish email', options: yesNo }, { key: 'smsConsent', label: 'Consent to parish SMS', options: yesNo }]} onSubmit={values => command('people.preferences', { personId: person.id, directoryVisible: values.directoryVisible === 'true', emailConsent: values.emailConsent === 'true', smsConsent: values.smsConsent === 'true' })} submitLabel="Save preferences" /></>}
