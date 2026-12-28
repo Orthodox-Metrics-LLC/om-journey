@@ -2,19 +2,22 @@ import { DEMO_DATE, DEMO_NOW, type ChmsContext, type ChmsRow, type ChmsState } f
 import { dayText, eventSpan, clockText } from '../modules/event-calendar'
 import type { PortalSummary } from '../modules/portal'
 
-export type MemberNotice = {id: string; title: string; body: string; read: boolean; personal: boolean; at: string}
+// A public post can acquire a notification ID when read. Its source stays
+// stable for ordering and focus, while id is the current receipt target.
+export type MemberNotice = {id: string; source: string; title: string; body: string; read: boolean; personal: boolean; at: string}
 export function memberInbox(state: ChmsState, context: ChmsContext): MemberNotice[] {
   if (state.tenantId !== context.tenantId) return []
   const mine = (row: ChmsRow) => row.tenantId === context.tenantId && row.personId === context.personId
   const notices = state.collections.notifications.filter(mine)
-  const delivered = new Set(state.collections.deliveries.filter(mine).map(row => row.messageId))
   const messages = new Map(state.collections.messages.filter(message => message.tenantId === context.tenantId && message.status === 'sent').map(row => [row.id, row]))
+  const delivered = new Set(state.collections.deliveries.filter(row => mine(row) && messages.has(row.messageId)).map(row => row.messageId))
   const entries = new Map<string, MemberNotice>()
   for (const row of notices) {
     const message = messages.get(row.messageId)
     const personal = message?.publicPost !== true
-    entries.set(row.messageId || row.id, {
-      id: row.id, title: row.title || 'Parish update', body: row.body || '', personal,
+    const source = row.messageId || row.id
+    entries.set(source, {
+      id: row.id, source, title: row.title || 'Parish update', body: row.body || '', personal,
       read: row.status === 'read', at: message?.sentAt || row.createdAt,
     })
   }
@@ -25,11 +28,22 @@ export function memberInbox(state: ChmsState, context: ChmsContext): MemberNotic
     const publicPost = message.publicPost === true
     if (!publicPost && !delivered.has(message.id)) continue
     entries.set(message.id, {
-      id: message.id, title: message.title, body: message.body, read: false,
+      id: message.id, source: message.id, title: message.title, body: message.body, read: false,
       personal: !publicPost, at: message.sentAt || message.createdAt,
     })
   }
-  return [...entries.values()].sort((a, b) => Number(a.read) - Number(b.read) || b.at.localeCompare(a.at))
+  // The demo can stamp a whole day's messages at one instant. Use append
+  // order for ties. Keep public posts in their original slots, but order
+  // actual deliveries by send sequence (an older draft may go out last).
+  const order = new Map<string, number>()
+  const sent = [...delivered]
+  let index = 0
+  for (const source of messages.keys()) {
+    if (entries.has(source)) order.set(delivered.has(source) ? sent[index++] : source, order.size)
+  }
+  for (const source of entries.keys()) if (!order.has(source)) order.set(source, order.size)
+  return [...entries.values()].sort((a, b) => Number(a.read) - Number(b.read) ||
+    Date.parse(b.at) - Date.parse(a.at) || order.get(b.source)! - order.get(a.source)!)
 }
 
 export function dutyLine(assignment: ChmsRow, event: ChmsRow, zone: string) {
