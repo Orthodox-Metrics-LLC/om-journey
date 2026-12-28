@@ -1,4 +1,5 @@
 import DepositDesk, { deposits } from '../stewardship/DepositDesk'
+import { useDepositReceipt, receiptPath } from '../stewardship/receipt-return'
 import GivingRegister from '../stewardship/GivingRegister'
 import { depositProgress } from '../stewardship/deposit'
 import '../stewardship/stewardship.css'
@@ -27,7 +28,8 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   const params = query(path)
   const section = route.split('/')[2] || ''
   const giftId = (section === 'receipts' ? route.split('/')[3] : params.get('contribution')) ?? ''
-  const setGiftId = (id:string) => go(id ? '/stewardship/receipts/'+encodeURIComponent(id) : '/stewardship/giving')
+  const receipt = useDepositReceipt(context.actorId,route,giftId)
+  const setGiftId = (id:string) => id ? go(receiptPath(id)) : receipt.close()
   const [localError, setLocalError] = useState('')
   useEffect(() => {
     const refresh = () => routeChanged(n => n+1)
@@ -47,7 +49,7 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   const hasGiving = givingRead || givingSelf
   const fromGiving = givingManage && params.get('from') === 'giving' &&
     (route === deposits+'/new' || route === '/stewardship/give')
-  const depositDesk = <DepositDesk path={route} onPeriod={setPeriod} online={params.get('online') === '1'}
+  const depositDesk = <DepositDesk inspect={receipt.inspect} path={route} onPeriod={setPeriod} online={params.get('online') === '1'}
     cancel={fromGiving ? () => go('/stewardship/giving') : undefined}/>
   const tab = !hasGiving || section === 'finance' || params.get('tab') === 'finance' || params.has('request') ? 'finance'
     : givingManage && !fromGiving && ['deposits','give'].includes(section) ? 'deposits'
@@ -84,7 +86,7 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
           {givingManage && gift.status === 'recorded' && <Button busy={busy} disabled={!mayPost} onClick={() => click('giving.post', { id: gift.id })}>Post contribution</Button>}
           <Button tone="secondary" busy={busy} onClick={() => click('giving.receipt', { id: gift.id }, `${gift.receiptNumber}.csv`)}>Download acknowledgment</Button>
           {gift.postedEntryId && financeRead && <Button tone="quiet" onClick={() => { go(ledgerPath(gift.postedEntryId)) }}>View source-linked ledger entry</Button>}
-          {batch && givingManage && <Button tone="secondary" onClick={() => go(deposits+'/'+batch.id)}>Open deposit</Button>}
+          {batch && givingManage && <Button tone="secondary" onClick={() => receipt.fromDeposit ? receipt.close() : go(deposits+'/'+batch.id)}>Open deposit</Button>}
           <Button tone="quiet" onClick={() => setGiftId('')}>Close detail</Button>
         </Actions>
         {givingManage && gift.status !== 'void' && <details>

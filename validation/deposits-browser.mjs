@@ -40,6 +40,24 @@ try {
   await page.goto(base+'/stewardship')
   await change('treasurer')
   await page.goto(base+'/stewardship')
+  const depositPath = base+'/stewardship/deposits/batch-2026-10-cash'
+  await page.goto(depositPath)
+  const link = page.locator('.deposit-gifts [data-receipt]').nth(67)
+  for (const [width,exit] of [[1280,'close'],[320,'back'],[390,'deposit']]) {
+    await page.setViewportSize({width,height:844})
+    await link.evaluate(node => node.scrollIntoView({block:'center'}))
+    const before = (await link.boundingBox()).y
+    await link.press('Enter')
+    await button('Close detail').waitFor()
+    if (exit === 'back') await page.goBack()
+    else await button(exit === 'close' ? 'Close detail' : 'Open deposit').click()
+    await page.waitForURL(depositPath)
+    await page.waitForFunction(() => document.activeElement.matches('[data-receipt]'))
+    assert.ok(await link.evaluate(node => node === document.activeElement))
+    assert.ok(Math.abs((await link.boundingBox()).y - before) < 4)
+  }
+  await page.setViewportSize({width:1280,height:920})
+  await page.goto(base+'/stewardship/giving')
   await page.getByRole('button',{name:/Building restoration/}).click()
   const csv = page.waitForEvent('download')
   await button('Export view').click()

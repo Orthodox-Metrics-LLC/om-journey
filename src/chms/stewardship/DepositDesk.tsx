@@ -75,7 +75,7 @@ function CountDeposit({batch,recorded}:{batch:ChmsRow;recorded:number}) {
   </form>
 }
 
-function Batch({batch}:{batch:ChmsRow}) {
+function Batch({batch,inspect}:{batch:ChmsRow; inspect:DeskProps['inspect']}) {
   const {state:{collections},busy,command} = useChms()
   const gifts = collections.contributions.filter(row => row.batchId === batch.id).reverse()
   const progress = depositProgress(batch,gifts)
@@ -119,7 +119,7 @@ function Batch({batch}:{batch:ChmsRow}) {
         <thead><tr><th scope="col">Donor &amp; receipt</th><th scope="col">Fund</th><th scope="col">Gift</th><th scope="col">Posting</th></tr></thead>
         <tbody>{gifts.map(row => <tr key={row.id}>
           <th scope="row"><strong>{donor(row)}</strong>
-            <button type="button" onClick={() => go('/stewardship/receipts/'+row.id)}>{row.receiptNumber}</button>
+            <button type="button" data-receipt={row.id} onClick={event => inspect(row,event.currentTarget)}>{row.receiptNumber}</button>
           </th>
           <td>{collections.funds.find(fund => fund.id === row.fundId)?.name}</td>
           <td>{usd(row.amountCents)}</td>
@@ -132,8 +132,8 @@ function Batch({batch}:{batch:ChmsRow}) {
   </div>
 }
 
-type DeskProps = {path:string; onPeriod:(month:string)=>void; online?:boolean; cancel?:()=>void}
-export default function DepositDesk({path,onPeriod,online,cancel}:DeskProps) {
+type DeskProps = {path:string; inspect:(gift:ChmsRow,source:HTMLButtonElement)=>void; onPeriod:(month:string)=>void; online?:boolean; cancel?:()=>void}
+export default function DepositDesk({path,onPeriod,online,cancel,inspect}:DeskProps) {
   const {state} = useChms()
   const id = path.split('/')[3]
   const batch = state.collections.givingBatches.find(row => row.id === id)
@@ -143,5 +143,5 @@ export default function DepositDesk({path,onPeriod,online,cancel}:DeskProps) {
   if (id === 'new') return <NewDeposit onSave={opened} onCancel={cancel || back}/>
   if (id && !batch) return <Notice tone="warning">Deposit unavailable. <Button tone="quiet" onClick={back}>All deposits</Button></Notice>
   if (path.endsWith('/give') && (!batch || openForGifts(batch))) return <GiftEntry key={path} initial={batch} onlineDemo={online} onCancel={cancel || back} onSave={added} open={() => go(deposits+'/new')}/>
-  return batch ? <Batch key={batch.id} batch={batch}/> : <List/>
+  return batch ? <Batch key={batch.id} batch={batch} inspect={inspect}/> : <List/>
 }
