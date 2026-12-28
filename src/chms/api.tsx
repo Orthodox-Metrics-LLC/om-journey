@@ -3,6 +3,7 @@ import ParishOpening, { type OpeningIssue } from './ParishOpening'
 import { type ChmsState, type ChmsContext, type ChmsRole, type CommandResult, ChmsError, COLLECTION_NAMES, DEMO_TENANT, demoContext, ROLE_IDS } from './core'
 import { ServiceHandoff } from './member/CertificateHandoff'
 import { notifyReferenceChange } from './reference-channel'
+import { notifyWork } from './home/work-signal'
 
 export interface ChmsApi {
   state: ChmsState
@@ -206,6 +207,7 @@ function RoleProvider({ role, updateRole, children }: {
       const data = await response.json()
       if (!response.ok) throw new ChmsError(response.status, data.error ?? 'The parish action was rejected.')
       const current = publish(data)
+      notifyWork(action)
       if (affectsAccess(action, payload)) notifyReferenceChange()
       // An invitation or roster change should not interrupt a visit or a print review.
       if (action === 'ministries.roster' || (action === 'ministries.update' && 'leaderPersonId' in payload) ||

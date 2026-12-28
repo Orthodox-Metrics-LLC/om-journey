@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useChms } from '../api'
 import { Button, Notice } from '../ui'
+import { listenForWork } from './work-signal'
 
 // Watch read-only lists. Editors, details, printing, private sources and
 // registration have their own explicit review / retry boundaries.
@@ -11,9 +12,61 @@ const queues = new Set([
 type Update = { check:()=>void; checking:boolean; stale:boolean; confirmed:boolean }
 const Queue = createContext<Update|null>(null)
 
+// Visible windows in the same browser can hear a handoff immediately.
+// Coalesce a burst of changes and wait for any open confirmation, search or
+// command. Never deliver a background refresh to a form or detail editor.
+function useWorkSignal(path:string,enabled:boolean) {
+  const {busy,error,checkWork} = useChms()
+  const [version,changed] = useState(0)
+  const seen = useRef(0)
+  useEffect(() => {
+    if (!enabled) return
+    return listenForWork(() => changed(value => value+1))
+  },[enabled])
+
+  useEffect(() => {
+    if (!enabled) { seen.current = version; return }
+    if (busy || error || version === seen.current) return
+    const controller = new AbortController()
+    let paused:MutationObserver | undefined
+    let deadline:number | undefined
+    const check = () => {
+      if (document.hidden || window.location.pathname !== path) return
+      const blocker = document.querySelector('dialog[open], .member-area [data-decision-open=true], .member-area form')
+      if (blocker) {
+        // Recheck only when the blocking control closes. A cancelled reply
+        // still returns to the invitation that opened it.
+        paused ??= new MutationObserver(() => {
+          if (blocker.isConnected && blocker.matches('dialog[open], [data-decision-open=true], form')) return
+          paused?.disconnect()
+          paused = undefined
+          check()
+        })
+        paused.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-decision-open']})
+        return
+      }
+      deadline = window.setTimeout(() => controller.abort(),15000)
+      void checkWork(controller.signal).then(result => {
+        if (!controller.signal.aborted && result !== 'superseded') seen.current = version
+      }).catch(() => {
+        // Leave the existing offline notice, manual retry and periodic
+        // refresh in charge of recovery. No writes are retried here.
+      }).finally(() => window.clearTimeout(deadline))
+    }
+    const timer = window.setTimeout(check,150)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(deadline)
+      paused?.disconnect()
+      controller.abort()
+    }
+  },[enabled,path,version,busy,error,checkWork])
+}
+
 export function WorkUpdates({path,children}:{path:string;children:ReactNode}) {
   const {role,checkWork,busy} = useChms()
   const watch = queues.has(path) && !(path === '/parish' && role === 'parishioner')
+  useWorkSignal(path,watch || path === '/my-parish' || path === '/parish')
   const manual = useRef<()=>void>(() => {})
   const [status,show] = useState<'idle'|'checking'|'confirmed'|'stale'>('idle')
 
