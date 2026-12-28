@@ -15,6 +15,7 @@
     "test:member": "node validation/member-browser.mjs",
     "test:parish": "node validation/parish-browser.mjs && node validation/welcome-browser.mjs && node validation/events-browser.mjs && node validation/heritage-browser.mjs",
     "test:operator-ui": "node validation/operator-ui-browser.mjs",
+    "test:routes": "node validation/compiled-routes-browser.mjs",
     "test:deployment": "node --test validation/linux-deployment.test.mjs"
   },
   "dependencies": {

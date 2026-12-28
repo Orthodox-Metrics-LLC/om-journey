@@ -38,7 +38,7 @@ Live service access requires verified server identity, parish and product permis
 
 ## Verify locally
 
-Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment` and `pnpm validate:data`. For browser coverage run `pnpm test:member`, `pnpm test:parish`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
+Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment`, `pnpm test:routes` and `pnpm validate:data`. The compiled route check uses Chromium to verify cold loads, direct links and recovery from a missing page asset. For browser coverage run `pnpm test:member`, `pnpm test:parish`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
 
 ## Design references
 

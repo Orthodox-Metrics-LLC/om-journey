@@ -1,13 +1,15 @@
+import { lazy } from 'react'
 import { useChms } from '../api'
 import { Notice, PageHeader } from '../ui'
 import { portalIdentity } from './portal'
-import MemberServe from '../member/MemberServe'
-import MemberFamily from '../member-family/MemberFamily'
-import MemberGiving from '../member-giving/MemberGiving'
-import MemberCalendar from '../member/MemberCalendar'
-import MemberInbox from '../member/MemberInbox'
 import { MemberHeader, MemberHome } from '../member/MemberHome'
-import MemberRequests from '../member/MemberRequests'
+
+const MemberServe = lazy(() => import('../member/MemberServe'))
+const MemberFamily = lazy(() => import('../member-family/MemberFamily'))
+const MemberGiving = lazy(() => import('../member-giving/MemberGiving'))
+const MemberCalendar = lazy(() => import('../member/MemberCalendar'))
+const MemberInbox = lazy(() => import('../member/MemberInbox'))
+const MemberRequests = lazy(() => import('../member/MemberRequests'))
 
 const initialSection = (path: string) => {
   const route = path.split('/')[2] ?? ''

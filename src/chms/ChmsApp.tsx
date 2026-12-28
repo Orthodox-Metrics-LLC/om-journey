@@ -1,20 +1,40 @@
 import ParishHome from './home/ParishHome'
-import Sunday from './home/Sunday'
-import HeritagePage from './heritage/HeritagePage'
-import { useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useChms } from './api'
 import { can, ChmsRole, ROLE_IDS, ROLE_LABELS } from './core'
-import { DataTable, Grid, Link, Notice, PageHeader, Panel, go } from './ui'
-import PeoplePage from './modules/PeoplePage'
-import StewardshipPage from './modules/StewardshipPage'
-import MinistriesPage from './modules/MinistriesPage'
-import EventsPage from './modules/EventsPage'
-import CommunicationsPage from './modules/CommunicationsPage'
-import OrthodoxPage from './modules/OrthodoxPage'
-import PortalPage from './modules/PortalPage'
-import WorkflowsPage from './modules/WorkflowsPage'
+import { Button, DataTable, Grid, Link, Notice, PageHeader, Panel, go } from './ui'
 
 import './chms.css'
+
+const Sunday = lazy(() => import('./home/Sunday'))
+const HeritagePage = lazy(() => import('./heritage/HeritagePage'))
+const PeoplePage = lazy(() => import('./modules/PeoplePage'))
+const StewardshipPage = lazy(() => import('./modules/StewardshipPage'))
+const MinistriesPage = lazy(() => import('./modules/MinistriesPage'))
+const EventsPage = lazy(() => import('./modules/EventsPage'))
+const CommunicationsPage = lazy(() => import('./modules/CommunicationsPage'))
+const OrthodoxPage = lazy(() => import('./modules/OrthodoxPage'))
+const PortalPage = lazy(() => import('./modules/PortalPage'))
+const WorkflowsPage = lazy(() => import('./modules/WorkflowsPage'))
+
+class WorkspaceBoundary extends Component<{ path: string; children: ReactNode }, { failed: boolean }> {
+  componentDidUpdate(previous: { path: string }) {
+    if (this.state.failed && this.props.path !== previous.path) this.setState({failed:false})
+  }
+  state = { failed:false }
+  static getDerivedStateFromError() { return {failed:true} }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <Notice tone="danger" title="This section couldn’t open">
+      <p>Check your connection and try again.</p>
+      <div className="chms-actions">
+        <Button tone="secondary" onClick={() => window.location.reload()}>Reload this page</Button>
+        <Link href="/parish">Parish home</Link>
+      </div>
+    </Notice>
+  }
+}
+
 
 export const CHMS_NAVIGATION = [
   { path: '/parish', label: 'Parish home', icon: 'home', capability: 'portal.self' },
@@ -61,7 +81,13 @@ export function ChmsPage({ path }: { path: string }) {
   const base = '/' + path.split('/').filter(Boolean)[0]
   if (!chmsNavAllowed(base, context)) return <Notice tone="danger" title="This workspace is not available">Your role has no access to this parish workspace. <Link href="/my-parish">Open My Parish</Link></Notice>
   const pages: Record<string, React.ReactNode> = { '/parish': <ChmsDashboard path={path} />, '/people': <PeoplePage path={path} />, '/stewardship': <StewardshipPage path={path} />, '/ministries': <MinistriesPage path={path} />, '/events': <EventsPage path={path} />, '/communications': <CommunicationsPage path={path} />, '/orthodox': <OrthodoxPage path={path} />, '/remembrance': <HeritagePage path={path} />, '/forms': <WorkflowsPage path={path} />, '/my-parish': <PortalPage path={path} />, '/connections': <IntegrationPage /> }
-  return <div className="chms-page">{error && <Notice tone="danger" onDismiss={clearNotice}>{error}</Notice>}{notice && <Notice tone="success" onDismiss={clearNotice}>{notice}</Notice>}{pages[base]}</div>
+  return <div className="chms-page">{error && <Notice tone="danger" onDismiss={clearNotice}>{error}</Notice>}{notice && <Notice tone="success" onDismiss={clearNotice}>{notice}</Notice>}
+    <WorkspaceBoundary key={base} path={path}>
+      <Suspense fallback={<div className="chms-route-loading" role="status">Opening {CHMS_NAVIGATION.find(row => row.path === base)?.label || 'your page'}…</div>}>
+        {pages[base]}
+      </Suspense>
+    </WorkspaceBoundary>
+  </div>
 }
 export function IntegrationPage() {
   const { context } = useChms()

@@ -250,3 +250,16 @@
   .parish-sunday .chms-panel-heading { margin-bottom: 4px; break-after: avoid; }
   .parish-sunday .parish-coverage { margin: 0 0 4px; }
 }
+
+.chms-route-loading {
+  display:flex; gap:10px; align-items:center; min-height:90px; padding-inline:18px;
+  color:var(--omj-color-semantic-text-secondary); font-size:14px;
+}
+.chms-route-loading::before {
+  content:""; width:15px; height:15px; border:2px solid currentColor; border-inline-end-color:transparent;
+  border-radius:50%;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .chms-route-loading::before { animation:parish-loading .8s linear infinite; }
+}
+@keyframes parish-loading { to {transform:rotate(360deg)} }
