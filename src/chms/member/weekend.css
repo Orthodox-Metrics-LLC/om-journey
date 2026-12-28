@@ -1,0 +1,23 @@
+.member-weekend .weekend-event + .weekend-event { border-top:1px solid var(--member-line); }
+.member-weekend .weekend-event>.member-summary { padding:9px 0; min-height:55px; gap:10px; }
+.member-weekend .member-day { font-size:11px; width:40px; height:46px; border-radius:10px; }
+.member-weekend .member-day b { font-size:19px; }
+.member-weekend time { font-size:14px; font-weight:550; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.member-weekend .weekend-event svg { width:15px; height:15px; }
+.member-weekend .member-duty {
+  padding:14px; margin:3px 0 12px; border-radius:12px;
+  background:color-mix(in srgb,var(--member-paper) 88%,#efb850);
+  border:1px solid color-mix(in srgb,var(--parish-gold) 30%,var(--member-line));
+}
+.weekend-invitation,.weekend-invitation a { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.weekend-invitation { flex-wrap:wrap; }
+.weekend-invitation h3 { margin:0; }
+.member-weekend .member-cal-foot { padding-top:11px; }
+@media screen and (max-width:600px) {
+  .member-weekend .member-duty { padding:10px; }
+  .member-weekend .weekend-event>.member-summary { gap:7px; }
+  .member-weekend .member-summary strong { font-size:14px; }
+  .member-weekend time { font-size:13px; }
+  .member-weekend .member-buttons { gap:6px; }
+  .member-weekend .member-buttons .omj-button { padding-inline:8px; flex:1 1 auto; }
+}

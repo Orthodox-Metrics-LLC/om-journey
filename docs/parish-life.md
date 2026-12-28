@@ -2,6 +2,12 @@
 
 Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
 
+## Plan for Sunday
+
+On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
+
+In My Parish, **This weekend** shows the next published public events on Saturday and Sunday in parish time. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
+
 ## Welcome a family
 
 1. As the secretary, choose **Register a family** in People & Households. Use the matching profiles to find an existing family or start one. Add a child and a second adult before saving.

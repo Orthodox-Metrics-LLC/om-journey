@@ -4,11 +4,12 @@ import { ChmsIcon } from '../ChmsApp'
 import { Button, go, Link, Notice, Panel, StatusBadge } from '../ui'
 import { DEMO_DATE, type ChmsRow } from '../core'
 import ParishLandscape from '../home/ParishLandscape'
-import { assignmentPath } from '../home/day'
-import { clockText, dayText, eventSpan } from '../modules/event-calendar'
+import { assignmentPath, comingSunday } from '../home/day'
+import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine, memberInbox } from './member-week'
 import './member.css'
+import './weekend.css'
 
 export const memberSections = [
   {key:'home', path:'/my-parish', label:'Home', title:'My parish', icon:'home'},
@@ -46,7 +47,7 @@ export function MemberHeader({ section }: { section: string }) {
   </>
 }
 
-export function Invitation({row, event}: {row: ChmsRow; event: ChmsRow}) {
+export function Invitation({row, event, inSchedule}: {row: ChmsRow; event: ChmsRow; inSchedule?: boolean}) {
   const {state, context, command, busy} = useChms()
   const [declining, decline] = useState(false)
   const [error, setError] = useState('')
@@ -59,10 +60,13 @@ export function Invitation({row, event}: {row: ChmsRow; event: ChmsRow}) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save this response.') }
   }
   return <article className="member-duty">
-    <div className="member-summary">
+    {inSchedule ? <div className="weekend-invitation">
+      <h3>{row.status === 'pending' ? 'Can you serve?' : row.status === 'accepted' ? 'Your next service' : 'Your assignment'}</h3>
+      <Link href={assignmentPath(row)}>{row.roleLabel}<ChmsIcon name="next"/></Link>
+    </div> : <div className="member-summary">
       <span className="member-emblem"><ChmsIcon name="ministries"/></span>
       <div><strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row, event, state.settings.timezone)}</small></div>
-    </div>
+    </div>}
     {error && <Notice tone="danger">{error}</Notice>}
     {row.status === 'pending' ? <>
       {declining && <p>Your ministry leader will see that you need cover. Decline this invitation?</p>}
@@ -102,6 +106,17 @@ export function MemberHome() {
   const duties = currentDuties(summary, state.collections.events, state.settings.timezone)
   const invitations = duties.filter(({row}) => row.status === 'pending')
   const showing = (invitations.length ? invitations : duties).slice(0, 2)
+  const zone = state.settings.timezone
+  const sunday = comingSunday()
+  const saturday = shiftDay(sunday,-1)
+  const weekend = summary.upcoming.filter(event => {
+    const date = eventSpan(event,zone).first
+    return event.visibility === 'public' && (date === saturday || date === sunday)
+  }).sort((a,b) => Date.parse(a.start) - Date.parse(b.start)).slice(0,4)
+  const later = summary.upcoming.filter(event => !weekend.includes(event))
+  const matches = (event: ChmsRow, row: ChmsRow) => row.eventId === event.id && eventSpan(event,zone).first === row.date
+  const otherDuties = showing.filter(({row}) => !weekend.some(event => matches(event,row)))
+  const hasBooking = (event: ChmsRow) => summary.registrations.some(r => r.eventId === event.id && r.status === 'confirmed')
   const updates = inbox.filter(item => !item.personal)
   const questions = summary.requests.filter(request => request.canReply).length
   const privateCount = inbox.filter(item => item.personal && !item.read).length
@@ -121,9 +136,25 @@ export function MemberHome() {
           <div><strong>{questions === 1 ? 'The parish has a question' : questions + ' questions from the parish'}</strong>
             <small>Open your family requests to reply.</small></div><ChmsIcon name="next"/>
         </Link>}
-        {showing.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}
+        {weekend.length > 0 && <Panel className="member-weekend" title="This weekend"
+          action={<Link href="/my-parish/events">All events</Link>}>
+          {weekend.map(event => {
+            const date = eventSpan(event,zone).first
+            const service = showing.filter(({row}) => matches(event,row))
+            return <div key={event.id} className="weekend-event">
+              <Link href={'/events/' + event.id + '/overview'} className="member-summary">
+                <span className="member-day">{dayText(date, {weekday:'short'})}<b>{Number(date.slice(-2))}</b></span>
+                <div><strong>{event.title}</strong>{hasBooking(event) && <small>Family registration confirmed</small>}</div>
+                <time dateTime={event.start}>{clockText(event.start,zone)}</time><ChmsIcon name="next"/>
+              </Link>
+              {service.map(({row}) => <Invitation key={row.id} row={row} event={event} inSchedule/>)}
+            </div>
+          })}
+          <div className="member-cal-foot"><small>{dayText(saturday,{month:'short',day:'numeric'})}–{saturday.slice(0,7) === sunday.slice(0,7) ? Number(sunday.slice(-2)) : dayText(sunday,{month:'short',day:'numeric'})} · Parish time</small><Link href="/my-parish/serve">All duties</Link></div>
+        </Panel>}
+        {otherDuties.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}
           action={<Link href="/my-parish/serve">All duties</Link>}>
-          {showing.map(({row,event}) => <Invitation key={row.id} row={row} event={event}/>)}
+          {otherDuties.map(({row,event}) => <Invitation key={row.id} row={row} event={event}/>)}
         </Panel>}
         <Panel title="Around the parish" action={<Link href="/my-parish/inbox">Open inbox</Link>}>
           {privateCount > 0 && <Link className="member-summary member-unread" href="/my-parish/inbox">
@@ -142,10 +173,10 @@ export function MemberHome() {
           <ChmsIcon name="next"/>
         </Link>
       </div>
-      <Panel title="Coming up" action={<Link href="/my-parish/events">All events</Link>}>
-        {summary.upcoming.slice(0,5).map(event => <MemberEvent key={event.id} event={event}
-          detail={summary.registrations.some(r => r.eventId === event.id && r.status === 'confirmed') ? 'Family registration confirmed' : ''} />)}
-        {!summary.upcoming.length && <p>There are no upcoming events to show.</p>}
+      <Panel title={weekend.length ? 'More at the parish' : 'Coming up'} action={<Link href="/my-parish/events">Calendar</Link>}>
+        {later.slice(0,5).map(event => <MemberEvent key={event.id} event={event}
+          detail={hasBooking(event) ? 'Family registration confirmed' : ''} />)}
+        {!later.length && <p>There are no other upcoming events to show.</p>}
         <div className="member-cal-foot"><Link href="/my-parish/events">View my plans</Link><small>Times shown in parish time</small></div>
       </Panel>
     </div>

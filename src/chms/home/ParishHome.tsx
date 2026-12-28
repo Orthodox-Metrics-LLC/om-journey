@@ -5,8 +5,35 @@ import { exactSum } from '../management-report'
 import { Button, Link, Panel, go } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
 import { checkInOpen, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
-import { isOffice, parishEventTime, parishTasks, shortDate, upcomingEvents, type Category } from './day'
+import { assignmentPath, comingSunday, sundayBriefing, isOffice, parishEventTime, parishTasks, shortDate, upcomingEvents, type Category } from './day'
 import ParishLandscape from './ParishLandscape'
+
+function SundayBriefing() {
+  const { state, context } = useChms()
+  const day = comingSunday()
+  const { pending, cover, confirmed, review, waiting, approved, shifts } = sundayBriefing(state, context, day)
+  const focus = (rows: typeof pending, kind: 'assignment' | 'request') =>
+    rows.length !== 1 ? '/parish/sunday' : kind === 'assignment' ? assignmentPath(rows[0]) : '/orthodox/' + rows[0].id
+  const plural = (count: number, single: string, many: string) => count + ' ' + (count === 1 ? single : many)
+  if (!shifts.length && !review.length && !waiting.length && !approved.length) return null
+  return <section className="sunday-brief" aria-label="Sunday preparation">
+    <span><ChmsIcon name="calendar"/>{dayText(day, {weekday:'long', month:'short', day:'numeric'})}</span>
+    <div>
+      {cover.length > 0 && <Link className="needs-cover" href={focus(cover, 'assignment')}>
+        {plural(cover.length, 'shift needs cover', 'shifts need cover')}<ChmsIcon name="next"/></Link>}
+      {pending.length > 0 && <Link href={focus(pending, 'assignment')}>
+        {plural(pending.length, 'reply pending', 'replies pending')}<ChmsIcon name="next"/></Link>}
+      {shifts.length > 0 && shifts.length === confirmed.length && <Link href="/parish/sunday">
+        <ChmsIcon name="check"/>{plural(confirmed.length, 'shift confirmed', 'shifts confirmed')}</Link>}
+      {review.length > 0 && <Link href={focus(review, 'request')}>
+        {plural(review.length, 'service to review', 'services to review')}<ChmsIcon name="next"/></Link>}
+      {waiting.length > 0 && <Link href={focus(waiting, 'request')}>
+        {waiting.length} awaiting family reply<ChmsIcon name="next"/></Link>}
+      {!review.length && !waiting.length && approved.length > 0 && <Link href="/parish/sunday">
+        {plural(approved.length, 'service confirmed', 'services confirmed')}<ChmsIcon name="next"/></Link>}
+    </div>
+  </section>
+}
 
 function Attention() {
   const { state, context } = useChms()
@@ -94,6 +121,7 @@ export default function ParishHome() {
         </div>
       </div>
     </header>
+    <SundayBriefing/>
     <div className="chms-dashboard-grid"><Attention/><Agenda/></div>
     <section className="parish-shortcuts" aria-label="Parish shortcuts">
       {isOffice(context) && <Link href="/remembrance"><div className="parish-symbol is-candle"><ChmsIcon name="candle"/></div><span><strong>Remembrance</strong><small>Memorials & grave locations</small></span><ChmsIcon name="next"/></Link>}

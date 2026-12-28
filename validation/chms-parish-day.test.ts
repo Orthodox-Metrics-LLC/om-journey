@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
-import { comingSunday, parishEventTime, parishTasks, sundayPlan, upcomingEvents } from '../src/chms/home/day'
+import { comingSunday, parishEventTime, parishTasks, sundayBriefing, sundayPlan, upcomingEvents } from '../src/chms/home/day'
 import { memberInbox } from '../src/chms/member/member-week'
 import { searchParish } from '../src/chms/home/search'
 
@@ -143,4 +143,23 @@ test('only explicitly parish-wide announcements may be previewed outside the mem
   assert.equal(inbox.find(row => row.id === 'msg001')!.personal,false)
   const office = demoContext('administrator')
   assert.ok(!memberInbox(projectState(state,CHMS_MODULES,office),office).some(item => item.title === targeted.title))
+})
+
+test('Sunday preparation counts pending replies separately from cover, confirmations and family replies', () => {
+  const {state,context} = view()
+  const schedule = sundayBriefing(state,context)
+  assert.equal(schedule.pending.length,6)
+  assert.equal(schedule.review.length,1)
+  schedule.pending[0].status = 'declined'
+  schedule.pending[1].status = 'substitute_requested'
+  schedule.pending[2].status = 'accepted'
+  schedule.pending[3].status = 'substituted'
+  schedule.review[0].status = 'information_requested'
+  const { pending, cover, confirmed, review, waiting } = sundayBriefing(state,context)
+  assert.deepEqual([pending.length,cover.length,confirmed.length,review.length,waiting.length],[2,2,1,0,1])
+  assert.equal(sundayBriefing(state,demoContext('secretary')).shifts.length,0)
+  assert.equal(sundayBriefing(state,demoContext('ministry_leader')).waiting.length,0)
+  assert.equal(sundayBriefing(state,demoContext('treasurer')).waiting.length,0)
+  const leader = view('ministry_leader')
+  assert.ok(sundayBriefing(leader.state,leader.context).shifts.every(item => item.ministryId === leader.context.ministryId))
 })

@@ -127,3 +127,17 @@ export function sundayPlan(state: ChmsState, context: ChmsContext, day: string) 
   const requested = isOffice(context) ? c.worshipRequests.filter(row => ['submitted', 'triaged', 'approved', 'information_requested'].includes(row.status) && row.requestedDate === day) : []
   return { events, team, approved, requested }
 }
+
+// Only managers see other volunteers' responses. The secretary's personal
+// assignments must never stand in for a parish-wide headcount.
+export function sundayBriefing(state: ChmsState, context: ChmsContext, day = comingSunday()) {
+  const { team, requested, approved } = sundayPlan(state, context, day)
+  const manager = can(context, 'ministries.manage')
+  const shifts = manager ? team : []
+  const pending = shifts.filter(row => row.status === 'pending')
+  const cover = shifts.filter(row => row.status === 'declined' || row.status === 'substitute_requested')
+  const confirmed = shifts.filter(row => ['accepted', 'completed'].includes(row.status))
+  const review = requested.filter(row => row.status !== 'information_requested')
+  const waiting = requested.filter(row => row.status === 'information_requested')
+  return { pending, cover, confirmed, review, waiting, approved, shifts }
+}

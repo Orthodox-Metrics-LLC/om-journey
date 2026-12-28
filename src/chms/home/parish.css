@@ -266,3 +266,20 @@
   .chms-route-loading::before { animation:parish-loading .8s linear infinite; }
 }
 @keyframes parish-loading { to {transform:rotate(360deg)} }
+.sunday-brief {
+  display:flex; align-items:center; justify-content:space-between; gap:6px 24px; flex-wrap:wrap;
+  font-size:14px; padding:6px 16px 6px 21px; border:1px solid var(--line); border-radius:13px;
+  margin:-8px 0 20px; background:var(--omj-color-semantic-surface-panel);
+}
+.sunday-brief>span,.sunday-brief a,.sunday-brief>div { display:flex; align-items:center; gap:8px; }
+.sunday-brief>span { color:var(--muted); font-weight:550; }
+.sunday-brief>span svg,.sunday-brief a.needs-cover { color:var(--parish-gold); }
+.sunday-brief>div { flex-wrap:wrap; gap:0 12px; }
+.sunday-brief a { gap:3px; min-height:44px; padding:4px 6px; color:var(--parish-link); border-radius:8px; font-weight:600; }
+.sunday-brief a:hover { background:var(--subtle); }
+.parish-home .sunday-brief a svg { width:15px; height:15px; }
+@media screen and (max-width:740px) {
+  .sunday-brief { font-size:13px; margin:-4px 0 14px; padding:12px 12px 2px; gap:2px; }
+  .sunday-brief>div { margin-inline:-4px; gap:0 6px; }
+  .sunday-brief a { padding-inline:4px; }
+}
