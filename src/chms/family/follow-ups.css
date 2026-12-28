@@ -1,0 +1,32 @@
+.welcome-queue .chms-panel-heading { flex-wrap: wrap; gap: 10px 16px; }
+.welcome-queue .welcome-check { min-height: 44px; }
+.welcome-queue .welcome-days button { min-height: 38px; }
+.family-followup :is(a, button, h3, select, input) { scroll-margin-block: 100px 28px; }
+.family-followup .welcome-row p, .family-followup .follow-proposal p { text-wrap: balance; }
+.family-followup .follow-name { display: block; margin-bottom: 6px; font: 400 21px/1.28 var(--family-serif); color: var(--family-ink); }
+.family-followup .follow-name a { color: inherit; text-decoration: underline; text-decoration-color: var(--family-accent); text-underline-offset: 4px; }
+.family-followup .follow-name a:hover { text-decoration-thickness: 2px; }
+.family-followup fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
+.family-followup .welcome-days { background: var(--family-paper); border: 1px solid var(--family-border); }
+.family-followup .welcome-days button[aria-pressed=true] { background: var(--family-active); }
+.family-followup .follow-review { border-top: 1px solid var(--family-border); margin-top: 16px; padding-top: 16px; }
+.family-followup .follow-review:only-child { border: 0; margin-top: 0; padding-top: 0; }
+.family-followup .follow-review h3 { font: 400 22px/1.25 var(--family-serif); color: var(--family-ink); margin: 0 0 6px; }
+.family-followup .follow-review h3:focus { outline: none; }
+.family-followup .follow-proposal {
+  padding: 14px 16px; margin-block: 14px; background: var(--family-paper);
+  border-inline-start: 3px solid var(--family-accent); border-radius: 0 9px 9px 0;
+}
+.family-followup .follow-proposal strong { color: var(--family-ink); font-size: 14px; }
+.family-workspace .family-followup p.follow-moved { margin: 6px 0 14px; font-weight: 600; color: var(--family-ink); }
+.family-followup .follow-review .welcome-buttons { margin-top: 14px; }
+@media (max-width: 630px) {
+  .family-followup .welcome-buttons { width: 100%; gap: 6px; }
+  .family-followup .welcome-buttons .omj-button { flex: 1 1 auto; min-height: 44px; white-space: normal; padding-inline: 10px; }
+  .family-followup .welcome-days button { min-height: 42px; }
+  .family-followup .welcome-row a { display: inline-block; padding-block: 8px; }
+  .family-followup .follow-name { margin-block: -4px 0; }
+  .family-followup .welcome-row strong { font-size: 13px; }
+  .welcome-queue .welcome-row .welcome-days { flex-basis: 100%; }
+  .welcome-queue .welcome-days button { padding-inline: 6px; }
+}

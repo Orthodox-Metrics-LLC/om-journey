@@ -44,6 +44,8 @@ Sunday school requests are restricted to the parish office, an eligible submitte
 
 In a profile, look for a relationship or birth year when two relatives have the same name. The **Copy** controls use the contact permissions already on file for an eligible adult. No text or email is sent.
 
+In **People & Households → Follow-ups**, choose **Assigned to my role** and open a household contact. Closing the profile returns to the same queue, filters and row. If another reviewer changes a follow-up while you edit, compare the latest assignment and due date. Only the fields you changed can be carried forward after review.
+
 ## Bring in a directory
 
 Open **People & Households → Import & merge**. Choose **Try a sample** or bring a fictional CSV or Excel file. Match first and last name, then check the suggested columns. From the sample, compare separate households with grouping by **Family code**. The preview shows who will share a household. A matching label never joins a family already in the directory.
