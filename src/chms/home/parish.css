@@ -156,6 +156,10 @@
 .parish-quiet { display: grid; justify-items: center; align-content: center; gap: 10px; padding: 42px 10px; text-align: center; color: var(--muted); font-size: 14px; }
 .parish-quiet > svg { color: var(--omj-color-primitive-success); }
 .parish-quiet a { font-size: 13px; color: var(--parish-link); }
+.parish-home .parish-upkeep { gap: 6px; padding: 22px 0 6px; }
+.parish-home .parish-upkeep p { max-width: 35ch; margin: 0; font-size: 13px; line-height: 1.5; }
+.parish-home .parish-upkeep a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-weight: 600; }
+.parish-home .parish-upkeep a svg { width: 16px; height: 16px; }
 .parish-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; margin-bottom: 6px; }
 .parish-days button { border-radius: 11px; background: var(--subtle); padding: 7px 2px 6px; display: grid; gap: 1px; place-items: center; }
 .parish-days span { font-size: 11px; color: var(--muted); }

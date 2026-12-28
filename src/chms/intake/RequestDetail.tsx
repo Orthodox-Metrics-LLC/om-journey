@@ -8,7 +8,7 @@ import { useIntake } from './actions'
 import { ReviewActivity, useRequestReview } from './ReviewActivity'
 import ReadRequestUpdates from '../member/ReadRequestUpdates'
 import { careField, privateIntake } from './privacy'
-import { handoffFor, independentReview, label, nextAction, open, ownRequest, relatedRecords, roleLabel, terminal } from './requests'
+import { canOpenHandoff, handoffFor, independentReview, label, maintenanceSummary, nextAction, open, ownRequest, relatedRecords, roleLabel, terminal } from './requests'
 
 function Answers({ record }: { record: ChmsRow }) {
   const { state, context } = useChms()
@@ -84,12 +84,14 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const staff = manager || workflowStaffAccess(context, record.formType)
   const family = record.formType === 'new-member'
   const inquiry = record.formType === 'office-inquiry'
+  const maintenance = record.formType === 'maintenance'
   const defaultDecision = inquiry ? 'answer' : 'approve'
   const approved = record.status === 'approved'
   const review = open(record)
   const independent = independentReview(context, record)
   const handoff = handoffFor(record)
-  const access = can(context, handoff.capability)
+  const access = canOpenHandoff(context, record)
+  const repair = maintenance && approved ? maintenanceSummary(state, context, record) : undefined
   const assign = manager && !['ministry_leader','maintenance'].includes(context.role)
   const matches = approved ? relatedRecords(state, context, record) : []
   const assignees = workflowAssigneeRoles(record.formType)
@@ -222,6 +224,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
                 onChange={event => setReason(event.target.value)}
                 help={decision === 'answer' ? 'Your reply closes this question and appears in My Parish. No live message is sent.' :
                   decision === 'reject' ? 'Rejection closes this request. Explain the decision to the requester.' :
+                  maintenance ? 'Explain what the parish will check next. Approval does not create a repair task.' :
                   inquiry ? 'Let the requester know what happens next.' : 'Explain the next step. Any registration, payment or clergy approval happens separately.'}/>
               <Button tone={decision === 'reject' ? 'danger' : 'primary'} type="submit" busy={busy}>{decision === 'answer' ? 'Reply and close' : 'Record review decision'}</Button>
             </fieldset>
@@ -233,13 +236,21 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
             <Link href={handoff.href} className="iq-primary">Review this household →</Link></> :
             <p>The office can now review the household and complete registration.</p>}
         </Panel>}
-        {approved && !family && <Panel title="Next action and completion">
+        {approved && maintenance && !manager && <Panel title="Awaiting maintenance follow-up">
+          <p>The parish has reviewed this report. Updates appear here.{requester && ' You can add a note below.'}</p>
+        </Panel>}
+        {approved && !family && (!maintenance || manager) && <Panel title={maintenance ? 'Maintenance follow-up' : 'Next action and completion'}>
+          {maintenance && (repair ? <>
+            {repair.detail && <p><strong>{repair.detail}</strong></p>}
+            {!blocked && <Link className="iq-primary" href={handoff.href}>{handoff.label}<span aria-hidden="true"> →</span></Link>}
+            <p>Check for an existing task under your separate Operations demo profile, then return here to update the requester.</p>
+          </> : <p>Ask the Operations coordinator to confirm the repair plan before you close this request.</p>)}
           <p>{handoff.authority}</p>
           {!created && !!matches.length && <p className="iq-success">{matches.length === 1 ? 'One matching record is available.' : matches.length + ' matching records are available.'} Check the record before linking it below.</p>}
           {manager && access && ready && !matches.length && !related &&
             <Button busy={busy} disabled={blocked} onClick={() => void createRelated()}>{record.formType === 'volunteer' ? 'Create ministry application from this intake' : 'Register the requested family through Events'}</Button>}
-          {access && !inquiry && <p><Link href={handoff.href}>{handoff.label} →</Link></p>}
-          {manager && !access && <p>Coordinate this action with the responsible staff. You can close the intake once follow-up is documented.</p>}
+          {access && !inquiry && !maintenance && <p><Link href={handoff.href}>{handoff.label} →</Link></p>}
+          {manager && !access && !maintenance && <p>Coordinate this action with the responsible staff. You can close the intake once follow-up is documented.</p>}
           {created && <p role="status" className="iq-success">Created {created}. Add completion notes to finish the intake.</p>}
           {manager && <form onSubmit={event => {
             event.preventDefault()
@@ -251,8 +262,8 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
                   ...(created && !matches.some(item => item.id === created) ? [{ value: created, label: created }] : [])]}
                 help="The requester can see the linked record ID."/>}
               <Field label="Completion notes" name="notes" kind="textarea" rows={3} required maxLength={2000} value={completion}
-                onChange={event => setCompletion(event.target.value)} help={record.formType === 'maintenance' ? 'Visible to the requester. Include an existing task ID if appropriate.' : 'Visible to the requester. Explain what was done and any remaining steps.'}/>
-              <Button type="submit" busy={busy}>Complete intake workflow</Button>
+                onChange={event => setCompletion(event.target.value)} help={maintenance ? 'The requester sees this update. Explain the next step and include a confirmed task number only if appropriate.' : 'Visible to the requester. Explain what was done and any remaining steps.'}/>
+              <Button type="submit" busy={busy}>{maintenance ? 'Close parish request' : 'Complete intake workflow'}</Button>
             </fieldset>
           </form>}
         </Panel>}

@@ -2,6 +2,7 @@ import { can, DEMO_DATE, DEMO_NOW, ROLE_LABELS, type ChmsContext, type ChmsRole,
 import { replied } from '../worship/request-order'
 import { serviceIcon } from '../worship/service-icons'
 import { workflowCanManage } from '../modules/workflows'
+import { maintenanceSummary } from '../intake/requests'
 import { dateInTimeZone } from '../../domain/dates'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 
@@ -94,6 +95,18 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
   const runs = new Map(c.workflowRuns.map(row => [row.id,row]))
   for (const row of c.submissions) {
     if (!['submitted', 'assigned', 'in_review', 'approved'].includes(row.status) || !workflowCanManage(context, row)) continue
+    if (row.formType === 'maintenance') {
+      if (row.tenantId !== context.tenantId || state.tenantId !== context.tenantId) continue
+      const summary = maintenanceSummary(state, context, row)
+      if (summary) {
+        tasks.push({
+          href: '/forms/' + encodeURIComponent(row.id), category: 'Requests', requestType: 'form', icon: 'forms',
+          title: row.formTitle || 'Maintenance request', ...summary,
+          action: row.status === 'approved' ? 'Follow up' : row.status === 'in_review' ? 'Continue' : 'Review',
+        })
+        continue
+      }
+    }
     if (row.formType === 'office-inquiry') {
       // Several questions can come from one household in the same minute.
       // A stable reference distinguishes them without quoting the message.

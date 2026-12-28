@@ -28,6 +28,37 @@ export function handoffFor(row: ChmsRow) {
   return { ...handoff, href }
 }
 
+// This controls navigation only. Operations checks its own signed-in profile
+// and record permissions. An assigned volunteer may follow only their intake.
+export function canOpenHandoff(context: ChmsContext, row: ChmsRow) {
+  if (row.formType !== 'maintenance') return can(context, handoffFor(row).capability)
+  return row.tenantId === context.tenantId && workflowCanManage(context, row) &&
+    (can(context, 'operations.read') || can(context, 'operations.assigned'))
+}
+
+// Use the projected catalog only. The report's free text and any repair
+// records held in Operations never become home-screen summaries.
+export function maintenanceSummary(state: ChmsState, context: ChmsContext, request: ChmsRow) {
+  if (request.formType !== 'maintenance' || context.tenantId !== state.tenantId || !canOpenHandoff(context, request)) return
+  const answer = (key: string, type: string) => request.schemaSnapshot?.some(
+    (field: {key:string;type:string}) => field.key === key && field.type === type,
+  ) ? request.data?.[key] : undefined
+  const catalog = state.settings.operationsCatalog
+  const facilityId = answer('facilityId', 'facility')
+  const assetId = answer('assetId', 'asset')
+  const facility = facilityId && catalog?.facilities?.find((row: ChmsRow) =>
+    row.tenant_id === state.tenantId && row.id === facilityId)
+  const asset = assetId && facility && catalog?.assets?.find((row: ChmsRow) =>
+    row.tenant_id === state.tenantId && row.id === assetId && row.facility_id === facilityId)
+  const urgency = answer('urgency', 'select')
+  const priority = ['Urgent', 'Soon', 'Routine'].includes(urgency) ? urgency : ''
+  const ref = request.id.match(/^sub0*(\d+)$/)?.[1]
+  return {
+    detail: [priority, asset?.name || facility?.name, ref && '#' + ref].filter(Boolean).join(' · '),
+    urgent: priority === 'Urgent',
+  }
+}
+
 export function nextAction(context: ChmsContext, row: ChmsRow): string {
   if (row.status === 'rejected') return 'Read the decision'
   if (row.status === 'cancelled') return 'View withdrawal'
@@ -35,8 +66,8 @@ export function nextAction(context: ChmsContext, row: ChmsRow): string {
   const manager = workflowCanManage(context, row)
   if (row.status === 'approved') {
     if (!manager) return 'Await staff follow-up'
-    const handoff = handoffFor(row)
-    if (!can(context, handoff.capability)) return 'Coordinate follow-up'
+    if (!canOpenHandoff(context, row)) return 'Coordinate follow-up'
+    if (row.formType === 'maintenance') return 'Check maintenance tasks'
     if (row.formType === 'new-member') return 'Review this household'
     if (row.formType === 'volunteer') return 'Review application'
     if (row.formType === 'event-registration') return 'Check registration'

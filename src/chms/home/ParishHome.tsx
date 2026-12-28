@@ -31,6 +31,7 @@ function Attention({ view: { active, expanded }, update }: HomeView) {
   if (isOffice(context)) categories.push('Welcome')
   const selection = active || tasks.find(task => task.urgent)?.category || categories.find(category => tasks.some(task => task.category === category)) || categories[0]
   const visible = tasks.filter(task => task.category === selection)
+  const upkeep = selection === 'Requests' && (context.role === 'operations' || context.role === 'maintenance')
   const preview = 5
   function toggleRequests(trigger: HTMLButtonElement) {
     update({ expanded: !expanded })
@@ -65,7 +66,15 @@ function Attention({ view: { active, expanded }, update }: HomeView) {
         <span className={'parish-action' + (task.urgent ? ' urgent' : '')}>{task.action}<ChmsIcon name="next" /></span>
       </Link>)}
     {selection === 'Team' && !!visible.length && <div className="parish-foot"><span>Next seven days</span><Link href="/ministries">Full schedule</Link></div>}
-    {!visible.length && <div className="parish-quiet">
+    {!visible.length && upkeep && <div className="parish-quiet parish-upkeep">
+      <ChmsIcon name="check"/>
+      <strong>{context.role === 'operations' ? 'No parish requests to review' : 'No parish requests assigned'}</strong>
+      <p>Repair tasks are tracked separately under your Operations demo profile.</p>
+      {context.role === 'operations' ?
+        <Link href="/events">Check services and room bookings <ChmsIcon name="arrow"/></Link> :
+        <Link href="/overview">View assigned repairs <ChmsIcon name="arrow"/></Link>}
+    </div>}
+    {!visible.length && !upkeep && <div className="parish-quiet">
       <ChmsIcon name="check"/><strong>{selection === 'Welcome' ? 'No open family follow-ups' : selection === 'Requests' ? 'No pending parish requests' : 'No open shifts to review'}</strong>
       {selection === 'Welcome' && <Link href="/people/welcome">Welcome a family</Link>}
     </div>}
