@@ -78,6 +78,13 @@ try {
   await item('sub0001').focus()
   await page.keyboard.press('Enter')
   await button('Review request').click()
+  const answers = desk.getByRole('region',{name:'Submitted answers'})
+  assert.ok(await answers.evaluate(section => section === document.activeElement))
+  assert.ok(await answers.locator('.iq-answers dd').first().evaluate(node => {
+    const box = node.getBoundingClientRect()
+    return box.top >= document.querySelector('.topbar').getBoundingClientRect().bottom && box.bottom <= innerHeight
+  }), 'The first submitted answer should be readable before the decision')
+  await button('Continue to decision').press('Enter')
   assert.ok(await desk.locator('.iq-action-column').evaluate(section => section === document.activeElement))
   await field('Reason visible to requester').fill('Fictional registration checked.')
   await fits()

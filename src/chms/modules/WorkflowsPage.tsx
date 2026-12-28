@@ -1,3 +1,4 @@
+import { useParishBack } from '../home/useParishReturn'
 import { useEffect, useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
@@ -54,6 +55,7 @@ function Desk({ view }: { view: string }) {
       return true
     })
   }
+  const home = useParishBack()
   const back = () => navigate(lastQueue.current)
   function applyFilters(values: Filters) {
     if (inbox && values.type !== questionFilters.type) {
@@ -71,7 +73,7 @@ function Desk({ view }: { view: string }) {
         {inbox ? <Link href="/communications/inbox" className="iq-jump">← Back to Inbox</Link> : queue ? <>
           {manage && <Button tone="secondary" disabled={busy} onClick={() => navigate('/forms/manage')}>Build / manage forms</Button>}
           <Button disabled={busy || !forms.length} onClick={() => navigate('/forms/new')}>New request</Button>
-        </> : <Button tone="secondary" disabled={busy} onClick={back}>Back to request queue</Button>}
+        </> : <Button tone="secondary" disabled={busy} onClick={home ?? back}>{home ? 'Back to Parish home' : 'Back to request queue'}</Button>}
       </div>
     </header>
     {queue ? <RequestQueue inbox={inbox} staff={staff} filters={inbox ? { ...questionFilters, search:filters.search } : filters}

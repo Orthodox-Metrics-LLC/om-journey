@@ -74,6 +74,18 @@ try {
   assert.equal(await page.locator('.parish-task').count(), 9)
   assert.ok(Math.abs(await page.evaluate(() => scrollY) - scroll) <= 2)
 
+  // The explicit return is available only from a direct trip. Preserve
+  // the open list, even when the browser does not focus a clicked link.
+  for (const task of [memorial, home.locator('.parish-task[href="/orthodox/wr-demo-007"]')]) {
+    await task.click()
+    await button('Back to Parish home').waitFor()
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(history.state)),/sub0002|wr-demo|Iris009/)
+    await button('Back to Parish home').click()
+    await focused(task)
+    assert.equal(await page.locator('.parish-task').count(),9)
+    assert.equal(page.url(),base+'/parish')
+  }
+
   // Sunday navigation works from the normal header as well as the home
   // shortcuts. Changing Sundays clears any one-use print preference.
   await button('Prepare for Sunday').press('Enter')

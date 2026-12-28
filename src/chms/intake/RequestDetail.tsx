@@ -10,7 +10,7 @@ import ReadRequestUpdates from '../member/ReadRequestUpdates'
 import { careField, privateIntake } from './privacy'
 import { canOpenHandoff, handoffFor, independentReview, label, maintenanceSummary, nextAction, open, ownRequest, relatedRecords, roleLabel, terminal } from './requests'
 
-function Answers({ record }: { record: ChmsRow }) {
+function Answers({ record, next }: { record: ChmsRow; next?: () => void }) {
   const { state, context } = useChms()
   const schema: WorkflowField[] = record.schemaSnapshot
   function answer(field: WorkflowField) {
@@ -40,6 +40,7 @@ function Answers({ record }: { record: ChmsRow }) {
     </details>}
     {record.careRestricted && <small>Private care details are restricted. Ask the parish office for assistance.</small>}
     {!schema.length && !record.careRestricted && <p>No questions are available for this version.</p>}
+    {next && <Button tone="secondary" onClick={next}>Continue to decision</Button>}
   </Panel>
 }
 
@@ -108,14 +109,20 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const [created, setCreated] = useState('')
   const heading = useRef<HTMLElement>(null)
   const reply = useRef<HTMLDivElement>(null)
+  const firstReview = manager && review && !inquiry && !independent && record.status !== 'in_review'
+  const answers = useRef<HTMLDivElement>(null)
   const actions = useRef<HTMLDivElement>(null)
   const activity = useRef<HTMLDivElement>(null)
   const assignmentSection = useRef<HTMLDivElement>(null)
-  function jumpToStep() {
-    const target = record.reviewDecision === 'answer' ? reply.current : terminal(record) || !manager ? activity.current :
-      independent && review && assign ? assignmentSection.current : actions.current
+  function focusStep(target: HTMLElement | null) {
     target?.focus({ preventScroll:true })
     target?.scrollIntoView({ block:'start' })
+  }
+  function jumpToStep() {
+    if (record.reviewDecision === 'answer') return focusStep(reply.current)
+    if (terminal(record) || !manager) return focusStep(activity.current)
+    if (independent && review && assign) return focusStep(assignmentSection.current)
+    focusStep(firstReview ? answers.current : actions.current)
   }
   const hasNote = !!(notes.staff || notes.requester)
   const changedAssignment = !!assignment && assignment !== record.assigneeRole
@@ -185,7 +192,9 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
     {error && <Notice tone="danger">{error}</Notice>}
     <div className="iq-details" data-private={privateIntake(record)} data-closed={terminal(record)} data-approved={approved}>
       <div className="iq-answers-column">
-        <Answers record={record}/>
+        <div className="iq-target" tabIndex={-1} ref={answers} role="region" aria-label="Submitted answers">
+          <Answers record={record} next={firstReview ? () => focusStep(actions.current) : undefined}/>
+        </div>
         {manager && review && assign && <Panel title="Staff assignment">
           <div ref={assignmentSection} className="iq-target" tabIndex={-1}><form onSubmit={async event => {
             event.preventDefault()
@@ -214,7 +223,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
           <form onSubmit={event => { event.preventDefault(); void decide() }}>
             <fieldset disabled={busy || blocked}>
               {record.status !== 'in_review' && <div className="iq-start">
-                <p>Let the requester know their review has started, or record a decision now.</p>
+                <p>Need more time? Start a review to let the requester know. You can also record a decision now.</p>
                 <Button tone="secondary" onClick={() => void save('workflows.startReview', { id })}>Start review</Button>
               </div>}
               <Field label="Intake decision" kind="select" value={decision} required onChange={event => setDecision(event.target.value)}

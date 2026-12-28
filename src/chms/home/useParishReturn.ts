@@ -1,20 +1,38 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { type ChmsApi, useChms } from '../api'
 import type { ChmsContext } from '../core'
 import type { Category } from './day'
 
 type View = { active: Category | null; expanded: boolean; chosen: string }
-type Visit = { scope: string; view: View; link?: string; ordinal: number; action?: string }
+type Visit = { index:number; scope: string; view: View; link?: string; ordinal: number; action?: string }
 
 // The history entry only receives an opaque key. Keep links in this tab's
 // memory, scoped to the signed-in person, and never cache a task or event.
-const visits = new Map<string, Visit>()
+const sessions = new WeakMap<ChmsApi['refresh'], Map<string, Visit>>()
+const visitLog = (refresh:ChmsApi['refresh']) => {
+  let visits = sessions.get(refresh)
+  if (!visits) sessions.set(refresh,visits = new Map())
+  return visits
+}
 const empty: View = { active: null, expanded: false, chosen: '' }
 
 export function parishScope(context: ChmsContext) {
   return JSON.stringify([context.tenantId, context.actorId, context.personId, context.role])
 }
 
+// Only a direct trip from this role's home list can traverse back to it.
+// A copied address, new session or intervening queue keeps its own way back.
+export function useParishBack() {
+  const {context,refresh} = useChms()
+  const entry = sessions.get(refresh)?.get(window.history.state?.omjParishSource)
+  if (!entry || entry.scope !== parishScope(context) || entry.link !== window.location.pathname ||
+      entry.index + 1 !== window.history.state?.omjRouteIndex) return
+  return () => window.history.back()
+}
+
 export function useParishReturn(context: ChmsContext) {
+  const { refresh } = useChms()
+  const visits = visitLog(refresh)
   const root = useRef<HTMLDivElement>(null)
   const key = useId()
   const scope = parishScope(context)
@@ -27,20 +45,43 @@ export function useParishReturn(context: ChmsContext) {
   const update = (change: Partial<View>) => setView(current => ({ ...current, ...change }))
 
   useEffect(() => {
-    const save = () => {
+    let source: Visit | undefined
+    let clicked: HTMLAnchorElement | null = null
+    const rootNode = root.current
+    const rememberClick = (event:MouseEvent) => {
+      // Pointer-activated links do not gain focus in every browser.
+      clicked = event.target instanceof Element ? event.target.closest('a[href]') : null
+      queueMicrotask(() => { clicked = null })
+    }
+    const save = (event:Event) => {
       // A popstate notification already points at the destination entry.
       if (window.location.pathname !== '/parish' || !root.current) return
       const focused = document.activeElement
-      const target = focused instanceof HTMLElement && root.current.contains(focused) ? focused : null
+      const target = clicked ?? (focused instanceof HTMLElement && root.current.contains(focused) ? focused : null)
       const link = target?.getAttribute('href') ?? undefined
       const links = Array.from(root.current.querySelectorAll('a[href]')).filter(node => node.getAttribute('href') === link)
-      visits.set(key, { scope, view, link, ordinal: target ? links.indexOf(target) : -1, action: target?.dataset.parishAction })
+      const visit = { scope, view, link, ordinal: target ? links.indexOf(target) : -1, action: target?.dataset.parishAction,
+        index:window.history.state?.omjRouteIndex }
+      visits.set(key,visit)
+      source = link && link === (event as CustomEvent).detail?.path ? visit : undefined
       if (visits.size > 20) visits.delete(visits.keys().next().value!)
       window.history.replaceState({ ...window.history.state, omjParishView: key }, '')
     }
+    const mark = () => {
+      if (source?.link === window.location.pathname && source.index + 1 === window.history.state?.omjRouteIndex) {
+        window.history.replaceState({ ...window.history.state, omjParishSource:key }, '')
+      }
+      source = undefined
+    }
+    rootNode?.addEventListener('click',rememberClick,true)
     window.addEventListener('omj:before-route', save)
-    return () => window.removeEventListener('omj:before-route', save)
-  }, [key, scope, view])
+    window.addEventListener('omj:route-pushed',mark,true)
+    return () => {
+      rootNode?.removeEventListener('click',rememberClick,true)
+      window.removeEventListener('omj:before-route', save)
+      window.removeEventListener('omj:route-pushed',mark,true)
+    }
+  }, [key, scope, view, visits])
 
   useEffect(() => {
     if (!previous || previous.scope !== scope || (!previous.link && !previous.action)) return

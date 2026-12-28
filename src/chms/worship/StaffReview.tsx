@@ -1,3 +1,4 @@
+import { useParishBack } from '../home/useParishReturn'
 import { useId, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { useChms } from '../api'
 import { previouslyScheduled } from '../member/request-history'
@@ -99,6 +100,7 @@ export default function StaffReview({request, close, children}:{
   request:ChmsRow; close:() => void; children:ReactNode
 }) {
   const { context, state } = useChms()
+  const home = useParishBack()
   const recipient = recipientStatus(state,request)
   const plan = nextStep(request,context.role,recipient)
   const priest = context.role === 'priest'
@@ -174,7 +176,7 @@ export default function StaffReview({request, close, children}:{
             {request.names?.length > 0 && <><dt>Names</dt><dd>{request.names.join(' · ')}</dd></>}
             <dt>Applicant notes</dt><dd>{request.notes || 'None supplied'}</dd>
           </dl>
-          <Button tone="quiet" onClick={close}>Close request detail</Button>
+          <Button tone="quiet" onClick={home ?? close}>{home ? 'Back to Parish home' : 'Close request detail'}</Button>
         </Panel>
         {conversation && <div ref={discussion} className="wr-conversation">
           <Panel title="Family conversation">
