@@ -1,4 +1,5 @@
-import { businessDate, DEMO_DATE, type ChmsRow } from '../core'
+import { businessDate, DEMO_DATE, type ChmsRow, type ChmsState } from '../core'
+import { currentPerson, listedMember } from '../modules/member-scope'
 
 export type PlanRect = { x: number; y: number; w: number; h: number; rotation: number }
 export type GravePlan = {
@@ -76,11 +77,18 @@ export function observances(repose: string, today = DEMO_DATE) {
 
 export function eligibleApplicant(person: ChmsRow, departed: ChmsRow) {
   if (person.id === departed.id || !person.householdId || person.householdId !== departed.householdId ||
-    person.tenantId !== departed.tenantId || !['active', 'visitor', 'catechumen', 'inactive'].includes(person.status) ||
+    person.tenantId !== departed.tenantId || !currentPerson(person) ||
     !person.birthDate) return false
   const cutoff = civilDate(DEMO_DATE)
   cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 18)
   try { return civilDate(person.birthDate) <= cutoff } catch { return false }
+}
+
+export function memorialApplicants(state: ChmsState, departed: ChmsRow) {
+  if (departed.status !== 'deceased' || departed.tenantId !== state.tenantId) return []
+  const home = state.collections.households.find(row => row.tenantId === state.tenantId && row.id === departed.householdId)
+  if (home?.status !== 'active' || !listedMember(departed, home)) return []
+  return state.collections.people.filter(person => listedMember(person, home) && eligibleApplicant(person, departed))
 }
 
 export function memorialOnDate(requests: ChmsRow[], departedId: string, date: string, excludeId?: string) {

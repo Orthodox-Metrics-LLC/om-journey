@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useChms } from '../api'
 import type { ChmsRow } from '../core'
 import { human } from '../home/day'
@@ -7,6 +7,7 @@ import { ChmsIcon } from '../ChmsApp'
 import { useReferenceAccess } from './useReferenceAccess'
 import { ReferenceDisclosure } from './ReferenceDisclosure'
 import ReferenceEditor from './ReferenceEditor'
+import { referenceSubjectHints } from './reference-identity'
 import './references.css'
 
 function recordDate(value:string,zone:string) {
@@ -20,6 +21,7 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
   const {people,sacramentalReferences} = state.collections
   const clergy = context.role === 'priest'
   const access = useReferenceAccess()
+  const hints = useMemo(() => referenceSubjectHints(state, context), [state, context])
   const [query,search] = useState('')
   const [archive,showArchive] = useState(false)
   const [editor,edit] = useState<'new'|ChmsRow>()
@@ -34,10 +36,10 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
   const current = archive ? withdrawn : active
   for (const row of current) {
     const subject = byId.get(row.personId)
-    if (query && !normalize([subject && nameOf(subject),subject?.ecclesiasticalName,subject?.baptismalName,row.type].join(' ')).includes(normalize(query))) continue
+    if (query && !normalize([subject && nameOf(subject),subject?.ecclesiasticalName,subject?.baptismalName,hints.get(row.personId),row.type].join(' ')).includes(normalize(query))) continue
     groups.set(row.personId,[...groups.get(row.personId) ?? [],row])
   }
-  const label = (id:string) => byId.has(id) ? nameOf(byId.get(id)!) : 'Unavailable profile'
+  const label = (id:string) => byId.has(id) ? [nameOf(byId.get(id)),hints.get(id)].filter(Boolean).join(' · ') : 'Unavailable profile'
   const ordered = Array.from(groups.entries()).sort(([a],[b]) => label(a).localeCompare(label(b)))
   const start = (choice: 'new' | ChmsRow) => { access.hide(); edit(choice) }
   const title = profileId ? 'OM Records · ' + label(profileId) : clergy ? 'OM Records' : 'Shared records'
@@ -84,7 +86,7 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
       </div>}
       {active.length > 0 && !archive && <p className="chms-intro">Revealed IDs hide after 45 seconds or when you switch away.</p>}
     </Panel>
-    {clergy && editor && <ReferenceEditor person={editor === 'new' ? profile : byId.get(editor.personId)}
+    {clergy && editor && <ReferenceEditor hints={hints} person={editor === 'new' ? profile : byId.get(editor.personId)}
       removing={editor === 'new' ? undefined : editor} close={() => { if (editor === 'new' && archive) change(false); edit(undefined) }}/>}
   </section>
 }

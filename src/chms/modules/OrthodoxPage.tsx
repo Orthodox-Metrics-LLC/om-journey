@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
+import { requestMember } from './member-scope'
 import ReferenceDesk from '../heritage/ReferenceDesk'
 import StaffReview from '../worship/StaffReview'
 import { Withdrawal } from '../worship/RequestDraft'
@@ -72,7 +73,12 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   }, [selectedId, view, queue])
   const people = state.collections.people
   const family = people.filter(person => person.id === context.personId || person.householdId === context.householdId && person.projection === 'family')
+  const homes = new Map(state.collections.households.map(home => [home.id, home]))
   const applicants = (queue ? people : family).filter(person => !['deceased', 'transferred'].includes(person.status))
+  const applicantLabel = (person:ChmsRow) => {
+    const label = nameOf(person) + ' (' + person.id + ')'
+    return queue && !requestMember(person, homes.get(person.householdId)) ? label + ' · Unavailable for memorials' : label
+  }
   const requests = state.collections.worshipRequests
   const references = state.collections.sacramentalReferences
   const profileId = path.match(/^\/orthodox\/references\/([^/]+)\/?$/)?.[1]
@@ -117,7 +123,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
         {!applicants.length && <Notice tone="warning">No eligible applicants are available in your permitted scope. Ask parish staff to check the applicant profile before submitting a request.</Notice>}
         <ActionForm action="orthodox.submitRequest" fields={[
           { key: 'type', label: 'Request type', required: true, options: [choose, ...choices(REQUEST_TYPES)] },
-          { key: 'personId', label: queue ? 'Parish applicant' : 'Your own household applicant', required: true, options: [choose, ...applicants.map(person => ({ value: person.id, label: `${nameOf(person)} (${person.id})` }))], defaultValue: applicants.some(person => person.id === context.personId) ? context.personId : '' },
+          { key: 'personId', label: queue ? 'Parish applicant' : 'Your own household applicant', required: true, options: [choose, ...applicants.map(person => ({ value: person.id, label: applicantLabel(person) }))], defaultValue: applicants.some(person => person.id === context.personId) ? context.personId : '' },
           { key: 'requestedDate', label: 'Requested date', required: true, type: 'date', defaultValue: DEMO_DATE, help: 'A preference for review, not a confirmed appointment.' },
           { key: 'names', label: 'Memorial or preparation names', kind: 'textarea', help: 'Required for memorial requests. Separate names with commas, semicolons or new lines; at most 50.' },
           { key: 'notes', label: 'Applicant administrative notes', kind: 'textarea', help: 'Visible to your household and authorized queue staff.' },

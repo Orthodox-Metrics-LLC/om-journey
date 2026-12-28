@@ -12,12 +12,13 @@ const discard = () => window.confirm('Discard this unfinished reference review?'
 const empty = {value:'',label:'Choose a person'}
 
 type Props = {
+  hints:ReadonlyMap<string, string>
   person?:ChmsRow
   removing?:ChmsRow
   close:()=>void
 }
 
-export default function ReferenceEditor({person,removing,close}:Props) {
+export default function ReferenceEditor({hints,person,removing,close}:Props) {
   const {state,command,busy} = useChms()
   const [query,find] = useState('')
   const [subjectId,select] = useState(person?.id ?? '')
@@ -35,15 +36,21 @@ export default function ReferenceEditor({person,removing,close}:Props) {
   const canShare = household?.status === 'active' && Array.isArray(household.memberIds) &&
     household.memberIds.includes(subjectId) && currentReferenceSubject(subject) && type !== 'burial'
   const roster = new Map(c.households.map(home => [home.id,home.name]))
+  const identity = (row:ChmsRow) => [nameOf(row), hints.get(row.id)].filter(Boolean).join(' · ')
+  const choice = (row:ChmsRow) => {
+    const home = roster.get(row.householdId)
+    return [identity(row), home && !hints.get(row.id)?.startsWith(home) && home, row.status === 'deceased' && 'Departed']
+      .filter(Boolean).join(' · ')
+  }
   const choices = person ? [person] : c.people.filter(row =>
-    normalize([nameOf(row),row.ecclesiasticalName,row.baptismalName,roster.get(row.householdId)].filter(Boolean).join(' ')).includes(normalize(query)))
+    normalize([identity(row),row.ecclesiasticalName,row.baptismalName,roster.get(row.householdId)].filter(Boolean).join(' ')).includes(normalize(query)))
     .sort((a,b) => nameOf(a).localeCompare(nameOf(b)))
   const externalId = identifier.trim()
   const problem = !externalId ? '' : !/^FICTIONAL-[A-Za-z0-9][A-Za-z0-9._:-]{0,109}$/.test(externalId)
     ? 'Generate a sample or enter an ID beginning with FICTIONAL-.' : ''
   const ready = reason.trim() && confirmed && (removing || (subject && type && externalId && !problem && (!shared || canShare)))
   const dirty = Boolean(reason || confirmed || identifier || type || shared)
-  const signature = JSON.stringify([subjectId,household?.id,type,externalId,reason,shared,removing?.id])
+  const signature = JSON.stringify([subjectId,subject && choice(subject),household?.id,canShare,type,externalId,reason,shared,removing?.id])
   // Changes in another tab must never carry a prior household confirmation forward.
   useEffect(() => { confirm(false); setError('') },[signature])
   useEffect(() => {
@@ -80,14 +87,14 @@ export default function ReferenceEditor({person,removing,close}:Props) {
     intent={removing ? 'danger' : 'primary'} confirmDisabled={!ready} busy={busy} error={error} onConfirm={save}
     onCancel={() => { if (!pending.current && (!dirty || discard())) close() }}>
     <div className="reference-fields">
-      {removing ? <div className="reference-summary"><strong>{person ? nameOf(person) : 'Unavailable profile'} · {human(removing.type)}</strong>
+      {removing ? <div className="reference-summary"><strong>{person ? identity(person) : 'Unavailable profile'} · {human(removing.type)}</strong>
         <span>{removing.authorizationReason}</span>
         <span>{removing.visibleToFamily ? 'Shared with household' : 'Priest only'}</span></div> : <>
         {!person && <Field label="Find a parishioner" type="search" autoComplete="off" value={query}
           placeholder="Person, baptismal name or household" disabled={busy}
           onChange={event => { find(event.target.value); select(''); share(false) }}/>}
         <Field label="Parish person" kind="select" required disabled={busy || Boolean(person)} value={subjectId}
-          options={[empty,...choices.map(row => ({value:row.id,label:[nameOf(row),roster.get(row.householdId),row.status === 'deceased' && 'Departed'].filter(Boolean).join(' · ')}))]}
+          options={[empty,...choices.map(row => ({value:row.id,label:choice(row)}))]}
           help={!choices.length ? 'No matching person. Try a different name.' : undefined}
           onChange={event => { select(event.target.value); share(false) }}/>
         <Field label="Reference type" kind="select" required value={type} disabled={busy}
@@ -110,7 +117,8 @@ export default function ReferenceEditor({person,removing,close}:Props) {
         required disabled={busy} value={reason} onChange={event => setReason(event.target.value)}/>
       <label className="reference-confirm">
         <input type="checkbox" disabled={busy} checked={confirmed} onChange={event => confirm(event.target.checked)}/>
-        <span>{removing ? 'I confirm that this link should be withdrawn.' : 'I verified the person, register and sharing permission.'}</span>
+        <span>{!removing && subject && hints.has(subject.id) && <><strong>{identity(subject)}</strong><br/></>}
+          {removing ? 'I confirm that this link should be withdrawn.' : 'I verified the person, register and sharing permission.'}</span>
       </label>
     </div>
   </ConfirmDialog>

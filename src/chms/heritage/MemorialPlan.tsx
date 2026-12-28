@@ -4,9 +4,11 @@ import { useChms } from '../api'
 import { DEMO_DATE } from '../core'
 import { Button, Field, Link, nameOf, Notice, StatusBadge } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
-import { eligibleApplicant, graveLabel, memorialOnDate, readableDate, type RegisterReview } from './remembrance'
+import { graveLabel, memorialApplicants, memorialOnDate, readableDate, type RegisterReview } from './remembrance'
 
 import SectionPlan from './SectionPlan'
+import { hasClergyBurialLink } from './reference-identity'
+import { householdHints } from '../family/profile-details'
 
 function RegisterLink({ review, entry }: { review: Extract<RegisterReview, { status: 'review' }>; entry: RemembranceEntry }) {
   const { command, busy } = useChms()
@@ -42,8 +44,10 @@ function RegisterLink({ review, entry }: { review: Extract<RegisterReview, { sta
 }
 
 export function SourceNotes({ entry, loading }: { entry: RemembranceEntry; loading: boolean }) {
-  const { role } = useChms()
+  const { role, state, context } = useChms()
   const { grave, register } = entry.source ?? {}
+  const linked = role === 'priest' && !loading && register && hasClergyBurialLink(state, context, entry.person)
+  const manage = <Link href={'/orthodox/references/' + entry.person.id}>Manage clergy link →</Link>
   return <section className="rem-sources" aria-label="Sample source details" aria-busy={loading}>
     <div>
       <h3>OM Cemetery</h3>
@@ -59,9 +63,12 @@ export function SourceNotes({ entry, loading }: { entry: RemembranceEntry; loadi
         register?.status === 'review' ? <RegisterLink review={register} entry={entry}/> :
         register?.status === 'linked' ? <>
           <p>{register.name} · Buried {readableDate(register.burial)}</p>
-          <Link href={'/orthodox/references/' + entry.person.id}>Manage clergy link →</Link>
+          {manage}
         </> : register?.status === 'conflict' ? <p>Dates need review in OM Records before linking.</p> :
-          <p>No reviewed reference available.</p>}
+          linked ? <><p>Clergy link on file. No verified funeral match is available.</p>{manage}</> :
+            <p>No reviewed reference available.</p>}
+      {linked && (register?.status === 'conflict' || register?.status === 'review') &&
+        <><p>A separate clergy link is already on file.</p>{manage}</>}
     </div>
   </section>
 }
@@ -75,7 +82,9 @@ export function MemorialPlan({ entry, draft, onChange }: {
 }) {
   const { person, dates, requests } = entry
   const { state, busy, command } = useChms()
-  const family = state.collections.people.filter(member => eligibleApplicant(member, person))
+  const family = memorialApplicants(state, person)
+  const home = state.collections.households.find(row => row.tenantId === person.tenantId && row.id === person.householdId)
+  const hints = householdHints(home, family, state.collections.relationships)
   const originalName = person.ecclesiasticalName || person.baptismalName || person.firstName
   const values = draft ?? { date: dates[0]?.date ?? '', name: originalName, applicant: '' }
   const { date, name, applicant } = values
@@ -108,19 +117,25 @@ export function MemorialPlan({ entry, draft, onChange }: {
     {showForm && dates.length > 0 ? <form onSubmit={event => { event.preventDefault(); void submit() }}>
       <h3>Prepare a memorial</h3>
       <div className="rem-dates" role="group" aria-label="Suggested dates">
-        {dates.map(item => <button key={item.date} type="button" disabled={busy} aria-pressed={date === item.date} onClick={() => onChange({ ...values, date: item.date })}>
+        {dates.map(item => <button key={item.date} type="button" disabled={busy || !family.length} aria-pressed={date === item.date} onClick={() => onChange({ ...values, date: item.date })}>
           <span>{item.label}</span>
           <strong>{readableDate(item.date, 'full')}</strong>
           {item.adjusted && <small>Feb 29 falls outside this year. Confirm a date with clergy.</small>}
         </button>)}
       </div>
       <p className="rem-hint">Planning dates from the parish profile. {dates.length > 1 && 'The day of repose counts as day one. '}The priest confirms the service date.</p>
-      {!family.length ? <Notice>No eligible adult in this household. <Link href="/orthodox/submit">Choose another applicant in Faith &amp; Worship</Link>.</Notice> : <>
+      {!family.length ? <Notice>
+        No current household adult can receive this request. <Link href={'/people/' + person.id}>Check the family roster</Link> or{' '}
+        <Link href="/orthodox/submit">start a separate request for another applicant</Link>.
+        {draft && <Button tone="quiet" disabled={busy} onClick={() => {
+          if (window.confirm('Discard this unsaved memorial request?')) onChange()
+        }}>Discard draft</Button>}
+      </Notice> : <>
         <div className="rem-fields">
           <Field type="date" label="Requested date" min={DEMO_DATE} required disabled={busy} value={date} onChange={event => onChange({ ...values, date: event.target.value })}/>
           <Field label="Name for commemoration" required disabled={busy} value={name} help={originalName !== person.firstName ? 'From the parish profile. Confirm with the family.' : undefined} onChange={event => onChange({ ...values, name: event.target.value })}/>
           <Field kind="select" label="Family member requesting the service" value={applicant} required disabled={busy}
-            options={[{ value: '', label: 'Choose a household adult' }, ...family.map(person => ({ value: person.id, label: nameOf(person) }))]}
+            options={[{ value: '', label: 'Choose a household adult' }, ...family.map(person => ({ value: person.id, label: [nameOf(person), hints.get(person.id)].filter(Boolean).join(' · ') }))]}
             onChange={event => onChange({ ...values, applicant: event.target.value })}/>
         </div>
         {existing && <Notice>A memorial already exists on that date. <Link href={'/orthodox/' + existing.id}>Open request</Link></Notice>}

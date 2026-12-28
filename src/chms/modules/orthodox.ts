@@ -62,7 +62,7 @@ function validateMemorial(state: ChmsState, context: ChmsContext, applicant: Chm
   if (typeof departedId !== 'string' || !departedId) fail('Choose a departed parish profile.')
   const departed = validPerson(state, context, departedId)
   if (departed.status !== 'deceased' || !departed.deceasedDate || businessDate(departed.deceasedDate) > DEMO_DATE) fail('Check the parish date of repose before preparing this request.')
-  if (!eligibleApplicant(applicant, departed)) fail('Choose a living adult from the same household for this memorial.')
+  if (!eligibleApplicant(applicant, departed)) fail('Choose a current adult from the same household for this memorial.')
   if (date < departed.deceasedDate) fail('The memorial date cannot precede the date of repose.',409)
   const household = reference(state,'households',applicant.householdId,context)!
   if (household.status !== 'active' || !Array.isArray(household.memberIds) ||
@@ -202,6 +202,9 @@ export const orthodoxModule: DomainModule = {
         assertFamily(state, context, person)
       }
       if (['deceased', 'transferred'].includes(person.status)) fail('Requests require a living parish-connected applicant. Enter memorial names separately.')
+      if (payload.type === 'memorial' && !requestMember(person, reference(state, 'households', person.householdId, context))) {
+        fail('Choose a current applicant on an active household roster to receive the memorial request.', 409)
+      }
       const requestedDate = businessDate(payload.requestedDate, 'Requested date')
       if (requestedDate < DEMO_DATE) fail('Requested date cannot precede the demo business date.')
       const names = memorialNames(payload.names), notes = text(payload.notes, 'Applicant notes', false, 2000)
@@ -261,6 +264,10 @@ export const orthodoxModule: DomainModule = {
       const person = validPerson(state, context, record.personId)
       if (record.householdId !== person.householdId) fail('Applicant household changed; reconcile the request before processing.', 409)
       if (['approve', 'schedule'].includes(decision) && ['deceased', 'transferred'].includes(person.status)) fail('Applicant is no longer living and parish-connected; approval or scheduling requires reconciliation.', 409)
+      if (record.type === 'memorial' && ['approve', 'schedule', 'request_information'].includes(decision) &&
+          !requestMember(person, reference(state, 'households', person.householdId, context))) {
+        fail('The applicant can no longer receive this memorial request. Check the household roster before continuing.', 409)
+      }
       requireCurrentRequest(record, payload.expectedHistoryLength)
       if (terminal.includes(record.status)) fail('This request is already closed.', 409)
       const notes = text(payload.notes, 'Review notes', true, 2000)
