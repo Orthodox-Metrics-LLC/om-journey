@@ -4,6 +4,7 @@ import { can, type ChmsRow } from '../core'
 import { Grid, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
 import { MemberNavigationLink } from './EventBreadcrumb'
 import ServiceRequest from './ServiceRequest'
+import { ServiceReturn } from './ServiceReturn'
 import { portalSummary } from '../modules/portal'
 import { formatParishDate } from '../../domain/dates'
 import MemberForms from './MemberForms'
@@ -117,11 +118,13 @@ export default function MemberRequests({path}:{path:string}) {
     <Grid>
       <Panel title="Family requests">
         <p className="mr-subtitle">Services and appointments with clergy</p>
-        {action === 'family' && !summary.requests.some(row => encodeURIComponent(row.id) === focusId) &&
-          <Notice>This service is unavailable for your household.</Notice>}
-        {summary.requests.slice().reverse().sort((a,b) => Number(!!b.canReply) - Number(!!a.canReply)).map(row =>
-          <FamilyRequest key={row.id} row={row} applicant={applicant(row)} selected={action === 'family' && encodeURIComponent(row.id) === focusId}/>)}
-        {!summary.requests.length && <p>Your service requests will appear here.</p>}
+        <ServiceReturn>
+          {action === 'family' && !summary.requests.some(row => encodeURIComponent(row.id) === focusId) &&
+            <Notice>This service is unavailable for your household.</Notice>}
+          {summary.requests.slice().reverse().sort((a,b) => Number(!!b.canReply) - Number(!!a.canReply)).map(row =>
+            <FamilyRequest key={row.id} row={row} applicant={applicant(row)} selected={action === 'family' && encodeURIComponent(row.id) === focusId}/>)}
+          {!summary.requests.length && <p>Your service requests will appear here.</p>}
+        </ServiceReturn>
       </Panel>
       <Panel title="Form submissions">
         <p className="mr-subtitle">Office questions and forms · Service dates need clergy confirmation</p>

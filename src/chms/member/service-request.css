@@ -44,6 +44,8 @@
 .service-guide { background: var(--member-subtle); }
 .mr-service-request .service-guide p { margin: 0; font-size: 14px; line-height: 1.6; }
 .service-notes { white-space: pre-wrap; }
+.service-separate { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; cursor:pointer; }
+.service-separate input { flex:none; width:19px; height:19px; }
 .service-sundays { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .service-sundays button {
   background: var(--member-paper);
