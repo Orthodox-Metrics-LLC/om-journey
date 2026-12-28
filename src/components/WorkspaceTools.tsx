@@ -64,8 +64,14 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   ]
   const normalized = familySearch(query)
   const actions = open ? workspaceActions(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
-  const destinations = [...shortcuts, ...items].filter(item =>
-    matchesWorkspace(item, normalized) && !actions.some(action => action.path === item.path))
+  // A personal sidebar destination may also have a search shortcut with
+  // more descriptive keywords. Keep a single result for each matching route.
+  const seen = new Set(actions.map(item => item.path))
+  const destinations = [...shortcuts, ...items].filter(item => {
+    if (seen.has(item.path) || !matchesWorkspace(item, normalized)) return false
+    seen.add(item.path)
+    return true
+  })
   const pages = [...actions, ...destinations]
     .sort((a, b) => searchRank(a.label, normalized) - searchRank(b.label, normalized))
   const records = open ? searchParish(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []

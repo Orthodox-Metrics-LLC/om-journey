@@ -16,7 +16,7 @@ function CalendarDownload({ file, personal }: { file: CalendarFile; personal?: b
   const { busy } = useChms()
   const help = useId()
   const [message, setMessage] = useState('')
-  const hint = personal ? 'Confirmed plans only · Local .ics file' : 'Download this date as a local .ics file'
+  const hint = personal ? 'Confirmed events and duties only · Local .ics file' : 'Download this date as a local .ics file'
   const save = () => {
     try {
       download(file.filename, file.content, 'text/calendar;charset=utf-8')
@@ -43,5 +43,5 @@ export function PersonalCalendarDownload() {
   const { state, context } = useChms()
   const file = useMemo(() => personalScheduleFile(state, context), [state, context])
   return file ? <CalendarDownload key={state.revision} file={file} personal /> :
-    <small className="chms-muted">No confirmed dates to download yet.</small>
+    <small className="chms-muted">No event bookings or accepted duties to download.</small>
 }

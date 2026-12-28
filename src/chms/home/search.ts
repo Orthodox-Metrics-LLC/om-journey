@@ -19,6 +19,11 @@ const services = 'baptism christening wedding marriage blessing memorial pastora
 const gifts = 'gifts donations donate offerings contributions'
 const aliases: Record<string, string> = {
   '/remembrance': 'om cemetery memorials graves',
+  '/my-parish/events': 'calendar bookings registration schedule',
+  '/my-parish/requests': 'contacts questions office replies',
+  '/my-parish/inbox': 'messages announcements',
+  '/orthodox/references': 'om records sacraments baptism references',
+  '/orthodox/calendar': 'faith worship liturgical feasts',
   '/my-parish/requests/service': services,
   '/my-parish/giving': gifts,
   '/ministries': 'assignments shifts rota schedule volunteers',

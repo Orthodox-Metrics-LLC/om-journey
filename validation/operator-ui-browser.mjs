@@ -105,7 +105,7 @@ try {
     await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'People & Households', exact: true }).waitFor()
     for (let index = 0; index < 35; index++) {
       await page.keyboard.press('Tab')
-      assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#primary-sidebar') || document.activeElement?.getAttribute('aria-label') === 'Open navigation'))
+      assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#primary-sidebar') || document.activeElement?.getAttribute('aria-label') === 'Close navigation'))
     }
     await capture('mobile-navigation')
     await page.keyboard.press('Escape'); assert.ok(!(await page.locator('main').evaluate(node => node.inert)))

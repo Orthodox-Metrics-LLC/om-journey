@@ -16,15 +16,8 @@ import { RequestUpdates } from './RequestUpdates'
 import './member.css'
 import './weekend.css'
 
-export const memberSections = [
-  {key:'home', path:'/my-parish', label:'Home', title:'My parish', icon:'home'},
-  {key:'events', path:'/my-parish/events', label:'Events', title:'Calendar & events', icon:'calendar'},
-  {key:'serve', path:'/my-parish/serve', label:'Serve', title:'Serve & volunteer', icon:'ministries'},
-  {key:'family', path:'/my-parish/family', label:'Family', title:'My family', icon:'family'},
-  {key:'requests', path:'/my-parish/requests', label:'Requests', title:'Requests & contacts', icon:'forms'},
-  {key:'giving', path:'/my-parish/giving', label:'Giving', title:'My giving', icon:'giving'},
-  {key:'inbox', path:'/my-parish/inbox', label:'Inbox', title:'Parish inbox', icon:'message'},
-]
+import { memberSections } from './navigation'
+
 export function MemberHeader({ section }: { section: string }) {
   const { state, context } = useChms()
   const summary = portalSummary(state, context)

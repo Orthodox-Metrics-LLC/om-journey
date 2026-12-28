@@ -342,3 +342,9 @@
   .parish-day-links .sunday-brief a { gap: 1px; }
   .parish-home .sunday-brief a svg { width: 13px; height: 13px; }
 }
+
+@media screen and (max-width: 1023px) {
+  .parish-shell .mobile-menu[aria-expanded="true"] span:first-child { transform: translateY(6px) rotate(45deg); }
+  .parish-shell .mobile-menu[aria-expanded="true"] span:nth-child(2) { visibility: hidden; }
+  .parish-shell .mobile-menu[aria-expanded="true"] span:last-child { transform: translateY(-6px) rotate(-45deg); }
+}

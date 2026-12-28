@@ -11,16 +11,7 @@ const MemberCalendar = lazy(() => import('../member/MemberCalendar'))
 const MemberInbox = lazy(() => import('../member/MemberInbox'))
 const MemberRequests = lazy(() => import('../member/MemberRequests'))
 
-const initialSection = (path: string) => {
-  const route = path.split('/')[2] ?? ''
-  if (route === 'inbox') return 'inbox'
-  if (/giving|statement/.test(route)) return 'giving'
-  if (/family|profile|preferences/.test(route)) return 'family'
-  if (/event|calendar/.test(route)) return 'events'
-  if (/serve|ministr|assignment|volunteer/.test(route)) return 'serve'
-  if (/request|contact/.test(route)) return 'requests'
-  return 'home'
-}
+import { memberSection } from '../member/navigation'
 
 export default function PortalPage({ path = '' }: { path?: string }) {
   const { state, context } = useChms()
@@ -31,7 +22,7 @@ export default function PortalPage({ path = '' }: { path?: string }) {
       <Notice tone="danger">{reason instanceof Error ? reason.message : 'Please contact the parish office.'}</Notice>
     </div>
   }
-  const section = initialSection(path)
+  const section = memberSection(path)
   return <div className="member-area" key={context.actorId}>
     <MemberHeader section={section} />
     <div id="portal-section-content">
