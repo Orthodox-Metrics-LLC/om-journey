@@ -1,4 +1,4 @@
-import { currentPerson, listedMember } from './member-scope'
+import { currentPerson, currentRosterMember, listedMember } from './member-scope'
 import { checkInOpen, parishInput, parishInstant, shiftDay, shiftMonth } from './event-calendar'
 import originalSeed from '../../../data/seed.json'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, usd } from '../core'
@@ -179,6 +179,19 @@ function pick(row: ChmsRow, fields: string[]): ChmsRow { return Object.fromEntri
 export function eventsProjection(state: ChmsState, context: ChmsContext): Partial<Collections> {
   scope(state, context, 'events.read')
   const manager = can(context, 'events.manage'), eventRows = rows(state, 'events', context).filter(e => eventVisible(state, context, e)), eventIds = new Set(eventRows.map(e => e.id))
+  // A family needs to know whom they can include, never the parish-wide
+  // guest list. Only the signed-in person can use a role invitation.
+  const home = rows(state,'households',context).find(row => row.id === context.householdId)
+  const active = rows(state,'people',context).filter(person => currentRosterMember(person,home))
+  const family = active.some(person => person.id === context.personId) ? active : []
+  const invitation = (event:ChmsRow) => {
+    if (event.visibility !== 'private') return {}
+    const personallyInvited = eventInvitesPerson(state,context,event,context.personId)
+    const bookingPartyIds = personallyInvited ? family.filter(person =>
+      inScope(state,event,person,!manager && person.id === context.personId ? context.role : undefined)
+    ).map(person => person.id) : []
+    return {personallyInvited,bookingPartyIds}
+  }
   const allowed = registrationAccess(state, context)
   const calendar = new Map(eventRows.map(event => [event.id, event]))
   const eligible = currentParty(state, context)
@@ -192,7 +205,7 @@ export function eventsProjection(state: ChmsState, context: ChmsContext): Partia
   // hidden while the party was awaiting review.
   const review = new Set(registrations.filter(row => !eligible(row, calendar.get(row.eventId)!)).map(row => row.id))
   return {
-    events: eventRows.map(e => ({ ...pick(e, ['title', 'description', 'start', 'end', 'facilityId', 'assetIds', 'capacity', 'visibility', 'type', 'recurrence', 'seriesId', 'status', 'feeCents', ...(manager ? ['vendorId', 'invitedPersonIds', 'invitedHouseholdIds', 'allowedRoles', 'ministryIds', 'deliveryHistory', 'websiteAdapter', 'createdBy'] : [])]), ...{ ...(e.visibility === 'private' ? { personallyInvited: eventInvitesPerson(state, context, e, context.personId) } : {}), occupied: eventTotals(state, e.id).occupied, waitlisted: eventTotals(state, e.id).waitlisted, checkedIn: eventTotals(state, e.id).checkedIn }, ...(manager ? { finances: eventTotals(state, e.id) } : {}) })),
+    events: eventRows.map(e => ({ ...pick(e, ['title', 'description', 'start', 'end', 'facilityId', 'assetIds', 'capacity', 'visibility', 'type', 'recurrence', 'seriesId', 'status', 'feeCents', ...(manager ? ['vendorId', 'invitedPersonIds', 'invitedHouseholdIds', 'allowedRoles', 'ministryIds', 'deliveryHistory', 'websiteAdapter', 'createdBy'] : [])]), ...{ ...invitation(e), occupied: eventTotals(state, e.id).occupied, waitlisted: eventTotals(state, e.id).waitlisted, checkedIn: eventTotals(state, e.id).checkedIn }, ...(manager ? { finances: eventTotals(state, e.id) } : {}) })),
     registrations: registrations.map(row => ({
       ...pick(row, ['eventId', 'count', 'status', 'queueOrder', 'feeCents', 'paymentStatus', 'paymentReference', 'paymentAt',
         'promotedAt', 'cancelledAt', 'refundReference', ...(review.has(row.id) ? [] : ['personId', 'householdId', 'participantIds'])]),

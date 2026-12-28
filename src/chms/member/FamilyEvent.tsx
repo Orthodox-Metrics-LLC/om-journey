@@ -5,6 +5,7 @@ import { type ChmsRow, usd } from '../core'
 import { assignmentPath } from '../home/day'
 import { personalCoverUpdate } from '../ministries/service'
 import { dayText, clockText } from '../modules/event-calendar'
+import { invitationFor } from '../modules/registration'
 import { currentOperationsCatalog } from '../modules/events'
 import { portalSummary, type PortalSummary } from '../modules/portal'
 import { Button, go, Link, Notice } from '../ui'
@@ -59,7 +60,8 @@ export default function FamilyEvent({event,venue,accepts}:{event:ChmsRow;venue:s
     .formatToParts(new Date(event.start)).find(part => part.type === 'timeZoneName')?.value
   const waiting = event.waitlisted > 0 || event.occupied >= event.capacity
   const left = event.capacity - event.occupied
-  const invitation = waiting ? 'Review waitlist' : plans?.parties.length ? 'Add family' : 'Register your family'
+  const personal = invitationFor(event,context,plans?.parties ?? []).personal
+  const invitation = waiting ? 'Review waitlist' : personal ? 'Register for yourself' : plans?.parties.length ? 'Add family' : 'Register your family'
   const equipment = currentOperationsCatalog(state).assets.filter(item =>
     item.tenantId === context.tenantId && event.assetIds.includes(item.id))
   return <section className="ev-family" aria-label="Event details">

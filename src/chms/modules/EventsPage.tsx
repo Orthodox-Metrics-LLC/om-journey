@@ -1,5 +1,6 @@
 import { lazy, useEffect, useState } from 'react'
 import { assertBusinessDate, formatParishDate } from '../../domain/dates'
+import { invitationFor } from './registration'
 import { useChms } from '../api'
 import { EventCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
 import { previousViews } from '../member/CalendarSwitch'
@@ -78,7 +79,9 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
   const url = `/events/${event.id}`
   const registrations = state.collections.registrations.filter(r => r.eventId === event.id)
   const open = Date.parse(event.end) > Date.parse(DEMO_NOW)
-  const accepts = open && event.status === 'published'
+  // Keep an open confirmation mounted even after it completes the party.
+  const accepts = open && event.status === 'published' &&
+    (manager || section === 'register' || invitationFor(event,context,registrations).available)
   const desk = manager && checkInOpen(event)
   const { facilities } = currentOperationsCatalog(state)
   const room = facilities.find(r => r.tenantId === context.tenantId && r.id === event.facilityId)

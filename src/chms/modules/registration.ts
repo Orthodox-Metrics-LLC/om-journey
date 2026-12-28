@@ -10,10 +10,28 @@ export function registrationSection(path: string | undefined, eventId: string) {
     .some(section => path === base + '/' + section))
 }
 
-export function registrationCandidates(rows: ChmsRow[], context: ChmsContext, familyOnly: boolean) {
+// This is the actor's limited booking list from the parish service. Missing
+// or outdated evidence must never expand a private invitation to a household.
+function bookingParty(event:ChmsRow, context:ChmsContext):string[] {
+  return event.tenantId === context.tenantId && event.personallyInvited === true &&
+    Array.isArray(event.bookingPartyIds) ? event.bookingPartyIds : []
+}
+
+export function invitationFor(event:ChmsRow, context:ChmsContext, bookings:ChmsRow[]) {
+  if (event.visibility !== 'private') return {personal:false, available:true}
+  const invited = bookingParty(event,context)
+  const booked = new Set(bookings.filter(row => row.eventId === event.id && row.status !== 'cancelled')
+    .flatMap(row => row.participantIds ?? [row.personId]))
+  return {personal:invited.length === 1 && invited[0] === context.personId,
+    available:invited.some(id => !booked.has(id))}
+}
+
+export function registrationCandidates(rows: ChmsRow[], context: ChmsContext, familyOnly: boolean, event?: ChmsRow) {
   const manager = !familyOnly && can(context,'events.manage')
+  const invited = !manager && event?.visibility === 'private' ? new Set(bookingParty(event,context)) : undefined
   return rows.filter(person => person.tenantId === context.tenantId &&
     (manager || person.id === context.personId || Boolean(context.householdId && person.householdId === context.householdId)) &&
+    (!invited || invited.has(person.id)) &&
     !['inactive', 'transferred', 'deceased'].includes(person.status))
 }
 

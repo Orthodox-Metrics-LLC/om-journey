@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyCommand, ChmsError, createState, demoContext, makeRow, projectState } from '../src/chms/core.ts'
 import { CHMS_MODULES as modules } from '../src/chms/registry.ts'
-import { changeFirst, registrationCandidates, registrationSection, reviewParty } from '../src/chms/modules/registration.ts'
+import { changeFirst, invitationFor, registrationCandidates, registrationSection, reviewParty } from '../src/chms/modules/registration.ts'
 
 const member = demoContext('parishioner')
 const office = demoContext('secretary')
@@ -61,4 +61,32 @@ test('the registration summary never grants an invitation to a private event', (
   assert.equal(payload?.count,2)
   assert.throws(() => applyCommand(state,modules,member,'events.register',payload!,'private-event'),
     error => error instanceof ChmsError && error.status === 403)
+})
+
+test('a personal invitation offers one person and a household invitation includes eligible relatives', () => {
+  const state = createState(modules)
+  const source = state.collections.events.find(row => row.id === 'e015')!
+  source.invitedPersonIds.push('p005')
+  const {people,events,households,registrations} = projectState(state,modules,member).collections
+  const single = events.find(row => row.id === 'e015')!
+  const group = events.find(row => row.id === 'e012')!
+  assert.deepEqual(single.bookingPartyIds,['p009'])
+  assert.deepEqual(group.bookingPartyIds.sort(),['p009','p249'])
+  assert.equal(single.invitedPersonIds,undefined)
+  assert.equal(group.invitedHouseholdIds,undefined)
+  const candidates = registrationCandidates(people,member,true,single)
+  assert.equal(reviewParty(single.id,pair,candidates,households,registrations).payload,undefined)
+  assert.deepEqual(registrationCandidates(people,member,true,{...single,bookingPartyIds:undefined}),[])
+  assert.deepEqual(registrationCandidates(people,member,true,{...single,tenantId:'other'}),[])
+  const family = registrationCandidates(people,member,true,group)
+  assert.equal(reviewParty(group.id,pair,family,households,registrations).payload?.count,2)
+  const booked = makeRow('mine',{eventId:single.id,personId:member.personId,status:'waitlisted'})
+  assert.deepEqual(invitationFor(single,member,[booked]),{personal:true,available:false})
+  assert.equal(invitationFor(single,member,[{...booked,status:'cancelled'}]).available,true)
+  assert.equal(invitationFor(group,member,[{...booked,eventId:group.id}]).available,true)
+  source.invitedPersonIds = []
+  source.allowedRoles = [member.role]
+  assert.deepEqual(projectState(state,modules,member).collections.events.find(row => row.id === single.id)?.bookingPartyIds,['p009'])
+  state.collections.households.find(row => row.id === member.householdId)!.memberIds = ['p009']
+  assert.deepEqual(projectState(state,modules,member).collections.events.find(row => row.id === group.id)?.bookingPartyIds,['p009'])
 })

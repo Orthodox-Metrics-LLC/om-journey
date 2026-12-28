@@ -8,7 +8,7 @@ import { useAccessRefresh } from '../useAccessRefresh'
 import { checkInOpen, clockText, dayText, eventSpan, matchesSearch } from './event-calendar'
 import { ARRIVAL_REVIEW_MESSAGE } from './events'
 import WalkInPicker, { type WalkIn } from './WalkInPicker'
-import { changeFirst, registrationCandidates, reviewParty } from './registration'
+import { changeFirst, invitationFor, registrationCandidates, reviewParty } from './registration'
 import { useRegistrationChoices } from './useRegistration'
 import { useProtectDraft } from '../useProtectDraft'
 
@@ -55,8 +55,9 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
     receipt.current?.focus({ preventScroll:true })
     receipt.current?.scrollIntoView({ block:'center' })
   },[saved])
-  const eligible = useMemo(() => registrationCandidates(state.collections.people,context,familyOnly),
-    [state.collections.people, context, familyOnly])
+  const personal = !manager && invitationFor(event,context,registrations).personal
+  const eligible = useMemo(() => registrationCandidates(state.collections.people,context,familyOnly,event),
+    [state.collections.people, context, familyOnly, event])
   const { person, household, family, enrolled, payload } = reviewParty(event.id,choice,eligible,state.collections.households,registrations)
   const stale = dirty && !!primary && !payload
   // A contact passed from family welcome is already a deliberate selection.
@@ -113,7 +114,7 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
     requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('input[type=search],select')?.focus())
   }
   return <div className="ev-registration-form" ref={form}>
-    <Panel className={walkIn ? 'ev-walkin' : undefined} title={walkIn ? 'Register a walk-in' : manager ? 'Register attendees' : 'Register your family'}
+    <Panel className={walkIn ? 'ev-walkin' : undefined} title={walkIn ? 'Register a walk-in' : manager ? 'Register attendees' : personal ? 'Your invitation' : 'Register your family'}
       action={walkIn && <span className="chms-muted">{available
         ? available + (available === 1 ? ' seat left' : ' seats left') : 'Waitlist only'}</span>}>
       {booking && <div className="ev-registration-result" ref={receipt} tabIndex={-1} role="status">
@@ -128,7 +129,8 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
       {stale ? <Notice tone="warning" title="Review your group">
         A selection is no longer available. Choose everyone again before confirming.
         <Button tone="secondary" onClick={resetParty} disabled={busy}>Choose attendees again</Button>
-      </Notice> : !walkIn && !eligible.some(p => !enrolled.has(p.id)) ? <p>Everyone eligible is already on the roster.</p> :
+      </Notice> : !walkIn && !eligible.some(p => !enrolled.has(p.id)) ? <p>{personal ? 'You’re on the list.' :
+        eligible.length ? 'Everyone eligible is already on the roster.' : 'We couldn’t verify an invitation. Check with the parish office.'}</p> :
         <form className="chms-form" autoComplete="off" onSubmit={async e => {
           e.preventDefault()
           if (!payload || busy || inFlight.current) return
@@ -184,7 +186,7 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
                 {names.get(member.id)}{enrolled.has(member.id) && ' · Already registered'}
               </label>)}</div>
             </fieldset>}
-            {event.visibility === 'private' && <p className="chms-muted">Every attendee needs an invitation to this event.</p>}
+            {event.visibility === 'private' && <p className="chms-muted">{personal ? 'This invitation is for you only.' : 'Every attendee needs an invitation to this event.'}</p>}
             {error && <Notice tone="danger">{error}<p>Retrying this group uses the same request.</p></Notice>}
             {(!walkIn || person) && <div className="ev-footer ev-registration-summary">
               <span aria-live="polite" aria-atomic="true">{payload ? <>

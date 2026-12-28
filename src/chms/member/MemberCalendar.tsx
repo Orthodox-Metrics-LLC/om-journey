@@ -13,6 +13,7 @@ import CalendarSwitch, { previousViews } from './CalendarSwitch'
 import { FamilyServiceLink, MemberEventLink, useEventReturn } from './EventBreadcrumb'
 import { bookingGroups } from './bookings'
 import { ChmsIcon } from '../ChmsApp'
+import { invitationFor } from '../modules/registration'
 import { RegistrationForm } from '../modules/EventRoster'
 import { matchesSearch, dayText, eventSpan, clockText } from '../modules/event-calendar'
 import { ParishCalendarDownload, PersonalCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
@@ -288,16 +289,17 @@ export default function MemberCalendar() {
         <p role="status">{visible.length} {visible.length === 1 ? 'event' : 'events'} · Parish time</p>
         {visible.map(event => {
           const party = bookings.filter(row => row.eventId === event.id)
+          const invite = invitationFor(event,context,party)
           const expanded = id === event.id
           const full = event.waitlisted > 0 || event.occupied >= event.capacity
-          const detail = [event.visibility === 'private' && 'Invitation', event.feeCents ? usd(event.feeCents) + ' per person · simulation' : 'Free', full && 'Waitlist'].filter(Boolean).join(' · ')
+          const detail = [invite.personal ? 'Personal invitation' : event.visibility === 'private' && 'Invitation', event.feeCents ? usd(event.feeCents) + ' per person · simulation' : 'Free', full && 'Waitlist'].filter(Boolean).join(' · ')
           const action = expanded ? 'Close' : joined.has(event.id) ? 'Add family' : full ? 'Join waitlist' : 'Register'
           const eventLabel = event.title + ' · ' + dayText(eventSpan(event,zone).first, {dateStyle:'full'}) + ' · ' + clockText(event.start,zone)
           return <MemberEvent event={event} detail={detail} key={event.id} query={query} mine={mine}>
             <div className="member-buttons">
-              <Button tone="secondary" aria-label={action + ' · ' + eventLabel} aria-expanded={expanded} onClick={() => { if (mayClose()) select(expanded ? '' : event.id) }}>
+              {(expanded || invite.available) && <Button tone="secondary" aria-label={action + ' · ' + eventLabel} aria-expanded={expanded} onClick={() => { if (mayClose()) select(expanded ? '' : event.id) }}>
                 {action}
-              </Button>
+              </Button>}
               {joined.has(event.id) && <Button tone="quiet" aria-label={'View my booking · ' + eventLabel} onClick={() => jumpToBooking(event.id)}>View my booking</Button>}
             </div>
             {expanded && <div className="ev-page"><RegistrationForm familyOnly event={event} registrations={party} onDirtyChange={onDirtyChange}/></div>}
