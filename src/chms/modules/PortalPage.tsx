@@ -5,6 +5,7 @@ import { portalIdentity } from './portal'
 import { MemberHeader, MemberHome } from '../member/MemberHome'
 
 const MemberServe = lazy(() => import('../member/MemberServe'))
+const PrayerCard = lazy(() => import('../member-family/PrayerCard'))
 const MemberFamily = lazy(() => import('../member-family/MemberFamily'))
 const MemberGiving = lazy(() => import('../member-giving/MemberGiving'))
 const MemberCalendar = lazy(() => import('../member/MemberCalendar'))
@@ -24,13 +25,14 @@ export default function PortalPage({ path = '' }: { path?: string }) {
     </div>
   }
   const section = memberSection(path)
+  const prayer = context.role === 'parishioner' && path === '/my-parish/family/prayer-card'
   const sunday = path === '/my-parish/events/sunday'
   return <div className="member-area" key={context.actorId}>
-    <MemberHeader section={section} title={sunday ? 'Sunday plan' : undefined} />
+    <MemberHeader section={section} title={sunday ? 'Sunday plan' : prayer ? 'Prayer card' : undefined} />
     <div id="portal-section-content">
       {section === 'home' && <MemberHome/>}
       {section === 'events' && (sunday ? <MemberSunday/> : <MemberCalendar/>)}
-      {section === 'family' && <MemberFamily/>}
+      {section === 'family' && (prayer ? <PrayerCard/> : <MemberFamily/>)}
       {section === 'giving' && <MemberGiving/>}
       {section === 'serve' && <MemberServe/>}
       {section === 'requests' && <MemberRequests path={path}/>}

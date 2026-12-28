@@ -172,3 +172,11 @@ html:has(.mf-editor[open]) { overflow: hidden; }
   .member-family .mf-remember h3 { font-size:22px; }
   .member-family .mf-remember button { grid-column:1/-1; width:100%; }
 }
+.mf-card-link {
+  display:flex; align-items:center; gap:10px; min-height:46px; margin:7px 5px 0;
+  padding:10px 6px 4px; border-top:1px solid var(--mf-line);
+  color:var(--mf-link); text-decoration:none; font-size:13px; font-weight:600;
+}
+.mf-card-link svg:first-child { color:var(--mf-gold); }
+.mf-card-link svg:last-child { margin-left:auto; }
+.mf-card-link:hover span { text-decoration:underline; text-underline-offset:4px; }

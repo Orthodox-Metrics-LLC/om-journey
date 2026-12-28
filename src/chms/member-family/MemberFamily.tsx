@@ -3,7 +3,7 @@ import { useChms } from '../api'
 import type { ChmsRow } from '../core'
 import { ChmsIcon } from '../ChmsApp'
 import { portalSummary } from '../modules/portal'
-import { Button, nameOf, StatusBadge } from '../ui'
+import { Button, Link, nameOf, StatusBadge } from '../ui'
 import { dateLabel, detailLabel, directoryStatus, fields, preferences } from './details'
 import { Remember } from './Remember'
 import Editor, { type EditorMode } from './Editor'
@@ -116,6 +116,9 @@ export default function MemberFamily() {
             </button>
           })}
         </div>
+        {context.role === 'parishioner' && <Link href="/my-parish/family/prayer-card" className="mf-card-link">
+          <ChmsIcon name="cross"/><span>Prepare a prayer card</span><ChmsIcon name="next"/>
+        </Link>}
       </section>
       <section className="mf-panel mf-profile" tabIndex={-1} ref={profile} id={profileId} aria-label={'Profile for ' + nameOf(person)}>
         <div className="mf-heading" aria-live="polite">
