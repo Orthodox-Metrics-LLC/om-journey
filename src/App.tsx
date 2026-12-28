@@ -109,9 +109,10 @@ const mayLeaveRoute = (path: string) => window.dispatchEvent(new CustomEvent(BEF
 const routeIndex = () => Number.isSafeInteger(window.history.state?.omjRouteIndex)
   ? window.history.state.omjRouteIndex as number : null
 
-function navigate(path: string, alreadyConfirmed = false) {
+function navigate(path: string, alreadyConfirmed = false, prepare?: () => boolean) {
   if (window.location.pathname === path) return true
   if (!alreadyConfirmed && !mayLeaveRoute(path)) return false
+  if (prepare && !prepare()) return false
   const index = routeIndex() ?? 0
   window.history.replaceState({ ...window.history.state, omjRouteIndex: index, scrollY: window.scrollY }, '')
   window.history.pushState({ omjRouteIndex: index + 1, scrollY: 0 }, '', path)
@@ -492,7 +493,7 @@ function Shell({ path }: { path: string }) {
           </span>
         </AppLink>
         <div className="workspace-location"><span>{onChmsPage ? 'Parish workspace' : 'Parish operations'}</span><strong>{currentParish?.label ?? route?.label ?? 'Journey'}</strong></div>
-        <WorkspaceSearch items={destinations} onNavigate={destination => { const changed = navigate(destination); if (changed) setMobileOpen(false); return changed }} />
+        <WorkspaceSearch items={destinations} onNavigate={(destination, prepare) => { const changed = navigate(destination, false, prepare); if (changed) setMobileOpen(false); return changed }} />
         <ChmsRoleMenu onSwitch={(next) => switchPerson(legacyPerson[next])} />
         <ThemeToggle />
         {!onChmsPage && showOperations && <DemoMenu />}

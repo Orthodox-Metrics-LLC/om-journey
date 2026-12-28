@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
 import { directoryHints } from '../src/chms/family/directory-hints'
-import { searchParish, workspaceActions } from '../src/chms/home/search'
+import { memberRequest, searchParish, workspaceActions } from '../src/chms/home/search'
 
 function view(role: ChmsRole) {
   const context = demoContext(role)
@@ -97,4 +97,23 @@ test('ambiguous or unverified years fall back to the existing profile key only f
   for (const role of ['parishioner', 'operations', 'treasurer', 'ministry_leader', 'council', 'maintenance'] as const) {
     assert.equal(directoryHints(state, demoContext(role)).size, 0)
   }
+})
+
+test('member search opens a service choice only for an explicit, matching request', () => {
+  const { state, context } = view('parishioner')
+  for (const [phrase, choice] of [
+    ['baptism', 'baptism_preparation'], ['Prepare for a wedding', 'marriage_preparation'],
+    ['ask for a baptismal certificate', 'certificate'], ['marriage certificate', 'certificate'],
+    ['Request a memorial service', 'memorial'], ['home blessing', 'house_blessing'],
+    ['meet with the priest', 'clergy_appointment'], ['catechism classes', 'catechumen'],
+  ]) {
+    const result = memberRequest(state,context,phrase)
+    assert.equal(result?.service,choice)
+    assert.equal(result?.path,'/my-parish/requests/service')
+  }
+  for (const phrase of ['Memorial Sunday', 'Baptism of Peter', 'wedding party', 'clergy', 'grave', 'request', '']) {
+    assert.equal(memberRequest(state,context,phrase),undefined)
+  }
+  assert.equal(memberRequest(state,demoContext('priest'),'baptism'),undefined)
+  assert.equal(memberRequest(state,{...context,tenantId:'elsewhere'},'baptism'),undefined)
 })

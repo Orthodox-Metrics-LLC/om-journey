@@ -3,7 +3,8 @@ import { activityTerms } from '../ministries/activities'
 import { directoryHints } from '../family/directory-hints'
 import { familySearch } from '../family/welcome'
 import { checkInOpen, eventSpan } from '../modules/event-calendar'
-import { isOffice, personLabel, shortDate, upcomingEvents } from './day'
+import { serviceIcon, type ParishService } from '../worship/service-icons'
+import { human, isOffice, personLabel, shortDate, upcomingEvents } from './day'
 
 type Result = { label: string; group: string; path: string; symbol: string; terms?: string }
 
@@ -21,6 +22,8 @@ const services = 'baptism christening wedding marriage blessing memorial pastora
 const gifts = 'gifts donations donate offerings contributions'
 const aliases: Record<string, string> = {
   '/remembrance': 'om cemetery memorials graves',
+  '/my-parish/family/prayer-card': 'prayers list diptychs living departed print my',
+  '/my-parish/serve': 'substitute cover openings shifts rota volunteer schedule',
   '/my-parish/events': 'calendar bookings registration schedule',
   '/events': 'parish calendar',
   '/my-parish/requests': 'contacts questions office replies',
@@ -28,11 +31,34 @@ const aliases: Record<string, string> = {
   '/orthodox/references': 'om records sacraments references',
   '/orthodox/calendar': 'church calendar faith worship liturgical feasts',
   '/my-parish/requests/service': services,
-  '/my-parish/giving': gifts,
+  '/my-parish/giving': gifts + ' receipts history statement',
   '/ministries': 'assignments shifts rota schedule volunteers',
 }
 
 const words = (value: string) => familySearch(value.replace(/[-‐‑–]/gu, ' ')).split(' ')
+
+// Translate an explicit request into one of the seven existing choices.
+// A search for a certificate should never open baptism preparation.
+const requests: [ParishService, RegExp][] = [
+  ['certificate', /^(?:(?:baptism(?:al)?|marriage|wedding|church) )?certificates?$/],
+  ['baptism_preparation', /^(?:baptism|christening)(?: preparation)?$/],
+  ['marriage_preparation', /^(?:marriage|wedding)(?: preparation)?$/],
+  ['memorial', /^memorial(?: service| date)?$/],
+  ['house_blessing', /^(?:house|home) blessing$/],
+  ['catechumen', /^(?:catechumen|catechism|catechesis)(?: class| classes)?$/],
+  ['clergy_appointment', /^(?:(?:clergy|priest) appointment|(?:meet|talk|speak)(?: with| to)? priest|appointment with priest)$/],
+]
+
+export function memberRequest(state: ChmsState, context: ChmsContext, query: string) {
+  if (context.role !== 'parishioner' || state.tenantId !== context.tenantId ||
+      !can(context,'portal.self') || !can(context,'worship.read')) return
+  const phrase = words(query).filter(word => !['a','an','the'].includes(word)).join(' ')
+    .replace(/^(?:request|ask for|plan|schedule|get|book|prepare for) /, '')
+  const service = requests.find(([,pattern]) => pattern.test(phrase))?.[0]
+  if (!service) return
+  return { path:'/my-parish/requests/service', label:human(service), symbol:serviceIcon(service),
+    group:'Start a request for parish review', service }
+}
 
 export function matchesWorkspace(item: { path: string; label: string; group: string; terms?: string }, query: string) {
   const phrase = familySearch(item.label + ' ' + item.group)

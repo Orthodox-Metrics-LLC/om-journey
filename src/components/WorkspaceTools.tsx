@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useChms } from '../chms/api'
 import { can } from '../chms/core'
 import { ChmsIcon } from '../chms/ChmsApp'
-import { matchesWorkspace, searchParish, searchRank, workspaceActions } from '../chms/home/search'
+import { useRequestChoice } from '../chms/member/CertificateHandoff'
+import { memberRequest, matchesWorkspace, searchParish, searchRank, workspaceActions } from '../chms/home/search'
 import { familySearch } from '../chms/family/welcome'
 
 export interface WorkspaceDestination { path: string; label: string; group: string; icon?: ReactNode }
@@ -33,8 +34,9 @@ export function focusWorkspace(origin?: Element) {
   return () => observer.disconnect()
 }
 
-export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestination[]; onNavigate: (path: string) => boolean }) {
+export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestination[]; onNavigate: (path: string, prepare?: () => boolean) => boolean }) {
   const { state, context } = useChms()
+  const start = useRequestChoice()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(12)
@@ -55,6 +57,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
       { path: '/my-parish/inbox', label: 'My inbox', group: 'Messages', icon: <ChmsIcon name="message"/> },
       { path: '/my-parish/giving', label: 'My giving', group: 'Gifts & statements', icon: <ChmsIcon name="giving"/> },
       { path: '/my-parish/requests/service', label: 'Request a service', group: 'Memorials & blessings', icon: <ChmsIcon name="cross"/> },
+      { path: '/my-parish/family/prayer-card', label: 'Prayer card', group: 'Personal · Living & departed', icon: <ChmsIcon name="candle"/> },
     ] : [{ path: '/parish/sunday', label: 'Prepare for Sunday', group: 'Service plan', icon: <ChmsIcon name="book"/> }]),
     ...(can(context, 'people.manage') ? [
       { path: '/people/welcome', label: 'Welcome a family', group: 'Register a household', icon: <ChmsIcon name="family"/> },
@@ -63,7 +66,15 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     ] : []),
   ]
   const normalized = familySearch(query)
-  const actions = open ? workspaceActions(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
+  const actions: WorkspaceDestination[] = open ? workspaceActions(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
+  const request = open && normalized ? memberRequest(state, context, normalized) : undefined
+  // Keep the current service draft intact. A user already in that editor
+  // changes the service with its own confirmation, not by rerouting.
+  if (request) {
+    if (request.path === location.pathname) actions.push({path:request.path, label:'Return to request',
+      group:'Use Change service to switch', icon:<ChmsIcon name="cross"/>})
+    else actions.push({path:request.path, label:request.label, group:request.group, icon:<ChmsIcon name={request.symbol}/>})
+  }
   // A personal sidebar destination may also have a search shortcut with
   // more descriptive keywords. Keep a single result for each matching route.
   const seen = new Set(actions.map(item => item.path))
@@ -137,7 +148,9 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     if (open) dialog.current?.querySelector('.workspace-search-results')?.scrollTo(0, 0)
   }, [open, query])
   function choose(path: string) {
-    if (!onNavigate(path)) return
+    const prepare = request && request.path === path && path !== location.pathname
+      ? () => start({kind:'service', service:request.service}) : undefined
+    if (!onNavigate(path,prepare)) return
     navigating.current = true
     setOpen(false)
   }
@@ -154,7 +167,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
         setOpen(false)
       }}>
       <div className="workspace-search-heading">
-        <div><h2 id={titleId}>Find a workspace</h2><p>Search people, services, teams or pages you can open.</p></div>
+        <div><h2 id={titleId}>Find a workspace</h2><p>{context.role === 'parishioner' ? 'Try “prayer card”, “baptism” or a name.' : 'Search people, services, teams or pages you can open.'}</p></div>
         <button type="button" className="workspace-icon-button" aria-label="Close workspace search" onClick={() => setOpen(false)}>×</button>
       </div>
       <label className="sr-only" htmlFor={titleId + '-input'}>Search workspaces</label>

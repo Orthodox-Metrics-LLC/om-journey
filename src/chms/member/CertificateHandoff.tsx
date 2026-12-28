@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MutableRefObject } from 'react'
 
+import type { ParishService } from '../worship/service-icons'
+
 // One role lifetime and one navigation. No register key, grave location,
 // form draft, URL parameter or history state crosses the route boundary.
 export type RequestChoice = {kind:'intake'; form:'memorial' | 'baptism-wedding'} |
-  {kind:'service'; service:'memorial' | 'baptism_preparation' | 'marriage_preparation'}
+  {kind:'service'; service:ParishService}
 type Start = RequestChoice | {kind:'certificate'; applicant:string} | {kind:'memorial'; name:string; date:string} | {kind:'records-question'}
 const Handoff = createContext<MutableRefObject<Start | undefined> | null>(null)
 

@@ -132,6 +132,48 @@ try {
   assert.equal(await results.first().locator('strong').innerText(), 'New Year parish fellowship')
   await press('Escape')
   await dialog.waitFor({ state: 'hidden' })
+  await page.getByLabel('ChMS role preview').selectOption('parishioner')
+  await page.locator('.member-area').waitFor()
+  await page.setViewportSize({width:320,height:640})
+  for (const [query, label, type] of [
+    ['baptism certificate','Certificate','certificate'],
+    ['baptism','Baptism preparation','baptism_preparation'],
+    ['memorial service','Memorial','memorial'],
+  ]) {
+    await find(query)
+    await results.filter({hasText:label}).first().waitFor()
+    assert.equal(await results.first().locator('strong').innerText(),label)
+    await press('Enter')
+    await page.locator('.service-guide[data-service="'+type+'"]').waitFor()
+    assert.equal(page.url(),base+'/my-parish/requests/service')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    if (type !== 'memorial') {
+      await page.goBack()
+      await page.locator('.member-area').waitFor()
+    }
+  }
+  const names = page.getByLabel('Names to remember')
+  await names.fill('Fictional Martha')
+  await find('wedding')
+  await results.getByText('Return to request',{exact:true}).waitFor()
+  await press('Enter')
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(await names.inputValue(),'Fictional Martha')
+
+  // Refusing a navigation keeps the search and draft. A second, approved
+  // choice opens a fresh private card with no memorial names copied across.
+  await find('prayer card')
+  page.once('dialog',d=>d.dismiss())
+  await press('Enter')
+  await dialog.waitFor()
+  assert.equal(await names.inputValue(),'Fictional Martha')
+  page.once('dialog',d=>d.accept())
+  await results.getByText('Prayer card',{exact:true}).click()
+  await page.locator('.prayer-card-page').waitFor()
+  assert.equal(page.url(),base+'/my-parish/family/prayer-card')
+  assert.doesNotMatch(await page.locator('.prayer-card-page').innerText(),/Fictional Martha/)
+  await page.goBack()
+  await page.locator('.service-choices').waitFor()
   assert.deepEqual(errors, [])
   console.log('PASS command search, exact title collisions, office-only hints, compact phone rows and keyboard return')
 } finally {
