@@ -6,6 +6,7 @@ import { clockText, dayText, shiftDay } from '../modules/event-calendar'
 import { assignmentDates, MINISTRY_RECURRENCES, ministryEventDate } from '../modules/ministries'
 import { Button, Field, Link, Notice, Panel } from '../ui'
 import { mediumDate, personName, previewAssignments, teamPath, type MinistryDesk } from './desk'
+import { regularAvailability } from './service'
 
 const labels = { none: 'One assignment', weekly: 'Weekly', biweekly: 'Every two weeks', monthly: 'Monthly' }
 const shortDate = (day: string) => dayText(day, { weekday: 'short', month: 'short', day: 'numeric' })
@@ -59,7 +60,7 @@ export function Planner({ desk, group, person = '' }: { desk: MinistryDesk; grou
           options={active.map((row,index) => ({ value: row.personId, label: desk.people.has(row.personId) ?
             personName(desk.people.get(row.personId)) + ' (' + row.personId + ')' : 'Protected parish identity · Roster entry ' + (index + 1) }))}
           placeholder="Choose a volunteer" onChange={e => setVolunteer(e.target.value)}/>
-        {selected ? <div className="md-availability"><strong>{selected.roleLabel}</strong><p>{selected.availability}</p>
+        {selected ? <div className="md-availability"><strong>{selected.roleLabel}</strong><p>{regularAvailability(selected)}</p>
           {!desk.people.has(selected.personId) && <small>Confirm this volunteer with the parish office before assigning a date.</small>}</div> :
           <Link className="md-hint" href={teamPath(group.id) + '/volunteers'}>Find someone by role or availability →</Link>}
         <Field label="Shared parish event" kind="select" required value={eventId} placeholder="Choose a date and event"

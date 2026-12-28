@@ -4,7 +4,8 @@ import { requestId, useChms } from '../api'
 import type { ChmsRow } from '../core'
 import { applicationPath, assignmentPath } from '../home/day'
 import { ActionForm, Button, Field, go, Link, Notice, Panel, StatusBadge, type FieldSpec } from '../ui'
-import { OfferedService } from './VolunteerOpenings'
+import { ApplicationDetails } from './VolunteerOpenings'
+import { regularAvailability } from './service'
 import { needed, remaining, offerDetails } from './openings'
 import { activityTerms } from './activities'
 import { filterVolunteers, mediumDate, personName, teamPath, type MinistryDesk } from './desk'
@@ -64,7 +65,7 @@ function Volunteer({ row, desk }: { row: ChmsRow; desk: MinistryDesk }) {
       <ActionForm title={'Availability for ' + person} initialValues={{ id: row.id, availability: row.availability }} action="ministries.availability"
         fields={[{ key: 'availability', label: 'Availability', kind: 'textarea', required: true }]} submitLabel="Save availability" onSuccess={() => edit(false)}/>
       <Button tone="quiet" onClick={() => edit(false)}>Cancel edit</Button>
-    </div> : <p>{row.availability}</p>}
+    </div> : <p>{regularAvailability(row)}</p>}
     {next && <small>Next · <Link href={assignmentPath(next.row)}>{mediumDate(next.row.date)} · {next.row.roleLabel}</Link></small>}
     <div className="md-actions">
       {active && desk.manager && group.status === 'active' && <Button size="sm" tone="secondary" onClick={() => go(teamPath(group.id) + '/schedule/' + row.personId)}>Schedule service</Button>}
@@ -144,7 +145,8 @@ function Application({ row, desk, onApproved }: { row: ChmsRow; desk: MinistryDe
   const group = desk.teams.get(row.ministryId)!
   const position = offerDetails(state,row)?.position
   const full = row.openingId && (!position?.available || !position.remaining)
-  const existing = desk.volunteers.some(v => v.ministryId === group.id && v.personId === row.personId && v.status === 'active')
+  const existing = desk.volunteers.find(v => v.ministryId === group.id && v.personId === row.personId && v.status === 'active')
+  const alreadyShared = !row.openingId && existing && existing.availability !== ''
   const duty = row.assignmentId && desk.duties.find(item => item.row.id === row.assignmentId && item.group.id === group.id)
   const review = async (decision: 'approve' | 'decline') => {
     fail('')
@@ -161,18 +163,23 @@ function Application({ row, desk, onApproved }: { row: ChmsRow; desk: MinistryDe
       <div><strong>{person}</strong><small><Link href={teamPath(group.id)}>{group.name}</Link> · {mediumDate(row.reviewedDate || row.submittedDate)}</small></div>
       <StatusBadge value={row.status} size="sm"/>
     </div>
-    <OfferedService row={row}/>
-    <p>{row.availability}</p>
+    <ApplicationDetails row={row}/>
     {duty && <Link href={assignmentPath(duty.row)}>View service assignment →</Link>}
     {desk.manager && row.status === 'pending' && <>
       {!desk.people.has(row.personId) && <small>Confirm this person with the parish office before approving.</small>}
       {row.openingId && (full ?
         <p>{position?.available ? 'All places are reserved. Wait for a place to reopen or decline the offer.' :
           'This opening is no longer available for approval.'}</p> :
-        <p>{needed(position!.remaining)}. {existing ? 'Keeps their current availability.' : 'Adds this volunteer to the roster.'}
+        <p>{needed(position!.remaining)}. {existing ? 'Keeps their current availability.' : 'Adds this volunteer to the roster for a single invitation. No regular availability is assumed.'}
           {' '}The volunteer chooses whether to accept the invitation.</p>)}
+      {!row.openingId && (alreadyShared ?
+        <p>This volunteer has already shared availability on the roster. Declining this application keeps those details.</p> :
+        <p>{existing ? 'Approving adds these regular hours to the existing roster entry.' :
+          'Approving adds this volunteer and their availability to the roster.'} No dates are booked.</p>)}
       <div className="md-actions">
-        <Button size="sm" busy={busy} disabled={!!full} onClick={() => void review('approve')}>{row.openingId ? 'Approve & invite' : 'Approve'}</Button>
+        <Button size="sm" busy={busy} disabled={!!full || !!alreadyShared} onClick={() => void review('approve')}>
+          {row.openingId ? 'Approve & invite' : existing ? 'Approve availability' : 'Approve'}
+        </Button>
         <Button size="sm" tone="quiet" disabled={busy} onClick={() => { fail(''); confirm(true) }}>Decline</Button>
       </div>
       {error && !declining && <Notice tone="danger">{error}</Notice>}
@@ -201,7 +208,6 @@ export function ApplicationReview({desk,group,id}:{desk:MinistryDesk;group:ChmsR
     </nav>
     <h1>{name}</h1>
     <Panel title="Volunteer application">
-      {!application.openingId && application.status === 'pending' && <p className="chms-intro">Approving adds this volunteer and their availability to the {group.name} roster.</p>}
       <Application row={application} desk={desk}/>
       <div className="md-line">
         <Link href={url}>All applications</Link>
@@ -219,7 +225,7 @@ export function Applications({ desk, group }: Props) {
   const pending = applications.filter(row => row.status === 'pending')
   const past = applications.filter(row => row.status !== 'pending')
   const active = new Set(desk.volunteers.filter(row => row.ministryId === group?.id && row.status === 'active').map(row => row.personId))
-  const unavailable = new Set([...active, ...pending.map(row => row.personId)])
+  const unavailable = new Set([...active, ...pending.filter(row => !row.openingId).map(row => row.personId)])
   const fields: FieldSpec[] = [
     ...(desk.manager ? [{ key: 'personId', label: 'Applicant', required: true, options: [{ value: '', label: 'Choose a parishioner' },
       ...desk.options.filter(option => !unavailable.has(option.value))] }] : []),
@@ -232,10 +238,9 @@ export function Applications({ desk, group }: Props) {
         Invitation ready in My Parish. <Link href={teamPath(approved.ministryId) + '/assignments/' + approved.assignmentId}>View assignment →</Link>
       </Notice>}
       {desk.manager && approved && !approved.openingId && desk.volunteers.some(v => v.ministryId === approved.ministryId && v.personId === approved.personId && v.status === 'active') &&
-        <Notice tone="success" onDismiss={() => setApproved(undefined)}>{personName(desk.people.get(approved.personId))} joined {desk.teams.get(approved.ministryId)?.name}.{' '}
+        <Notice tone="success" onDismiss={() => setApproved(undefined)}>Availability saved for {personName(desk.people.get(approved.personId))} on the {desk.teams.get(approved.ministryId)?.name} roster.{' '}
           <Link href={teamPath(approved.ministryId) + '/schedule/' + approved.personId}>Plan a first shift →</Link>
         </Notice>}
-      {desk.manager && pending.some(row => !row.openingId) && <p>Approving a general application adds the volunteer and their availability to the active roster.</p>}
       {pending.map(row => <Application row={row} desk={desk} key={row.id} onApproved={setApproved}/>)}
       {!pending.length && <p>No applications awaiting review.</p>}
       {!!past.length && <details className="md-past">

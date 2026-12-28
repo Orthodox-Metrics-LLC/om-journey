@@ -243,3 +243,58 @@
 .md-desk .md-replacement small { display: block; color: var(--md-muted); margin-top: 4px; }
 .md-desk .md-replacement[aria-pressed="true"], .md-desk .md-replacement:hover { background: var(--md-tint); }
 .md-desk .md-replacement > span:last-child, .md-desk .md-duty .md-response-hint { color: var(--md-accent); font-weight: 650; }
+
+/* The ministry leader sees a single team, with its work for the week first. */
+.md-desk .md-lead-title { margin-bottom: 12px; }
+.md-lead-title .omj-page-header__context {
+  display: flex; gap: 0 14px; align-items: center; flex-wrap: wrap; margin-top: 0;
+  font-size: 12px; color: var(--md-muted);
+}
+.md-lead-title .omj-page-header__context a {
+  display: inline-flex; gap: 5px; align-items: center; min-height: 44px;
+  color: var(--md-accent); font-weight: 600; font-size: 13px;
+}
+.md-desk .md-team-links nav a {
+  display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center;
+  gap: 9px; padding: 10px 0; min-height: 52px; font-size: 14px;
+}
+.md-team-links a + a { border-top: 1px solid var(--md-line); }
+.md-team-links nav a strong { font-weight: 600; }
+.md-team-links nav a small { font-weight: 450; }
+.md-team-links nav a span { font: 22px/1 var(--md-heading); }
+.md-desk .md-export { display: flex; justify-content: end; padding-block: 8px 20px; }
+.md-desk .md-overview .md-band { margin-bottom: 0; }
+.md-overview .md-controls[hidden] { display: none; }
+.md-desk .md-overview-tools { gap: 0 12px; margin: 1px 0; }
+.md-desk .md-overview-tools button { min-height: 44px; }
+.md-desk .md-overview .md-duty-group {
+  margin: 12px 0; color: var(--md-muted); font-size: 13px; font-weight: 650;
+}
+.md-desk .md-overview .md-duty :is(.md-reply,.md-cover) {
+  min-height: 44px; padding: 7px 12px; border-radius: 9px;
+  background: #123858; color: #fff; font-size: 13px;
+}
+.md-desk .md-overview .md-duty .md-cover { background: #ffda8e; color: #102f49; }
+.md-desk .md-cover-choice {
+  margin: 12px 0; padding: 13px 15px; border-inline-start: 3px solid var(--md-gold);
+  background: color-mix(in srgb, var(--md-gold) 9%, var(--md-paper));
+}
+.md-desk .md-cover-choice p { font-size: 15px; }
+.md-desk .md-cover-choice small { margin-top: 7px; }
+.md-desk .parish-assignment .parish-foot { display: flex; gap: 4px 18px; }
+.md-desk .parish-assignment .parish-foot a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+@container desk (max-width: 560px) {
+  .md-desk .md-overview .md-band { padding-block: 12px 10px; }
+  .md-overview .md-range select { min-height: 42px; max-width: 100%; }
+  .md-overview .md-track { margin: 10px 0 8px; }
+  .md-overview .md-filter { grid-template-columns: .85fr 1fr 1.2fr 1.2fr; }
+  .md-overview .md-filter button { display: grid; gap: 4px; padding-inline: 1px; min-height: 44px; }
+  .md-overview .md-filter button strong { font-size: 22px; }
+  .md-overview .md-service header { margin: 0; }
+  .md-overview .md-duty { column-gap: 10px; padding-block: 13px; }
+  .md-overview .md-duty > div { grid-column: 1; }
+  .md-overview .md-duty .omj-status-badge { justify-self: start; }
+  .md-overview .md-duty .md-action { grid-area: 1 / 2 / 3 / 3; }
+  .md-desk :is(.parish-cover, .md-export) :is(select, .omj-button) { min-height: 44px; }
+}
+@media print { .md-desk :is(.md-export, .md-overview-tools, .md-team-links) { display: none; } }

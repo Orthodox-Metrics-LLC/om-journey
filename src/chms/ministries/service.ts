@@ -1,5 +1,11 @@
 import type { ChmsRow } from '../core'
 
+// Blank for someone who has only offered to help at a particular service.
+// This text is for display only, never an editable or searchable schedule.
+export function regularAvailability(volunteer: ChmsRow) {
+  return volunteer.availability || 'No regular availability shared.'
+}
+
 // Speak only to the recipient's own assignment. A handoff closes their part of
 // the schedule, but tells them nothing about the next volunteer or their reply.
 export function personalCoverUpdate(row: ChmsRow) {

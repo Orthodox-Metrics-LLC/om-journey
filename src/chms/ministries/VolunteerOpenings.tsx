@@ -1,22 +1,57 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { requestId, useChms } from '../api'
-import { can, type ChmsRow } from '../core'
+import { requestId, useChms, type ChmsApi } from '../api'
+import { can, type ChmsRow, type ChmsState } from '../core'
 import { dayText, eventSpan, matchesSearch } from '../modules/event-calendar'
 import { portalApplicationPayload } from '../modules/portal'
-import { Button, Field, Link, Notice } from '../ui'
+import { Button, Field, go, Link, Notice } from '../ui'
 import { useProtectDraft } from '../useProtectDraft'
 import { activityTerms } from './activities'
 import { needed, offerDetails, openings, roleTime, type Listing } from './openings'
 import './volunteer-openings.css'
 
-export function OfferedService({row}:{row:ChmsRow}) {
+const defaultNote = 'Available for this service only.'
+
+export function ApplicationDetails({row}:{row:ChmsRow}) {
   const {state} = useChms()
-  if (!row.openingId) return null
+  if (!row.openingId) return <><small>Regular availability</small><p>{row.availability}</p></>
   const detail = offerDetails(state,row)
-  return detail ? <div className="op-reference">
-    <strong>{detail.position.roleLabel} · {detail.event.title}</strong>
-    <small>{roleTime(detail.event,state.settings.timezone)}</small>
-  </div> : <small>The original service listing is no longer available.</small>
+  const zone = state.settings.timezone
+  const note = row.serviceNote ?? row.availability
+  return <>
+    {detail ? <div className="op-reference">
+      <strong>{detail.position.roleLabel} · {detail.event.title}</strong>
+      <small>{roleTime(detail.event,zone)}</small>
+    </div> : <small>The original service listing is no longer available.</small>}
+    <small>{detail ? 'For ' + dayText(eventSpan(detail.event,zone).first,{month:'short',day:'numeric'}) + ' only' : 'For this service only'}</small>
+    {note && note !== defaultNote && <p>{note}</p>}
+  </>
+}
+
+// When Serve loads lazily from the ministry workspace, pass the destination
+// only within the same role session. Keep application IDs out of the URL.
+const destination = new WeakMap<ChmsApi['refresh'],string>()
+export function focusApplication(id:string) {
+  const card = Array.from(document.querySelectorAll<HTMLElement>('.member-serve [data-application-id]'))
+    .find(item => item.dataset.applicationId === id)
+  card?.focus({preventScroll:true})
+  card?.scrollIntoView({block:'center'})
+}
+export function useOfferDestination() {
+  const {refresh} = useChms()
+  useEffect(() => {
+    const id = destination.get(refresh)
+    if (!id) return
+    const frame = requestAnimationFrame(() => {
+      destination.delete(refresh)
+      focusApplication(id)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [refresh])
+}
+
+export function matchingOpenings(state:ChmsState,query:string) {
+  return openings(state).filter(({team,position,event}) =>
+    matchesSearch(query,[team.name,team.description,activityTerms(team),position.roleLabel,position.description,event.title]))
 }
 
 const question = 'Discard your note to the ministry leader?'
@@ -46,7 +81,7 @@ function Offer({listing,close}:{listing:Listing;close:()=>void}) {
     fail('')
     try {
       const payload = portalApplicationPayload(state,context,{
-        ministryId:team.id, openingId:position.id, availability:note.trim() || 'Available for this service only.',
+        ministryId:team.id, openingId:position.id, availability:note.trim() || defaultNote,
       })
       const signature = JSON.stringify(payload)
       if (attempt.current.signature !== signature) attempt.current = {signature,key:requestId()}
@@ -60,10 +95,10 @@ function Offer({listing,close}:{listing:Listing;close:()=>void}) {
       <h2 id={title}>{position.roleLabel}</h2>
       <div className="op-reference"><strong>{event.title}</strong><small>{when}</small></div>
       {position.description && <p>{position.description}</p>}
-      <p>{active ? 'Your usual availability stays the same.' : 'If approved, you’ll join this ministry’s roster.'}
+      <p>{active ? 'Your usual availability stays the same.' : 'If approved, you’ll join this ministry’s roster. This offer covers one service only.'}
         {' '}You’ll still choose whether to accept the invitation in My Parish.</p>
       <Field kind="textarea" label="Note to the leader (optional)" rows={2} maxLength={1000} value={note} disabled={busy}
-        help="Visible to you and authorized ministry staff." onChange={e => change(e.target.value)}/>
+        help="Only you and authorized ministry staff can see this note. It won’t change your regular availability." onChange={e => change(e.target.value)}/>
       {!current && <Notice tone="warning">This place is no longer available.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="op-actions">
@@ -74,10 +109,10 @@ function Offer({listing,close}:{listing:Listing;close:()=>void}) {
   </dialog>
 }
 
-export function VolunteerOpenings({teamId,query = '',beforeOffer,eventId}:{
-  teamId?:string; query?:string; beforeOffer?:()=>boolean; eventId?:string
+export function VolunteerOpenings({teamId,listings,beforeOffer,eventId}:{
+  teamId?:string; listings?:Listing[]; beforeOffer?:()=>boolean; eventId?:string
 }) {
-  const {state,context,busy} = useChms()
+  const {state,context,busy,refresh} = useChms()
   const [choice,pick] = useState<Listing>()
   const [showAll,expand] = useState(false)
   const title = useId()
@@ -86,8 +121,7 @@ export function VolunteerOpenings({teamId,query = '',beforeOffer,eventId}:{
   const offers = state.collections.ministryApplications.filter(row => row.personId === context.personId)
   const booked = new Set(state.collections.assignments.filter(row => row.personId === context.personId &&
     !['declined','substituted','cancelled'].includes(row.status)).map(row => row.date))
-  const roles = openings(state,teamId).filter(({team,position,event}) => (!eventId || event.id === eventId) &&
-    matchesSearch(query,[team.name,team.description,activityTerms(team),position.roleLabel,position.description,event.title]))
+  const roles = (listings ?? openings(state,teamId)).filter(({event}) => !eventId || event.id === eventId)
   if (!roles.length && !choice) return null
   return <section className="op-list" aria-labelledby={title}>
     <div className="op-heading"><h2 id={title}>Help with one service</h2><small>Parish time · {zone.replaceAll('_',' ')}</small></div>
@@ -103,7 +137,12 @@ export function VolunteerOpenings({teamId,query = '',beforeOffer,eventId}:{
         <strong>{event.title}</strong><small>{roleTime(event,zone)}</small>
         {position.description && <p>{position.description}</p>}
         <div className="op-heading op-foot">
-          {offered ? <Link href="/my-parish/serve">{offered.status === 'pending' ? 'Awaiting review' : 'View my response'} →</Link> :
+          {offered ? <a href="/my-parish/serve" aria-describedby={title+position.id} onClick={event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            if (location.pathname === '/my-parish/serve') focusApplication(offered.id)
+            else go('/my-parish/serve', () => { destination.set(refresh,offered.id); return true })
+          }}>{offered.status === 'pending' ? 'Awaiting review' : 'View my response'} →</a> :
             booked.has(day) ? <Link href="/my-parish/serve">Already serving this day →</Link> :
             <Button tone="secondary" disabled={busy} aria-describedby={title+position.id}
               onClick={() => { if (!beforeOffer || beforeOffer()) pick(item) }}>I can help</Button>}

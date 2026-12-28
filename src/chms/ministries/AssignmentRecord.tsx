@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { sameDuty } from './service'
+import { regularAvailability, sameDuty } from './service'
 import { assignmentReview } from '../modules/ministries'
 import { ConfirmDialog } from '../../components/omj'
 import { useChms } from '../api'
@@ -44,7 +44,7 @@ export function AssignmentRecord({ duty, desk, changed }: { duty: Duty; desk: Mi
       ['present', 'absent'].includes(decision) ? 'Attendance is final once recorded.' : 'Save this response only after speaking with the volunteer.'
   return <Panel title="Assignment record" className="md-assignment">
     <p>{mediumDate(row.date)} · {row.recurrence === 'none' ? 'One assignment' : human(row.recurrence) + ' through ' + mediumDate(row.endDate)} · {row.id}</p>
-    {volunteer && <div className="md-availability"><strong>Availability</strong><p>{volunteer.availability}</p></div>}
+    {volunteer && <div className="md-availability"><strong>{personName(person)} · Availability</strong><p>{regularAvailability(volunteer)}</p></div>}
     {previous && <Link href={assignmentPath(previous.row)}>Original assignment for {personName(previous.person)} →</Link>}
     {typeof row.present === 'boolean' && <StatusBadge value="completed" label={row.present ? 'Present' : 'Absent'}/>}
     {attendance && <div className="md-actions">
@@ -59,12 +59,12 @@ export function AssignmentRecord({ duty, desk, changed }: { duty: Duty; desk: Mi
       <summary>Suggest a substitute</summary>
       <Field label="Suggested substitute" kind="select" value={suggested} placeholder="Choose a volunteer" onChange={e => suggest(e.target.value)}
         options={available.map(v => ({ value: v.personId, label: personName(desk.people.get(v.personId)) }))}/>
-      {nominee && <p>{nominee.availability}</p>}
+      <div role="status">{nominee && <p>{regularAvailability(nominee)}</p>}</div>
       <Button tone="secondary" disabled={busy || !nominee} onClick={() => choose('substitute')}>Request substitute review</Button>
     </details>}
-    {manager && needsCover(row) && duty.upcoming && <details open>
+    {manager && needsCover(row) && duty.upcoming && <details>
       <summary>Check availability before choosing cover</summary>
-      {available.map(v => <p key={v.id}><strong>{personName(desk.people.get(v.personId))}</strong> · {v.availability}</p>)}
+      {available.map(v => <p key={v.id}><strong>{personName(desk.people.get(v.personId))}</strong> · {regularAvailability(v)}</p>)}
       {!available.length && <p>No other active, visible volunteers are free of scheduling conflicts in this view.</p>}
       <small>Eligibility and conflicts across all ministries are checked when you assign a replacement.</small>
     </details>}

@@ -30,7 +30,7 @@
 }
 .op-day small { font:700 11px/1.6 var(--omj-font-family-body, sans-serif); text-transform:uppercase; letter-spacing:.07em; color:inherit; }
 .op-foot { margin-top:auto; padding-top:9px; }
-.op-foot a { color:var(--op-accent); font-weight:600; }
+.op-foot a { display:inline-flex; align-items:center; min-height:44px; color:var(--op-accent); font-weight:600; }
 .op-dialog {
   width:min(430px,calc(100% - 24px)); max-height:90dvh; padding:clamp(16px,5vw,26px);
   margin:auto; border:1px solid var(--op-line); border-radius:20px; background:var(--op-paper);

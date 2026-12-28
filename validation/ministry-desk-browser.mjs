@@ -136,8 +136,10 @@ try {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 845 })
     await fits()
-    await select('Open a ministry', 'm001')
-    await button('Go to selected ministry').click()
+    assert.equal(await field('Open a ministry').count(), 0)
+    assert.equal(await link('Full schedule').getAttribute('href'), '/ministries/m001')
+    await link('Full schedule').click()
+    await page.waitForURL('**/ministries/m001')
     await page.getByRole('heading', { level: 1, name: 'Choir' }).waitFor()
     await button('Schedule service ↓').click()
     await select('Active roster volunteer', 'p002')

@@ -192,7 +192,13 @@ test('a newcomer offers privately, joins only on approval and still needs to ans
   const assignmentId = reviewed.result.record!.assignmentId
   assert.ok(assignmentId)
   assert.equal(roster(reviewed.state).length,1)
-  assert.equal(roster(reviewed.state)[0].availability,payload.availability)
+  assert.equal(roster(reviewed.state)[0].availability,'')
+  assert.equal(reviewed.result.record!.serviceNote,payload.availability)
+  assert.equal(reviewed.result.record!.availability,undefined)
+  assert.doesNotMatch(JSON.stringify(view(reviewed.state,leader).collections.volunteers),/Only this Thursday/)
+  const csv = ministriesCsv(reviewed.state,leader).split('\r\n')
+  assert.match(csv[0],/"Service note"$/)
+  assert.match(csv.find(line => line.includes('Only this Thursday'))!,/^"Application".*,"","","Only this Thursday\."$/)
   const mine = view(reviewed.state,newcomer)
   assert.equal(mine.collections.ministryApplications[0].assignmentId,assignmentId)
   const duty = mine.collections.assignments.find(row => row.id === assignmentId)!
@@ -298,6 +304,29 @@ test('separate dated offers and a general application do not overwrite one anoth
   const roster = two.state.collections.volunteers.filter(v => v.personId === newcomer.personId && v.ministryId === 'm001')
   assert.equal(roster.length,1)
   assert.equal(roster[0].availability,'Most Sundays.')
+})
+
+test('reviewing the dated offer first leaves room for regular availability and protects a later edit', () => {
+  const posted = open()
+  const one = offer(posted.state,posted.result.openingId)
+  const pending = run(one.state,'apply',{ministryId:'m001',personId:newcomer.personId,availability:'Most Sundays.'},newcomer)
+  const legacy = pending.state.collections.ministryApplications.find(row => row.openingId)!
+  legacy.availability = legacy.serviceNote
+  delete legacy.serviceNote
+  const first = approve(pending.state,legacy.id)
+  const application = view(first.state,newcomer).collections.ministryApplications.find(row => row.openingId)!
+  assert.equal(application.serviceNote,'My private offer for this Thursday.')
+  assert.equal(application.availability,undefined)
+  const roster = (state:ChmsState) => state.collections.volunteers.filter(v => v.ministryId === 'm001' && v.personId === newcomer.personId)
+  assert.equal(roster(first.state)[0].availability,'')
+  const regular = approve(first.state,pending.result.record!.id)
+  assert.equal(roster(regular.state).length,1)
+  assert.equal(roster(regular.state)[0].availability,'Most Sundays.')
+  assert.equal(regular.state.collections.assignments.length,first.state.collections.assignments.length)
+  const edited = run(first.state,'availability',{id:roster(first.state)[0].id,availability:'Tuesdays.'},newcomer)
+  rejects(() => approve(edited.state,pending.result.record!.id),409)
+  const closed = decline(edited.state,pending.result.record!.id)
+  assert.equal(roster(closed.state)[0].availability,'Tuesdays.')
 })
 
 test('serialized API approvals for the last position persist one invitation, including after restart and retry', async () => {

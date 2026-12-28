@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { awaitingReplacement } from './service'
 import { DEMO_DATE, type ChmsRow } from '../core'
 import { assignmentPath, human } from '../home/day'
@@ -40,7 +40,7 @@ function DateGroup({ duties, group, manager }: { duties: Duty[]; group?: ChmsRow
         <StatusBadge size="sm" value={row.status}
           label={row.status === 'substitute_requested' ? 'Cover requested' : row.present === true ? 'Present' : row.present === false ? 'Absent' : undefined}
           tone={gap ? 'danger' : row.status === 'accepted' ? 'success' : undefined}/>
-        <Link href={assignmentPath(row)} className={gap ? 'md-action md-cover' : 'md-action'}>
+        <Link href={assignmentPath(row)} className={gap ? 'md-action md-cover' : row.status === 'pending' && upcoming ? 'md-action md-reply' : 'md-action'}>
           {action}<span className="omj-sr-only"> for {personName(person)}, {row.roleLabel}, {first.date}</span> <span aria-hidden="true">→</span>
         </Link>
       </div>
@@ -48,10 +48,14 @@ function DateGroup({ duties, group, manager }: { duties: Duty[]; group?: ChmsRow
   </section>
 }
 
-export function Coverage({ desk, group }: { desk: MinistryDesk; group?: ChmsRow }) {
-  const [range, setRange] = useState(group ? 'future' : 'week')
+export function Coverage({ desk, group, overview = false }: { desk: MinistryDesk; group?: ChmsRow; overview?: boolean }) {
+  const [range, setRange] = useState(group && !overview ? 'future' : 'week')
   const [status, setStatus] = useState('all')
   const [query, setQuery] = useState('')
+  const [searching, search] = useState(false)
+  const controls = useId()
+  const finder = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (searching) finder.current?.focus() }, [searching])
   const { manager } = desk
   const duties = desk.duties.filter(({ row }) => !group || row.ministryId === group.id)
   const { active, confirmed, waiting, gaps } = coverage(duties, range)
@@ -64,12 +68,17 @@ export function Coverage({ desk, group }: { desk: MinistryDesk; group?: ChmsRow 
   const relevant = source.filter(({ row, group, event, person }) =>
     matchesSearch(query, [row.id, row.roleLabel, row.date, group.name, event.title, personName(person)]) &&
     (status === 'cover' ? needsCover(row) : status === 'replacement' ? awaitingReplacement(row) : status === 'all' || row.status === status))
+  // The leader's first screen is a work list. Keep chronological order within
+  // each section, including when the same service has open and confirmed roles.
+  const prioritize = overview && !attendance && !history && status === 'all' && !query
   const grouped = new Map<string, Duty[]>()
+  const confirmedGroups = new Map<string, Duty[]>()
   for (const duty of relevant) {
+    const bucket = prioritize && duty.row.status === 'accepted' ? confirmedGroups : grouped
     const key = duty.row.date + ':' + duty.event.id
-    const list = grouped.get(key) ?? []
+    const list = bucket.get(key) ?? []
     list.push(duty)
-    grouped.set(key, list)
+    bucket.set(key, list)
   }
   const updateRange = (value: string) => { setRange(value); setStatus('all'); setQuery('') }
   const filters = [
@@ -78,9 +87,13 @@ export function Coverage({ desk, group }: { desk: MinistryDesk; group?: ChmsRow 
     { value: 'cover', count: gaps, label: 'Need cover' },
     { value: 'accepted', count: confirmed, label: 'Confirmed' },
   ]
-  const title = attendance ? 'Attendance due' : history ? 'Assignment history' : manager ? 'Service coverage' : 'My schedule'
+  const title = attendance ? 'Attendance due' : history ? 'Assignment history' : overview ? 'Coverage' : manager ? 'Service coverage' : 'My schedule'
   const outside = duties.filter(item => item.upcoming && needsCover(item.row) && !active.includes(item))
-  return <Panel className="md-coverage">
+  const showGroups = (groups: Map<string,Duty[]>) => [...groups].map(([key, duties]) =>
+    <DateGroup key={key} duties={duties} group={group} manager={manager}/>)
+  const attendanceLink = !query && status === 'all' && manager && !history && !attendance && due.length > 0 &&
+    <button type="button" className="chms-text-button" onClick={() => updateRange('attendance')}>Attendance due ({due.length})</button>
+  return <Panel className={overview ? 'md-coverage md-overview' : 'md-coverage'}>
     <div className="md-band">
       <div className="md-range">
         <h2>{title}</h2>
@@ -111,8 +124,13 @@ export function Coverage({ desk, group }: { desk: MinistryDesk; group?: ChmsRow 
         <small>Included in Waiting until accepted or declined.</small></span>
       <span>{status === 'replacement' ? 'Show all' : 'Review'} <span aria-hidden="true">→</span></span>
     </button>}
-    <div className="md-controls">
-      <input type="search" aria-label="Find an assignment" placeholder="Name, role or event" className="omj-field__control" value={query} onChange={e => setQuery(e.target.value)}/>
+    {overview && <div className="md-line md-overview-tools">
+      <button type="button" aria-expanded={searching} aria-controls={controls} className="chms-text-button"
+        onClick={() => search(!searching)}>{searching ? 'Hide filters' : query || status !== 'all' ? 'Show active filters' : 'Find & filter'}</button>
+      {attendanceLink}
+    </div>}
+    <div id={controls} className="md-controls" hidden={overview && !searching}>
+      <input ref={finder} type="search" aria-label="Find an assignment" placeholder="Name, role or event" className="omj-field__control" value={query} onChange={e => setQuery(e.target.value)}/>
       {!attendance && <select aria-label="Assignment status filter" className="omj-field__control" value={status} onChange={e => setStatus(e.target.value)}>
         <option value="all">All statuses</option>
         {!history && <option value="cover">Needs cover</option>}
@@ -121,17 +139,19 @@ export function Coverage({ desk, group }: { desk: MinistryDesk; group?: ChmsRow 
           <option key={value} value={value}>{human(value)}</option>)}
       </select>}
     </div>
-    <div className="md-line" aria-live="polite">
+    <div className={overview && !searching && !query && status === 'all' ? 'omj-sr-only' : 'md-line'} aria-live="polite">
       <small>{relevant.length} {relevant.length === 1 ? 'assignment' : 'assignments'} · Parish time</small>
       {(query || status !== 'all') && <button type="button" className="chms-text-button" onClick={() => updateRange(range)}>Clear filters</button>}
-      {!query && status === 'all' && manager && !history && !attendance && due.length > 0 &&
-        <button type="button" className="chms-text-button" onClick={() => updateRange('attendance')}>Attendance due ({due.length})</button>}
+      {!overview && attendanceLink}
     </div>
     {!history && !attendance && outside.length > 0 && <button className="md-later" type="button" onClick={() => {
       updateRange('future'); setStatus('cover')
     }}>{outside.length} more {outside.length === 1 ? 'role needs' : 'roles need'} cover after this period →</button>}
-    {[...grouped].map(([key, duties]) => <DateGroup key={key} duties={duties} group={group} manager={manager}/>)}
-    {!grouped.size && <div className="md-empty">
+    {confirmedGroups.size > 0 && grouped.size > 0 && <h3 className="md-duty-group">Replies &amp; cover</h3>}
+    {showGroups(grouped)}
+    {confirmedGroups.size > 0 && grouped.size > 0 && <h3 className="md-duty-group">Confirmed</h3>}
+    {showGroups(confirmedGroups)}
+    {!relevant.length && <div className="md-empty">
       <strong>{query || status !== 'all' ? 'No matching assignments' : attendance ? 'Attendance is up to date' : 'No assignments in this view'}</strong>
       {duties.length > 0 ? <Button tone="secondary" size="sm" onClick={() => updateRange(history ? 'future' : 'records')}>
         {history ? 'See upcoming assignments' : 'See all dates and history'}

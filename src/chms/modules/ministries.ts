@@ -13,7 +13,7 @@ const ministryFields = [...publicMinistryFields, 'announcement', 'documentRefere
 const volunteerFields = ['ministryId', 'personId', 'availability', 'status', 'roleLabel', 'joinedDate']
 const personalAssignmentFields = ['ministryId', 'personId', 'volunteerId', 'eventId', 'date', 'roleLabel', 'recurrence', 'endDate', 'status', 'response', 'responseVersion', 'present', 'attendanceRecordedAt']
 const assignmentFields = [...personalAssignmentFields, 'seriesId', 'substitutePersonId', 'replacementAssignmentId', 'replacesAssignmentId']
-const applicationFields = ['ministryId', 'personId', 'availability', 'status', 'submittedDate', 'reviewedDate', 'decision', 'openingId', 'assignmentId']
+const applicationFields = ['ministryId', 'personId', 'availability', 'serviceNote', 'status', 'submittedDate', 'reviewedDate', 'decision', 'openingId', 'assignmentId']
 function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
 function scope(state: ChmsState, context: ChmsContext, capability: string) {
   if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403)
@@ -61,6 +61,17 @@ function assignmentView(row: ChmsRow, context?: ChmsContext): ChmsRow {
   return view
 }
 export function memberAssignment(row: ChmsRow) { return assignmentView(row) }
+
+// The original apply payload and older applications use "availability" for
+// both kinds of offer. Only a general application supplies a standing schedule.
+function applicationView(row: ChmsRow) {
+  const view = pick(row, applicationFields)
+  if (row.openingId) {
+    view.serviceNote = row.serviceNote ?? row.availability
+    delete view.availability
+  }
+  return view
+}
 
 // Keep completed and past service history when a member leaves the roster.
 // An outstanding duty needs today's membership in the very same team. This
@@ -273,10 +284,10 @@ const commands: DomainModule['commands'] = {
       if (volunteer?.status === 'active') fail('This parishioner is already on the active ministry roster.', 409)
       if (applications.some(row => !row.openingId && row.status === 'pending')) fail('An application is already awaiting review.', 409)
     }
-    const row = addRow(state, 'ministryApplications', { ministryId: group.id, personId: person.id, availability,
-      ...(openingId ? { openingId, rosterAtOffer: volunteer?.id ?? '' } : {}),
+    const row = addRow(state, 'ministryApplications', { ministryId: group.id, personId: person.id,
+      ...(openingId ? { openingId, serviceNote:availability, rosterAtOffer: volunteer?.id ?? '' } : { availability }),
       status: 'pending', submittedDate: DEMO_DATE, reviewedDate: '', decision: '', submittedBy: context.actorId }, 'ma')
-    return { message: openingId ? 'Offer submitted for review.' : 'Ministry application submitted for review.', record: pick(row, applicationFields) }
+    return { message: openingId ? 'Offer submitted for review.' : 'Ministry application submitted for review.', record: applicationView(row) }
   } },
   'ministries.reviewApplication': { capability: 'ministries.manage', run(state, context, payload) {
     scope(state, context, 'ministries.manage'); payloadKeys(payload, ['id', 'decision'])
@@ -295,8 +306,12 @@ const commands: DomainModule['commands'] = {
           fail('The volunteer’s membership has changed. Review the roster first.', 409)
         }
         conflict(state, context, person.id, offer.date)
-      } else if (volunteer?.status === 'active') fail('This parishioner is already on the active roster.', 409)
-      if (!volunteer) volunteer = addRow(state, 'volunteers', { ministryId: group.id, personId: person.id, availability: row.availability,
+      } else if (volunteer?.status === 'active' && volunteer.availability !== '') {
+        // A dated offer may have been approved first. A separate regular
+        // application can fill the blank, never overwrite a newer direct edit.
+        fail('This volunteer already has regular availability. Review the roster before resolving this application.', 409)
+      }
+      if (!volunteer) volunteer = addRow(state, 'volunteers', { ministryId: group.id, personId: person.id, availability: offer ? '' : row.availability,
         status: 'active', roleLabel: 'Team volunteer', joinedDate: DEMO_DATE }, 'v')
       else if (!offer) { Object.assign(volunteer, { status: 'active', availability: row.availability }); touch(volunteer) }
       if (offer) {
@@ -312,7 +327,7 @@ const commands: DomainModule['commands'] = {
     Object.assign(row, { status: decision === 'approve' ? 'approved' : 'declined', decision, reviewedDate: DEMO_DATE, reviewedBy: context.actorId }); touch(row)
     const message = decision === 'decline' ? 'Application declined.' : row.assignmentId
       ? 'Offer approved. The volunteer can confirm the assignment in My Parish.' : 'Application approved and volunteer roster updated.'
-    return { message, record: pick(row, applicationFields), ids: [row.id, ...(volunteer ? [volunteer.id] : []), ...(row.assignmentId ? [row.assignmentId] : [])] }
+    return { message, record: applicationView(row), ids: [row.id, ...(volunteer ? [volunteer.id] : []), ...(row.assignmentId ? [row.assignmentId] : [])] }
   } },
   'ministries.availability': { capability: 'ministries.read', run(state, context, payload) {
     scope(state, context, 'ministries.read'); payloadKeys(payload, ['id', 'availability'])
@@ -457,7 +472,7 @@ export function ministriesProjection(state: ChmsState, context: ChmsContext): Pa
     volunteers: volunteers.map(row => pick(row, volunteerFields)),
     assignments: assignments.map(row => assignmentView(row, context)),
     ministryApplications: applications.map(row => {
-      const application = pick(row, applicationFields)
+      const application = applicationView(row)
       const duty = assignmentById.get(row.assignmentId)
       if (!duty || duty.ministryId !== row.ministryId || duty.personId !== row.personId) delete application.assignmentId
       return application
@@ -467,10 +482,10 @@ export function ministriesProjection(state: ChmsState, context: ChmsContext): Pa
 export function ministriesCsv(state: ChmsState, context: ChmsContext, ministryId?: string): string {
   const projected = ministriesProjection(state, context), groups = projected.ministries ?? []
   const ids = new Set(groups.filter(row => !ministryId || row.id === ministryId).map(row => row.id))
-  return safeCsv([['Record type', 'ID', 'Ministry ID', 'Person ID', 'Event ID', 'Date', 'Role', 'Status', 'Availability', 'Present'],
-    ...(projected.volunteers ?? []).filter(row => ids.has(row.ministryId)).map(row => ['Volunteer', row.id, row.ministryId, row.personId, '', row.joinedDate, row.roleLabel, row.status, row.availability, '']),
-    ...(projected.assignments ?? []).filter(row => ids.has(row.ministryId)).map(row => ['Assignment', row.id, row.ministryId, row.personId, row.eventId, row.date, row.roleLabel, row.status, '', typeof row.present === 'boolean' ? row.present ? 'Yes' : 'No' : '']),
-    ...(projected.ministryApplications ?? []).filter(row => ids.has(row.ministryId)).map(row => ['Application', row.id, row.ministryId, row.personId, '', row.submittedDate, '', row.status, row.availability, '']),
+  return safeCsv([['Record type', 'ID', 'Ministry ID', 'Person ID', 'Event ID', 'Date', 'Role', 'Status', 'Availability', 'Present', 'Service note'],
+    ...(projected.volunteers ?? []).filter(row => ids.has(row.ministryId)).map(row => ['Volunteer', row.id, row.ministryId, row.personId, '', row.joinedDate, row.roleLabel, row.status, row.availability, '', '']),
+    ...(projected.assignments ?? []).filter(row => ids.has(row.ministryId)).map(row => ['Assignment', row.id, row.ministryId, row.personId, row.eventId, row.date, row.roleLabel, row.status, '', typeof row.present === 'boolean' ? row.present ? 'Yes' : 'No' : '', '']),
+    ...(projected.ministryApplications ?? []).filter(row => ids.has(row.ministryId)).map(row => ['Application', row.id, row.ministryId, row.personId, '', row.submittedDate, '', row.status, row.availability, '', row.serviceNote]),
   ])
 }
 export const ministriesModule: DomainModule = { id: 'ministries', collections: owned, seed, commands, project: ministriesProjection }

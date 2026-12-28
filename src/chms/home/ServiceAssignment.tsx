@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { awaitingReplacement, personalCoverUpdate, sameDuty } from '../ministries/service'
+import { useId, useState } from 'react'
+import { awaitingReplacement, personalCoverUpdate, regularAvailability, sameDuty } from '../ministries/service'
 import { AssignmentRecord } from '../ministries/AssignmentRecord'
 import { useAssignmentChange } from '../ministries/AssignmentChange'
-import type { Duty, MinistryDesk } from '../ministries/desk'
+import { ministryTab, occupiesDate, type Duty, type MinistryDesk } from '../ministries/desk'
 import { assignmentReview } from '../modules/ministries'
 import { useChms } from '../api'
 import { EventBreadcrumb } from '../member/EventBreadcrumb'
@@ -16,6 +16,7 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
   const c = state.collections
   const { row, group: ministry, event } = duty
   const { change, changed } = useAssignmentChange()
+  const availabilityId = useId()
   const [nominee, pick] = useState('')
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState('')
@@ -27,11 +28,11 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
   const open = event.status === 'published' && row.date >= DEMO_DATE && ministry.status === 'active'
   const cover = ['substitute_requested', 'declined'].includes(row.status)
   const status = row.status
-  const busyPeople = new Set(c.assignments.filter(item => item.date === row.date && !['declined', 'substituted', 'cancelled'].includes(item.status)).map(item => item.personId))
-  const people = new Map(c.people.map(person => [person.id, person]))
-  const choices = c.volunteers.filter(volunteer => volunteer.ministryId === ministry.id && volunteer.status === 'active' &&
-    volunteer.personId !== row.personId && !busyPeople.has(volunteer.personId) && people.has(volunteer.personId))
-    .map(volunteer => ({value: volunteer.personId, label: personLabel(people.get(volunteer.personId)) + (row.substitutePersonId === volunteer.personId ? ' · suggested' : '')}))
+  const busyPeople = new Set(c.assignments.filter(item => item.date === row.date && occupiesDate(item)).map(item => item.personId))
+  const choices = manager && open && cover ? desk.volunteers.filter(volunteer => volunteer.ministryId === ministry.id && volunteer.status === 'active' &&
+    volunteer.personId !== row.personId && !busyPeople.has(volunteer.personId) && desk.people.has(volunteer.personId)) : []
+  const selected = choices.find(volunteer => volunteer.personId === nominee)
+  const days = (Date.parse(row.date) - Date.parse(DEMO_DATE)) / 86_400_000
   const replacement = manager && c.assignments.find(item => sameDuty(row, item))
   const update = own && personalCoverUpdate(row)
   const respond = async (response: string, substitutePersonId?: string) => {
@@ -48,23 +49,35 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
     {change || <Panel title={event.title} action={<StatusBadge value={row.status}/>}>
       <div className="parish-volunteer"><strong><PersonName id={row.personId}/></strong><span>{ministry.name}</span></div>
       {open && (own || manager) && ['pending','accepted','declined'].includes(status) && <>
-        {!own && <p>Record the volunteer’s response after speaking with them.</p>}
+        {!own && <p>{status === 'declined' ? 'Only record an acceptance if the volunteer has changed their reply.' :
+          'Record the volunteer’s response after speaking with them.'}</p>}
         {confirm ? <div className="chms-inline-note">
           <p>{confirm === 'accept' ? 'Confirm this assignment' : 'Record a decline'} for <PersonName id={row.personId}/>?</p>
           <Actions><Button busy={busy} onClick={() => void respond(confirm)}>Save response</Button><Button disabled={busy} tone="quiet" onClick={() => setConfirm('')}>Cancel</Button></Actions>
         </div> : <Actions>
-          {status !== 'accepted' && <Button disabled={busy} onClick={() => own ? void respond('accept') : setConfirm('accept')}>{own ? 'I can serve' : 'Record acceptance'}</Button>}
+          {status !== 'accepted' && <Button tone={status === 'declined' && manager ? 'secondary' : 'primary'} disabled={busy}
+            onClick={() => own ? void respond('accept') : setConfirm('accept')}>{own ? 'I can serve' : 'Record acceptance'}</Button>}
           {status !== 'declined' && <Button disabled={busy} tone="secondary" onClick={() => setConfirm('decline')}>{own ? 'I can’t serve' : 'Record decline'}</Button>}
           {status !== 'declined' && <Button tone="quiet" busy={busy} onClick={() => void respond('substitute')}>Request a substitute</Button>}
         </Actions>}
       </>}
       {cover && open && manager && <div className="parish-cover">
         <h3>Find cover</h3>
-        <p>Choose an active volunteer. Anyone already scheduled in your view is excluded. The replacement will still need to confirm.</p>
-        {choices.length ? <Field kind="select" label="Replacement volunteer" value={nominee} options={[{value:'', label:'Choose a volunteer'}, ...choices]} onChange={e => pick(e.target.value)}/>
-          : <p>No available volunteers in this roster.</p>}
+        <p>Anyone already scheduled in your view is excluded. The replacement still needs to confirm.</p>
+        {choices.length ? <Field kind="select" label="Replacement volunteer" value={selected?.personId ?? ''} placeholder="Choose a volunteer"
+          options={choices.map(volunteer => ({ value: volunteer.personId, label: personLabel(desk.people.get(volunteer.personId)) +
+            (row.substitutePersonId === volunteer.personId ? ' · suggested' : '') }))} disabled={busy} onChange={e => pick(e.target.value)}/>
+          : <p>No other active volunteers are free of visible conflicts.</p>}
+        <div role="status" aria-atomic="true" id={availabilityId}>
+          {selected && <div className="md-availability md-cover-choice">
+            <strong>{personLabel(desk.people.get(selected.personId))} · Availability</strong>
+            <p>{regularAvailability(selected)}</p>
+            <small>{dayText(row.date,{weekday:'short',month:'short',day:'numeric'})} · {days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days + ' days away'}</small>
+          </div>}
+        </div>
         <Actions>
-          {choices.length > 0 && <Button disabled={!choices.some(item => item.value === nominee)} busy={busy} onClick={() => void respond(status === 'declined' ? 'cover_decline' : 'approve_substitute', nominee)}>Assign replacement</Button>}
+          {choices.length > 0 && <Button disabled={!selected} aria-describedby={selected ? availabilityId : undefined} busy={busy}
+            onClick={() => selected && void respond(status === 'declined' ? 'cover_decline' : 'approve_substitute', selected.personId)}>Assign replacement</Button>}
           {status === 'substitute_requested' && <Button tone="secondary" disabled={busy} onClick={() => void respond('reject_substitute')}>Keep original assignment</Button>}
         </Actions>
       </div>}
@@ -78,7 +91,8 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
       <div className="parish-foot">
         <Link href={'/events/' + event.id}>{originalDate === row.date ? 'Event details' : 'Original event'}</Link>
         {isSunday && row.date >= DEMO_DATE && <Link href={'/parish/sunday/' + row.date}>Sunday plan</Link>}
-        <Link href={'/ministries/' + ministry.id}>Ministry roster</Link>
+        {manager ? <Link href={ministryTab(ministry.id,'volunteers')}>Ministry roster</Link> :
+          <Link href="/my-parish/serve#my-ministries">My ministries</Link>}
       </div>
     </Panel>}
   </div>
