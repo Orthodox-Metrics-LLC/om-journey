@@ -22,6 +22,8 @@ After the deployment PR merges, use a terminal on .203 with sudo. Run this from 
 sudo bash deployment/install-auto-deploy.sh
 ```
 
+If the server has `/etc/systemd/system/om-journey.service.d/allowed-host.conf`, leave it in place. The installer accepts a single allowed-host environment setting such as `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`. It checks the effective service settings before and after the reload, preserving the environment. Other overrides still require review. A stop at the original override check occurs before installation, so a fresh checkout of the corrected installer can be used directly.
+
 The first run starts a build immediately and waits for the result. Later checks occur about 90 seconds after the preceding run finishes. The service stays online during the build. Activation briefly stops the sole writer, so an in-flight edit may need a retry. Reload an existing browser tab to see the new interface.
 
 - The updater compares the published branch tip with the active release. GitHub must identify that exact commit as the result of a merged PR into this repository's `main`. Open PRs, unmerged closures, direct pushes and changes on other branches do not trigger activation. A direct push on top of a merge waits for the next merged tip. A newer tip during a build supersedes the candidate. The candidate must descend from the installed revision.
@@ -51,7 +53,7 @@ sudo python3 -I /opt/om-journey-deploy/auto_deploy.py --rollback
 
 Resume with `sudo systemctl enable --now om-journey-update.timer`. While managed releases are installed, the `20-managed-release.conf` override selects the runtime. Keep the original checkout unchanged as the initial fallback. Do not use section 6 alongside the updater.
 
-To test the updater locally without a web server or production data, run `python3 -B -m unittest discover -s validation -p auto_deploy_test.py` and `systemd-analyze verify deployment/om-journey-update.{service,timer}` in Bash.
+To test the updater locally without a web server or production data, run `bash validation/journey-enrollment.test.sh`, `python3 -B -m unittest discover -s validation -p auto_deploy_test.py` and `systemd-analyze verify deployment/om-journey-update.{service,timer}` in Bash.
 
 ## 1. Prepare the host
 
