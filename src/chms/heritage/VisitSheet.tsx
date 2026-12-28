@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useChms } from '../api'
+import { useProtectDraft } from '../useProtectDraft'
 import { useVisitGate } from './useVisitGate'
 import { Button, nameOf } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
@@ -40,10 +41,15 @@ type VisitSheetProps = {
   onClose: () => void
 }
 
+const clearMarks = 'Close the visit sheet and clear the visit marks on this device?'
+
 export function VisitSheet({ entries, day, refreshing, error, recheck, onClose }: VisitSheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const [walking,walk] = useState(false)
   const [progress,update] = useState<VisitProgress>({visited:[],covered:false,overview:false})
+  const hasMarks = progress.visited.length > 0
+  // Marks stay in this sheet, including while names are hidden or rechecked.
+  useProtectDraft(hasMarks, false, clearMarks)
   const ordered = [...entries].sort((a, b) => {
     const first = a.source?.grave, second = b.source?.grave
     if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first))
@@ -85,7 +91,7 @@ export function VisitSheet({ entries, day, refreshing, error, recheck, onClose }
     dialog.scrollTo(0,0)
   }, [walking, checking, progress.covered, problem])
   const finish = () => {
-    if (!progress.visited.length || window.confirm('Close the visit sheet and clear the visit marks on this device?')) onClose()
+    if (!hasMarks || window.confirm(clearMarks)) onClose()
   }
   const printing = gate.printing && !walking && !checking && !progress.covered
   return createPortal(<>

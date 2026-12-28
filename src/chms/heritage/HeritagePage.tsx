@@ -59,6 +59,9 @@ export default function HeritagePage({ path }: { path: string }) {
   const [filter, setFilter] = useState<typeof filters[number]>('All')
   const [sheetIds, setSheetIds] = useState<string[]>([])
   const [preview, setPreview] = useState<string[]>([])
+  // Back from a profile keeps this page mounted. Close the sheet only when
+  // the route actually changes, after any visit and memorial draft prompts.
+  useEffect(() => { setPreview(current => current.length ? [] : current) }, [path])
   // Keep edits while moving between names. Never save parish drafts in browser storage.
   const [drafts, setDrafts] = useState<Record<string, MemorialDraft>>({})
   const setDraft = (id: string, draft?: MemorialDraft) => setDrafts(current => {
