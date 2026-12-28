@@ -50,7 +50,7 @@ import { currentMemberDestination, memberNavigation } from './chms/member/naviga
 import { CHMS_NAVIGATION, ChmsIcon, ChmsPage, ChmsRoleMenu, ThemeToggle, chmsNavAllowed, isChmsPath, operationsAllowed } from './chms/ChmsApp'
 import { FinancialBridgePanel, OperationsBridgeSync, OperationsConnections } from './chms/OperationsBridge'
 import { ROLE_LABELS, type ChmsRole } from './chms/core'
-import { focusWorkspace, NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
+import { focusWorkspace, MyProductsLink, NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
 import './operator-ui.css'
 import './chms/operator-pages.css'
 import './chms/home/parish.css'
@@ -509,6 +509,7 @@ function Shell({ path }: { path: string }) {
           </span>
         </div>
         <nav aria-label="Main navigation">
+          <MyProductsLink />
           {groups.map((label, index) => {
             const items = sidebarItems.filter(item => secondary.has(item.path) === (index === 1))
             return items.length > 0 && <NavigationGroup key={label + (memberView ? isCompact ? '-drawer' : '-member' : '-staff')}

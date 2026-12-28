@@ -4,6 +4,8 @@ The original OM Journey React operations app is expanded in place with a connect
 
 [Parish life guide](docs/parish-life.md) covers the new home screen, family welcome, calendar, Sunday service plan and Remembrance. Open the app at `/` for the parish workspace or `/overview` for operations.
 
+**My products** opens [OM Journey on Orthodox Metrics](https://orthodoxmetrics.com/om-journey/products) in the same tab. Select it in navigation or use the workspace search. Sign in on the HTTPS account page with your existing Orthodox Metrics account. Your parish and access come from that account. The local role selector controls fictional data only. The link sends no local records, search terms, role headers or return URL.
+
 **[Start the local preview](RUN_LOCAL.md#preview-the-parish-workspace)** in a separate checkout of `main`. Once Vite is running, open [Parish home](http://127.0.0.1:5188/parish) or [Operations](http://127.0.0.1:5188/overview). The setup guide also covers the machine-specific LAN example, both data stores and validation.
 
 **[Automatic updates after a merge](DEPLOYMENT.md#automatic-updates-after-a-merge)** can be enabled once on the existing Journey LAN server. It checks for merged pull requests, builds separately and restores the prior release if verification fails.
