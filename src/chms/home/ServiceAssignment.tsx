@@ -9,7 +9,7 @@ import { EventBreadcrumb } from '../member/EventBreadcrumb'
 import { DEMO_DATE } from '../core'
 import { Actions, Button, Field, Link, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import { dayText, clockText, eventSpan } from '../modules/event-calendar'
-import { assignmentPath, personLabel } from './day'
+import { assignmentPath, comingSunday, personLabel } from './day'
 
 export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: MinistryDesk }) {
   const { state, context, command, busy, refresh } = useChms()
@@ -24,6 +24,7 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
   const own = row.personId === context.personId
   const originalDate = eventSpan(event, state.settings.timezone).first
   const when = originalDate === row.date ? clockText(event.start, state.settings.timezone) + ' parish time' : 'Recurring assignment · confirm time with the ministry leader'
+  const family = context.role === 'parishioner'
   const isSunday = new Date(row.date + 'T12:00:00Z').getUTCDay() === 0
   const open = event.status === 'published' && row.date >= DEMO_DATE && ministry.status === 'active'
   const cover = ['substitute_requested', 'declined'].includes(row.status)
@@ -90,7 +91,8 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
       {failed && <Button tone="secondary" onClick={() => void refresh().then(() => {setFailed(false); setConfirm(''); pick('')}).catch(() => {})}>Refresh assignment</Button>}
       <div className="parish-foot">
         <Link href={'/events/' + event.id}>{originalDate === row.date ? 'Event details' : 'Original event'}</Link>
-        {isSunday && row.date >= DEMO_DATE && <Link href={'/parish/sunday/' + row.date}>Sunday plan</Link>}
+        {family ? row.date === comingSunday() && <Link href="/my-parish/events/sunday">Sunday plan</Link> :
+          isSunday && row.date >= DEMO_DATE && <Link href={'/parish/sunday/' + row.date}>Sunday plan</Link>}
         {manager ? <Link href={ministryTab(ministry.id,'volunteers')}>Ministry roster</Link> :
           <Link href="/my-parish/serve#my-ministries">My ministries</Link>}
       </div>

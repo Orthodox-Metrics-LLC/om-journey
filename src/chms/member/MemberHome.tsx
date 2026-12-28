@@ -103,6 +103,7 @@ function InvitationReview({row, event, inSchedule, query, expanded}: InvitationP
         </> : <>
           <Button disabled={busy} onClick={() => void submit('accept')}>I can serve</Button>
           <Button disabled={busy} tone="secondary" onClick={() => decline(true)}>I can’t make it</Button>
+          {!inSchedule && <MemberEventLink eventId={event.id} assignment={row} query={query} expanded={expanded}>View assignment</MemberEventLink>}
         </>}
       </div>
     </> : <div className="member-buttons">
