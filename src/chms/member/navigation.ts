@@ -21,6 +21,8 @@ export const memberSection = (path: string) => {
 
 type Item = {path:string;label:string;icon:string}
 
+export const memberFundsResource = {path:'/stewardship/funds',label:'Funds & pledges',icon:'giving'} as const
+
 // Personal destinations use the same sections as the family header. The
 // secondary list keeps the broader parish tools within their own permissions.
 export function memberNavigation(permitted:Item[]) {
@@ -39,7 +41,7 @@ export function memberNavigation(permitted:Item[]) {
     {path:'/orthodox/calendar',label:'Church dates',icon:'cross'},
     {path:'/ministries',label:'All ministries',icon:'ministries'},
     {path:'/forms',label:'Published forms',icon:'forms'},
-    {path:'/stewardship/funds',label:'Funds & pledges',icon:'giving'},
+    memberFundsResource,
     {path:'/communications/preferences',label:'Message preferences',icon:'message'},
     {path:'/connections',label:'Connected services',icon:'connect'},
   ].filter(item => paths.has('/'+item.path.split('/')[1]) && (item.path !== '/forms' || paths.has('/my-parish')))
@@ -57,7 +59,7 @@ export function currentMemberDestination(path:string) {
   if (path.startsWith('/orthodox/references')) return '/orthodox/references'
   if (path.startsWith('/orthodox/calendar') || path.startsWith('/orthodox/settings') || path.startsWith('/orthodox/council')) return '/orthodox/calendar'
   if (path.startsWith('/orthodox')) return '/my-parish/requests'
-  if (path.startsWith('/stewardship/funds')) return '/stewardship/funds'
+  if (path.startsWith(memberFundsResource.path)) return memberFundsResource.path
   if (path.startsWith('/stewardship')) return '/my-parish/giving'
   if (path.startsWith('/communications/preferences')) return '/communications/preferences'
   if (path.startsWith('/communications')) return '/my-parish/inbox'

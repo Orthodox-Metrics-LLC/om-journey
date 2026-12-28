@@ -55,6 +55,8 @@
 .mg-total > strong { font-size: 18px; font-weight: 600; }
 .mg-tools { margin: 20px 0 6px; }
 .mg-tools .omj-button { flex: 1 1 auto; }
+.member-giving .mg-footnote { display: flex; justify-content: space-between; align-items: baseline; gap: 0 10px; flex-wrap: wrap; }
+.member-giving .mg-footnote a { padding-block: 9px; font-size: 13px; font-weight: 560; color: var(--mg-text); text-decoration: underline; text-underline-offset: 4px; }
 .member-giving .mg-history { margin-top: 18px; padding: var(--mg-pad); }
 .mg-title { gap: 8px; }
 .member-giving svg:not(.mg-branch) { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; width: 18px; height: 18px; }

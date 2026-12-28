@@ -23,7 +23,7 @@ export interface CommandDefinition {
   capability: string
   run: (state: ChmsState, context: ChmsContext, payload: Record<string, any>) => CommandResult
   // Revalidate a private receipt without applying a second write.
-  replay?: (state: ChmsState, context: ChmsContext, payload: Record<string, any>) => CommandResult
+  replay?: (state: ChmsState, context: ChmsContext, payload: Record<string, any>, previous: CommandResult) => CommandResult
 }
 export interface DomainModule { id: string; collections: CollectionName[]; seed: () => Partial<Collections>; commands: Record<string, CommandDefinition>; project: (state: ChmsState, context: ChmsContext) => Partial<Collections> }
 export class ChmsError extends Error { constructor(public status: number, message: string) { super(message); this.name = 'ChmsError' } }
@@ -96,7 +96,7 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
     return { state: source, result: definition.run(source, context, payload) }
   }
   if (prior) {
-    if (definition.replay) return { state: source, result: definition.replay(source, context, payload) }
+    if (definition.replay) return { state: source, result: definition.replay(source, context, payload, prior.result) }
     // A saved response may predate a household transfer or a staff reassignment.
     // Recheck private workflow receipts against the current role projection.
     if (action.startsWith('workflows.')) {
@@ -160,7 +160,14 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const assignments = new Set(result.collections.assignments.map(row => row.id))
   const offers = new Set(result.collections.ministryApplications.map(row => row.id))
   const volunteers = new Set(result.collections.volunteers.map(row => row.id))
+  const givingIds = can(context, 'giving.read') ? null :
+    new Set([...result.collections.pledges, ...result.collections.recurringGifts, ...result.collections.contributions].map(row => row.id))
   result.audit = result.audit.flatMap(entry => {
+    if (givingIds && entry.action.startsWith('giving.')) {
+      // Older statement activity summaries can include other donors' amounts and IDs.
+      if (!can(context, 'giving.self') || !entry.recordIds.length || entry.recordIds.some(id => !givingIds.has(id))) return []
+      return [{ ...entry, summary: 'Giving activity updated.' }]
+    }
     // A former family member may still appear as a directory or donor contact.
     // That is insufficient to expose their private preference activity.
     if (entry.action === 'people.preferences' && !can(context, 'people.read') &&

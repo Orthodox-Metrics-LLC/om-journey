@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useChms } from '../api'
+import { memberFundsResource } from '../member/navigation'
 import { can, usd } from '../core'
-import { Button, download, Field, nameOf, Notice, StatusBadge } from '../ui'
+import { Button, download, Field, Link, nameOf, Notice, StatusBadge } from '../ui'
 import { currentYear, filterGifts, giftDate, methodLabel, noFilters, personalGiving, personalHistoryCsv, type Gift, type PersonalGiving } from './giving'
 import { GiftDialog } from './GivingDialog'
 import { StatementDialog } from './StatementDialog'
@@ -86,7 +87,10 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
           <Button onClick={() => show('statement')}>View statement</Button>
           {profile.canSimulate && <Button tone="secondary" onClick={() => show('gift')}>Simulate a gift</Button>}
         </div>
-        <p className="mg-muted">{profile.canSimulate ? 'Fictional parish data. No money is charged.' : 'View only. Gift simulation is unavailable for this profile.'}</p>
+        <div className="mg-footnote">
+          <p className="mg-muted">{profile.canSimulate ? 'Fictional parish data. No money is charged.' : 'View only. Gift simulation is unavailable for this profile.'}</p>
+          {context.role === 'parishioner' && can(context, 'giving.self') && <Link href={memberFundsResource.path}>View funds &amp; pledges</Link>}
+        </div>
       </div>
     </section>
     <section className="mg-history" aria-label="Personal giving history">

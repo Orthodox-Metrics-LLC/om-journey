@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { requestId, useChms } from '../api'
-import { DEMO_DATE, usd } from '../core'
+import { ChmsError, DEMO_DATE, usd } from '../core'
 import { Button, Field, nameOf, Notice } from '../ui'
 import { availableCampaigns, giftDate, reviewGift, type GiftDraft, type PersonalGiving } from './giving'
 
@@ -36,11 +36,12 @@ export function GivingDialog({ title, onClose, children }: { title: string; onCl
   </dialog>
 }
 
-export function GiftDialog({ profile, onClose, onHistory }: {
+export function GiftDialog({ profile, onClose, onHistory, destination }: {
+  destination?: Pick<GiftDraft, 'fundId' | 'campaignId'>
   profile: PersonalGiving; onClose: () => void; onHistory: () => void
 }) {
-  const { state, context, command, busy, clearNotice } = useChms()
-  const [draft, change] = useState<GiftDraft>({ amount: '', fundId: '', campaignId: '', memorialName: '' })
+  const { state, context, command, busy, refresh, clearNotice } = useChms()
+  const [draft, change] = useState<GiftDraft>({ amount: '', fundId: destination?.fundId ?? '', campaignId: destination?.campaignId ?? '', memorialName: '' })
   const [review, setReview] = useState<ReturnType<typeof reviewGift>>()
   const [separate, setSeparate] = useState(false)
   const [receipt, setReceipt] = useState('')
@@ -72,6 +73,7 @@ export function GiftDialog({ profile, onClose, onHistory }: {
       clearNotice()
       setReceipt(result.record?.receiptNumber || 'Recorded')
     } catch (reason) {
+      if (reason instanceof ChmsError && [403, 409].includes(reason.status)) await refresh().catch(() => {})
       setError(reason instanceof Error ? reason.message : 'The gift simulation could not be confirmed.')
     } finally { sending.current = false }
   }

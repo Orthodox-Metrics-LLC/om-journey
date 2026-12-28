@@ -8,6 +8,7 @@ function fixture(seed = false): ChmsState {
   const state = createState(seed ? [stewardshipModule] : [])
   for (let n = 1; n <= 120; n++) state.collections.households.push(makeRow(`h${String(n).padStart(3, '0')}`, { name: `Fictional household ${n}`, status: 'active' }))
   for (let n = 1; n <= 300; n++) state.collections.people.push(makeRow(`p${String(n).padStart(3, '0')}`, { firstName: `Fictional${n}`, lastName: 'Person', householdId: `h${String(n <= 120 ? n : n <= 240 ? n - 120 : n - 240).padStart(3, '0')}`, status: 'active' }))
+  for (const home of state.collections.households) home.memberIds = state.collections.people.filter(person => person.householdId === home.id).map(person => person.id)
   if (!seed) {
     const base = stewardshipModule.seed()
     state.collections.funds = structuredClone(base.funds!)
@@ -340,7 +341,10 @@ test('combined household acknowledgment includes personal and household gifts on
   state = record(state, { personId: '', householdId: 'h009', amount: '50.00' }).state
   state = record(state, { personId: 'p129', householdId: 'h009', amount: '2.01' }).state
   const result = act(state, 'giving.householdStatement', { householdId: 'h009', year: 2026 }, parishioner)
-  assert.equal(result.result.totalCents, 6230); assert.equal(result.result.gifts.length, 3)
+  assert.equal(result.result.totalCents, 6230); assert.equal(result.result.totalGiftCount, 3)
+  assert.equal(result.result.gifts.length, 2)
+  assert.doesNotMatch(JSON.stringify(result.result), /p129/)
+  assert.equal(householdStatement(state, treasurer, 'h009', 2026).gifts.length, 3)
   assert.equal(annualStatement(state, parishioner, 'p009', 2026).totalCents, 1029)
   rejects(state, 'giving.householdStatement', { householdId: 'h010', year: 2026 }, parishioner, 403)
   rejects(state, 'giving.householdStatement', { householdId: 'h009', year: 2026 }, council, 403)

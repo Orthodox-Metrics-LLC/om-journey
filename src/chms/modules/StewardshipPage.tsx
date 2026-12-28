@@ -1,3 +1,4 @@
+import MemberFunds from '../member-giving/MemberFunds'
 import DepositDesk, { deposits } from '../stewardship/DepositDesk'
 import { useDepositReceipt, receiptPath } from '../stewardship/receipt-return'
 import GivingRegister from '../stewardship/GivingRegister'
@@ -40,6 +41,7 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
       window.removeEventListener('popstate', refresh)
     }
   }, [])
+  if (context.role === 'parishioner' && section === 'funds') return <MemberFunds/>
   const givingManage = can(context, 'giving.manage'), givingRead = can(context, 'giving.read'), givingSelf = can(context, 'giving.self')
   const financeRead = can(context,'finance.read')
   const contributions = state.collections.contributions
@@ -65,8 +67,8 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   }
   const click = (action: string, payload: Record<string, any>, filename?: string) => { void submit(action, payload, filename).catch(() => {}) }
   const formAction = (action: string, filename?: string) => (values: Record<string, any>) => submit(action, values, filename)
-  const statementFields: FieldSpec[] = [{ key: 'personId', label: 'Statement person', collection: 'people', required: true, defaultValue: context.personId }, { key: 'year', label: 'Calendar year', required: true, defaultValue: '2026', type: 'number', min: 1900, max: 9999 }]
-  const selfDonors = givingManage ? donorFields : [{ key: 'personId', label: 'Person donor', collection: 'people', defaultValue: context.personId, required: true } satisfies FieldSpec]
+  const statementFields: FieldSpec[] = [{ key: 'personId', label: 'Statement person', collection: 'people', options: givingRead ? undefined : [{ value: context.personId, label: 'My personal giving' }], required: true, defaultValue: context.personId }, { key: 'year', label: 'Calendar year', required: true, defaultValue: '2026', type: 'number', min: 1900, max: 9999 }]
+  const selfDonors = givingManage ? donorFields : [{ key: 'personId', label: 'Person donor', options: [{ value: context.personId, label: 'My personal giving' }], defaultValue: context.personId, required: true } satisfies FieldSpec]
 
   const givingContent = <>
     <div hidden={!!giftId || fromGiving}>
@@ -105,7 +107,7 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
         </Panel>
         <Panel title="Combined household acknowledgment">
           <Notice>A combined family acknowledgment includes person and household-attributed gifts once each. Do not add its total to personal statements.</Notice>
-          <ActionForm key={`household-statement-${context.actorId}`} fields={[{ key: 'householdId', label: 'Household', collection: 'households', defaultValue: context.householdId, required: true }, { key: 'year', label: 'Calendar year', type: 'number', required: true, defaultValue: '2026', min: 1900, max: 9999 }]} onSubmit={formAction('giving.householdStatement', 'household-giving-statement.csv')} submitLabel="Generate combined household acknowledgment" />
+          <ActionForm key={`household-statement-${context.actorId}`} fields={[{ key: 'householdId', label: 'Household', collection: 'households', options: givingRead ? undefined : [{ value: context.householdId, label: 'My household' }], defaultValue: context.householdId, required: true }, { key: 'year', label: 'Calendar year', type: 'number', required: true, defaultValue: '2026', min: 1900, max: 9999 }]} onSubmit={formAction('giving.householdStatement', 'household-giving-statement.csv')} submitLabel="Generate combined household acknowledgment" />
         </Panel>
       </Grid>
   )
