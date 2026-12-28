@@ -1,0 +1,48 @@
+.chms-panel.rr-panel, .rr-dialog .omj-confirm-dialog__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.rr-panel .chms-panel-heading, .rr-panel p, .rr-panel ul { margin: 0; }
+.rr-panel .chms-panel-heading, .rr-actions, .rr-person, .rr-profile li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.rr-panel .omj-field, .rr-panel select, .rr-dialog .omj-field { min-width: 0; max-width: 100%; }
+.rr-access, .rr-actions a { color: var(--omj-color-semantic-accent-text); font-weight: 600; }
+.rr-profile, .rr-person {
+  background: var(--omj-color-semantic-surface-subtle);
+  padding: 16px;
+  border-radius: 12px;
+}
+.rr-profile h3 { margin-bottom: 8px; }
+.rr-profile ul { padding: 0; list-style: none; }
+.rr-profile li { padding-block: 8px; border-top: 1px solid var(--omj-color-semantic-border-panel); }
+.rr-profile li:last-child { padding-bottom: 0; }
+.rr-profile li > div { display: grid; gap: 3px; }
+.rr-profile li > div span, .rr-person span { color: var(--omj-color-semantic-text-secondary); }
+.rr-profile li > div span, .rr-access, .rr-person span, .rr-panel .rr-footnote { font-size: 12px; }
+.rr-profile li code { flex-basis: 100%; user-select: all; }
+.rr-actions a, .rr-verify { display: flex; align-items: center; min-height: 44px; }
+.rr-panel dialog.rr-dialog {
+  margin: auto;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 4vw, 28px);
+  overscroll-behavior: contain;
+}
+.rr-dialog .rr-person { padding: 10px 14px; }
+.rr-dialog .rr-id { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.rr-id .omj-field { flex: 1 1 200px; }
+.rr-verify { gap: 12px; cursor: pointer; }
+.rr-verify input { width: 18px; height: 18px; flex: none; accent-color: var(--omj-color-semantic-action-primary); }
+@media (max-width: 640px) {
+  .rr-actions .omj-button { width: 100%; }
+  .rr-panel .omj-field__control { font-size: 16px; }
+  .rr-panel .rr-dialog .omj-confirm-dialog__actions { margin-top: 16px; gap: 8px; }
+}
+@media print { .chms-panel.rr-panel, dialog.rr-dialog, dialog.rr-dialog::backdrop { display: none !important; } }

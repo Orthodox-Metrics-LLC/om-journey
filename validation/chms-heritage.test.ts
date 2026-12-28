@@ -212,3 +212,55 @@ test('staff can connect an existing family memorial exactly once without rewriti
   assert.ok(!visible.departedPersonId)
   assert.doesNotMatch(JSON.stringify(visible),/p129|St. George|Plot 9/)
 })
+
+test('a priest may link a child’s record in a parent request after checking the original household and request', () => {
+  const state = fixture()
+  const link = { requestId:'wr-demo-007', personId:'p249', type:'baptism', visibleToFamily:false,
+    recordSystem:'OM Records', externalId:'FICTIONAL-CHILD-249', authorizationReason:'Priest checked the record subject.' }
+  const authorize = (source:ChmsState,payload:object = link,role:ChmsRole = 'priest') =>
+    applyCommand(source,modules,demoContext(role),'orthodox.linkReference',payload,'child-link-' + ++sequence)
+  const linked = authorize(state).state
+  const references = (source:ChmsState,role:ChmsRole) => projectState(source,modules,demoContext(role)).collections.sacramentalReferences
+  const saved = references(linked,'priest').find(row => row.externalId === link.externalId)!
+  assert.equal(saved.requestId,'wr-demo-007')
+  assert.equal(saved.personId,'p249')
+  for (const role of ['parishioner','secretary','administrator'] as const) {
+    assert.ok(!references(linked,role).some(row => row.externalId === link.externalId))
+    assert.throws(() => authorize(state,link,role),ChmsError)
+  }
+  assert.throws(() => authorize(state,{...link,visibleToFamily:true}),/clergy-only/)
+  assert.throws(() => authorize(state,{...link,requestId:'wr-demo-001'}),/certificate request/)
+  assert.throws(() => authorize(state,{...link,personId:'p010'}),/household/)
+  const moved = structuredClone(state)
+  moved.collections.people.find(p => p.id === 'p009')!.householdId = 'h011'
+  assert.throws(() => authorize(moved),/household/)
+  const closed = structuredClone(state)
+  closed.collections.worshipRequests.find(r => r.id === link.requestId)!.status = 'completed'
+  assert.throws(() => authorize(closed),/certificate request/)
+  const revoked = applyCommand(linked,modules,demoContext('priest'),'orthodox.revokeReference',
+    {id:saved.id,reason:'No longer needed.'},'revoke-child-link').state
+  assert.equal(references(revoked,'priest').find(row => row.id === saved.id)?.status,'revoked')
+})
+
+test('Family projections and commands withdraw together on parish roster changes or a stale priest grant', () => {
+  for (const change of ['inactive','orphaned','malformed','moved','transferred','deceased']) {
+    const state = fixture(), context = demoContext('parishioner')
+    const home = state.collections.households.find(row => row.id === 'h009')!
+    const member = state.collections.people.find(row => row.id === 'p009')!
+    if (change === 'inactive') home.status = 'inactive'
+    if (change === 'orphaned') home.memberIds = ['p249']
+    if (change === 'malformed') home.memberIds = 'p009'
+    if (change === 'moved') member.householdId = 'h010'
+    if (change === 'transferred' || change === 'deceased') member.status = change
+    const view = orthodoxModule.project!(state,context)
+    assert.equal(view.sacramentalReferences?.length,0,change)
+    assert.equal(view.worshipRequests?.length,0,change)
+    const run = (action:string, payload:object) => applyCommand(state,modules,context,'orthodox.'+action,payload,'unavailable-'+change)
+    assert.throws(() => run('readNotification',{collection:'worshipRequests',id:'wr-demo-001',notificationId:'wr-demo-001:notification:1'}),rejected(403))
+    assert.throws(() => run('cancelRequest',{id:'wr-demo-001',notes:'Request withdrawn.'}),rejected(403))
+    assert.throws(() => run('submitRequest',{personId:'p249',type:'certificate',requestedDate:'2026-12-10'}),rejected(403))
+  }
+  const state = fixture()
+  state.collections.sacramentalReferences[0].requestId = 'wr-demo-007'
+  assert.equal(orthodoxModule.project!(state,demoContext('parishioner')).sacramentalReferences?.length,0)
+})

@@ -1,0 +1,99 @@
+.worship-desk { --w-line: var(--omj-color-semantic-border-panel); --w-text: var(--omj-color-semantic-text-secondary); --w-surface: var(--omj-color-semantic-surface-subtle); min-width:0; }
+.worship-desk .worship-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.worship-title { margin-bottom:17px; }
+.worship-title h1 { margin:0; font:400 clamp(27px,3vw,38px)/1.15 Georgia,serif; letter-spacing:-.03em; }
+.worship-title p { margin:4px 0 0; font-size:14px; color:var(--w-text); }
+.worship-options,.worship-facets,.worship-row-info { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.worship-desk .chms-section-tabs { margin:0 0 22px; }
+.worship-queue .worship-facets { margin:18px 0; }
+.worship-facets button {
+  padding:8px 11px; background:var(--w-surface); color:var(--w-text); font-weight:550; font-size:13px;
+  border:1px solid transparent; border-radius:9px; min-height:38px; cursor:pointer; display:flex; align-items:center; gap:6px;
+}
+.worship-facets button:hover { border-color:var(--parish-link); }
+.worship-facets button[aria-pressed="true"] { background:var(--parish-active); color:var(--parish-on-active); }
+.worship-facets span { font-size:12px; font-variant-numeric:tabular-nums; padding-inline:3px; }
+.worship-search { display:grid; gap:12px; grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr)); }
+.worship-row-info { min-height:46px; justify-content:space-between; font-size:13px; color:var(--w-text); }
+.worship-item {
+  border:0; border-top:1px solid var(--w-line); display:grid; align-items:center; text-align:left; gap:14px; padding:15px 10px; width:100%;
+  background:transparent; color:inherit; cursor:pointer; grid-template-columns:46px minmax(0,1.45fr) minmax(118px,1fr) minmax(126px,1fr) 18px;
+}
+.worship-item:hover, .worship-item:focus-visible { background:var(--w-surface); }
+.worship-symbol { color:var(--parish-link); background:var(--w-surface); display:grid; place-items:center; width:44px; height:44px; border-radius:14px; }
+.worship-symbol[data-kind="memorial"] { background:color-mix(in srgb,var(--parish-gold) 14%,transparent); color:var(--parish-gold); }
+.worship-symbol[data-kind="house_blessing"] { background:var(--omj-color-primitive-success-soft); color:var(--omj-color-primitive-success); }
+.worship-item svg { width:18px; height:18px; }
+.worship-symbol svg { width:22px; height:22px; }
+.worship-item strong { font-size:14px; font-weight:600; }
+.worship-item small { display:block; margin-top:3px; font-size:12px; color:var(--w-text); }
+.worship-item b { display:block; color:var(--parish-gold); font-size:13px; }
+.worship-state { text-align:right; }
+.worship-desk .worship-detail:focus { outline:none; }
+.worship-desk .worship-detail { scroll-margin-top:96px; }
+.worship-desk .worship-subject { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.worship-desk .worship-subject a { color:var(--parish-link); font-size:14px; font-weight:550; }
+.worship-desk .worship-subject small { color:var(--w-text); }
+.worship-desk .worship-dates { display:flex; gap:18px; flex-wrap:wrap; margin:16px 0; }
+.worship-desk .worship-dates > div { flex:1; background:var(--w-surface); border-radius:12px; padding:15px; min-width:150px; }
+.worship-dates small { display:block; color:var(--w-text); font-size:13px; margin-bottom:6px; }
+.worship-dates strong { font:400 22px/1.3 Georgia,serif; }
+.worship-dates .worship-confirmed { border-inline-start:4px solid var(--parish-gold); }
+.worship-history { margin:0; padding:0; list-style:none; }
+.worship-history li { display:flex; align-items:flex-start; gap:14px; padding:12px 0; border-top:1px solid var(--w-line); }
+.worship-history b { font-size:14px; font-weight:550; }
+.worship-history small { display:block; color:var(--w-text); font-size:12px; margin-top:3px; }
+.worship-history p { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; margin:6px 0 0; }
+.worship-history li > span { display:block; width:9px; height:9px; margin:7px 1px; background:var(--w-line); border-radius:50%; flex:none; }
+.worship-history li:first-child > span { background:var(--parish-gold); }
+.worship-withdraw { margin:0 0 18px; }
+.worship-withdraw summary { font-weight:550; font-size:14px; padding:12px; cursor:pointer; color:var(--w-text); }
+@media (max-width:720px) {
+  .worship-desk .worship-title { gap:10px; margin-bottom:10px; }
+  .worship-title p { font-size:13px; }
+  .worship-desk .chms-section-tabs { margin-bottom:14px; }
+  .worship-search { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .worship-search > :first-child { grid-column:1/-1; }
+  .worship-facets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .worship-facets button { padding:6px 8px; font-size:12px; gap:3px; justify-content:space-between; min-height:40px; }
+  .worship-item { grid-template-columns:34px minmax(0,1fr) minmax(0,.8fr); gap:6px 10px; padding:14px 0; }
+  .worship-symbol { width:34px; height:38px; border-radius:10px; }
+  .worship-symbol svg { width:18px; height:18px; }
+  .worship-item > svg { display:none; }
+  .worship-item strong { font-size:13px; }
+  .worship-item .worship-when { grid-column:2/-1; grid-row:2; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  .worship-when small { margin:0; }
+  .worship-state { grid-column:3; grid-row:1; overflow-wrap:anywhere; }
+  .worship-state > span { white-space:normal; }
+  .worship-desk .worship-dates { gap:8px; }
+  .worship-desk .worship-dates > div { padding:12px; min-width:106px; }
+  .worship-dates strong { font-size:18px; }
+}
+.worship-mobile-sections,.worship-filter-toggle { display:none; }
+.worship-person { overflow-wrap:anywhere; }
+.worship-desk .worship-item { scroll-margin-block:90px; }
+@media (max-width:720px) {
+  .worship-desk .chms-section-tabs { display:none; }
+  .worship-mobile-sections,.worship-filter-toggle {
+    display:block; color:inherit; background:var(--w-surface); font:inherit; font-size:14px;
+    padding-inline:12px; height:44px; border:1px solid var(--w-line); border-radius:9px;
+  }
+  .worship-mobile-sections { width:100%; margin-bottom:14px; }
+  .worship-search { grid-template-columns:minmax(0,1fr) auto; }
+  .worship-search > :first-child { grid-column:1; }
+  .worship-filter-toggle { align-self:end; cursor:pointer; }
+  .worship-search > :nth-child(n+3) { grid-column:1/-1; }
+  .worship-search[data-expanded="false"] > :nth-child(n+3) { display:none; }
+}
+@media (max-width:720px) {
+  .worship-desk .worship-title p { display:none; }
+  .worship-queue .worship-bar h2 { display:none; }
+  .worship-queue .worship-bar[data-options="false"] { display:none; }
+  .worship-queue .worship-facets { margin:0 0 12px; }
+  .worship-queue .worship-options { margin-bottom:12px; }
+  .worship-queue .worship-row-info { min-height:40px; }
+  .worship-item .worship-state small { font-size:11px; }
+}
+@media (min-width:445px) and (max-width:720px) {
+  .worship-facets { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}

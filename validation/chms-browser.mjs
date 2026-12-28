@@ -19,7 +19,7 @@ function start() {
 async function readyServer() { for (let n=0; n<100; n++) { try { const response = await fetch(base+'/api/chms/health'); if (response.ok) return } catch {} if (server.exitCode !== null) throw new Error('Isolated Vite server exited'); await new Promise(resolve=>setTimeout(resolve,100)) } throw new Error('Isolated server did not become ready') }
 async function stop() { if (server && server.exitCode === null) { server.kill(); await once(server,'exit') } }
 async function readyPage() { await page.getByRole('combobox',{name:'ChMS role preview',exact:true}).waitFor(); await page.waitForFunction(()=>!document.querySelector('[aria-label="ChMS role preview"]')?.disabled) }
-async function goto(route) { await page.goto(base+route); await readyPage() }
+async function goto(route) { await page.goto(base+route); await readyPage(); await page.locator('.chms-route-loading').waitFor({state:'detached'}) }
 async function role(value) { await readyPage(); const selector=page.getByRole('combobox',{name:'ChMS role preview',exact:true}); if(await selector.inputValue()===value)return; const pending=page.waitForResponse(response=>response.url().endsWith('/api/chms/state') && response.request().headers()['x-om-demo-role'] === value); await selector.selectOption(value); await pending; await readyPage() }
 const button = (name, owner=page) => owner.getByRole('button',{name,exact:true})
 const labelPattern = name => new RegExp('^'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?: \\*)?$')
@@ -125,8 +125,8 @@ try {
   });
   await workflow('08 Submit, triage and priest-schedule a memorial request',async()=>{
     await role('parishioner'); await goto('/orthodox/submit'); const request=await submit('Submit request for review','orthodox.submitRequest',{'Request type':'memorial','Requested date':'2026-11-08','Memorial or preparation names':'Browser fictional departed Anna'}); memorial=request.record.id; persisted.push(['worshipRequests',memorial]);
-    await role('secretary'); await goto('/orthodox'); await button(memorial).click(); await submit('Save administrative triage','orthodox.reviewRequest',{'Administrative triage notes — visible to queue staff, not the household':'Fictional office review'});
-    await role('priest'); await goto('/orthodox'); await button(memorial).click(); await labeled('Processing decision').selectOption('approve'); const approved=await submit('Save priest decision','orthodox.reviewRequest',{'Review reason — clergy decision notes remain priest-only':'Fictional priest authorization','Confirmed date — optional; leave empty for approval only':'2026-11-08'}); assert.equal(approved.record.status,'scheduled'); return {requestId:memorial,status:'scheduled',roles:['parishioner','secretary','priest']}
+    await role('secretary'); await goto('/orthodox'); await page.locator('.worship-item').filter({hasText:memorial}).click(); await submit('Save administrative triage','orthodox.reviewRequest',{'Administrative triage notes — visible to queue staff, not the household':'Fictional office review'});
+    await role('priest'); await goto('/orthodox'); await page.locator('.worship-item').filter({hasText:memorial}).click(); await labeled('Processing decision').selectOption('approve'); const approved=await submit('Save priest decision','orthodox.reviewRequest',{'Review reason — clergy decision notes remain priest-only':'Fictional priest authorization','Confirmed date — optional; leave empty for approval only':'2026-11-08'}); assert.equal(approved.record.status,'scheduled'); return {requestId:memorial,status:'scheduled',roles:['parishioner','secretary','priest']}
   });
   await workflow('09 Compose, preview and explicitly simulate a targeted ministry announcement',async()=>{
     await role('administrator')

@@ -13,7 +13,7 @@
     "format": "oxfmt",
     "test:browser": "node validation/chms-browser.mjs",
     "test:member": "node validation/member-browser.mjs",
-    "test:parish": "node validation/parish-browser.mjs && node validation/welcome-browser.mjs && node validation/events-browser.mjs && node validation/heritage-browser.mjs && node validation/memorial-followup-browser.mjs",
+    "test:parish": "node validation/parish-browser.mjs && node validation/welcome-browser.mjs && node validation/events-browser.mjs && node validation/heritage-browser.mjs && node validation/memorial-followup-browser.mjs && node validation/request-records-browser.mjs",
     "test:operator-ui": "node validation/operator-ui-browser.mjs",
     "test:routes": "node validation/compiled-routes-browser.mjs",
     "test:deployment": "node --test validation/linux-deployment.test.mjs"

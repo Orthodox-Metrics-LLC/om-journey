@@ -14,7 +14,7 @@ const ready = async () => {
   await page.getByRole('combobox', { name: 'ChMS role preview', exact: true }).waitFor()
   await page.waitForFunction(() => !document.querySelector('[aria-label="ChMS role preview"]')?.disabled)
 }
-async function goto(route) { await page.goto(base + route); await ready() }
+async function goto(route) { await page.goto(base + route); await ready(); await page.locator('.chms-route-loading').waitFor({ state: 'detached' }) }
 async function check(name, fn) { await fn(); results.push({ name, pass: true }); console.log('PASS', name) }
 async function capture(name) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: path.join(runtime, name + '.png') }) }
 async function role(value) {

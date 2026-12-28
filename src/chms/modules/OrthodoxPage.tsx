@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
+import RequestRecords from '../heritage/RequestRecords'
+import { RequestQueue } from '../worship/RequestQueue'
 import FamilyReply from '../member/FamilyReply'
 import ConnectMemorial from '../heritage/ConnectMemorial'
 import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
-import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
+import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import type { FieldSpec } from '../ui'
-import { calendarRows, CALENDAR_DISCLAIMER, COUNCIL_POSITIONS, exportCalendar, exportCouncil, exportRequests, REFERENCE_TYPES, REQUEST_STATUSES, REQUEST_TYPES } from './orthodox'
+import { calendarRows, CALENDAR_DISCLAIMER, COUNCIL_POSITIONS, exportCalendar, exportCouncil, REFERENCE_TYPES, REQUEST_TYPES } from './orthodox'
 
 const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase())
 const choices = (values: readonly string[]) => values.map(value => ({ value, label: label(value) }))
@@ -31,11 +33,11 @@ function ReviewRequest({ request }: { request: ChmsRow }) {
     { key: 'notes', label: clergy ? 'Review reason — clergy decision notes remain priest-only' : 'Administrative triage notes — visible to queue staff, not the household', required: true, kind: 'textarea' },
     ...(['approve', 'schedule'].includes(decision) ? [{ key: 'scheduleDate', label: decision === 'schedule' ? 'Confirmed date — required' : 'Confirmed date — optional; leave empty for approval only', type: 'date', required: decision === 'schedule' }] : []),
   ]
-  if (!allowed.length) return <Notice>This request is {label(request.status).toLowerCase()}.{!clergy && !closed.includes(request.status) ? ' Further ecclesiastical processing requires the priest.' : ''}</Notice>
+  if (!allowed.length) return <Notice>This request is {label(request.status).toLowerCase()}.{!clergy && !closed.includes(request.status) ? ' The priest will handle the next step.' : ''}</Notice>
   return <>
-    <p className="chms-intro">{clergy ? 'Choose the next permitted decision. Approval without a confirmed date leaves the request approved, not scheduled.' : 'Record administrative triage or ask for information. Ecclesiastical decisions remain with the priest.'}</p>
+    <p className="chms-intro">{clergy ? 'Add a date when approving to confirm the service in one step.' : 'Review the details for the priest or send a question to the household.'}</p>
     <Field label="Processing decision" kind="select" value={decision} options={choices(allowed)} onChange={event => setDecision(event.target.value)} />
-    <ActionForm key={`${request.id}-${request.status}-${decision}`} title={clergy ? 'Commit a priest review decision' : 'Administer the queue without ecclesiastical approval'} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(decision === 'request_information' ? {question:values.question} : {}), ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={clergy ? 'Save priest decision' : 'Save administrative triage'} />
+    <ActionForm key={`${request.id}-${request.status}-${decision}`} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(decision === 'request_information' ? {question:values.question} : {}), ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={clergy ? 'Save priest decision' : 'Save administrative triage'} />
   </>
 }
 
@@ -56,10 +58,12 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const clergy = context.role === 'priest'
   const queue = ['priest', 'administrator', 'secretary'].includes(context.role) && can(context, 'worship.read')
   const settingsEditor = ['priest', 'administrator'].includes(context.role)
-  const initialView = () => path.includes('reference') ? 'references' : path.includes('council') ? 'council' : path.includes('calendar') || path.includes('settings') ? 'calendar' : path.includes('submit') ? 'submit' : 'requests'
-  const [view, setView] = useState(initialView), [selectedId, setSelected] = useState(''), [councilId, setCouncilId] = useState(''), [search, setSearch] = useState(''), [status, setStatus] = useState(''), [type, setType] = useState(''), [error, setError] = useState('')
+  const current = path.split('/').filter(Boolean)[1] ?? ''
+  const view = current === 'settings' ? 'calendar' : ['references','council','calendar','submit','notifications'].includes(current) ? current : 'requests'
+  const selectedId = view === 'requests' && current !== 'requests' ? current : ''
+  const [councilId, setCouncilId] = useState(''), [error, setError] = useState('')
   const requestDetail = useRef<HTMLElement>(null)
-  useEffect(() => { setView(initialView()); setSelected(path.split('/').filter(Boolean)[1] ?? ''); setCouncilId(''); setSearch(''); setStatus(''); setType(''); setError('') }, [path, context.role])
+  useEffect(() => { setCouncilId(''); setError('') }, [path, context.role])
   useEffect(() => {
     if (view === 'requests' && selectedId) {
       requestDetail.current?.focus({ preventScroll: true })
@@ -76,41 +80,37 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const visibleReferences = profileId ? references.filter(row => row.personId === referenceProfile?.id) : references
   const revocable = visibleReferences.filter(row => row.status === 'linked')
   const council = state.collections.councilMembers
-  const filtered = requests.filter(row => (!status || row.status === status) && (!type || row.type === type) && (!search.trim() || [row.id, row.type, label(row.type), ...(row.names ?? []), nameOf(people.find(person => person.id === row.personId))].join(' ').toLowerCase().includes(search.trim().toLowerCase())))
   const selected = requests.find(row => row.id === selectedId)
   const councilRecord = council.find(row => row.id === councilId)
   const notifications: ChmsRow[] = [...requests.map(record => ({ record, collection: 'worshipRequests' })), ...references.map(record => ({ record, collection: 'sacramentalReferences' }))].flatMap(({ record, collection }) => (record.notifications ?? []).map((notice: any) => ({ ...record, ...notice, recordId: record.id, collection })))
-  const awaitingReview = requests.filter(row => ['submitted', 'triaged', 'information_requested'].includes(row.status)).length
-  const confirmedRequests = requests.filter(row => row.status === 'scheduled').length
-  const linkedReferences = references.filter(row => row.status === 'linked')
   const currentTerms = council.filter(row => row.status === 'active' && row.termStart <= DEMO_DATE && row.termEnd >= DEMO_DATE).length
   const unreadNotices = notifications.filter(row => !row.read).length
-  const hasFilters = Boolean(search.trim() || status || type)
-  const clearFilters = () => { setSearch(''); setStatus(''); setType('') }
-  const changeView = (next: string) => { setView(next); setSelected(''); setError('') }
+  const changeView = (section:string) => go(section === 'requests' ? '/orthodox' : '/orthodox/' + section)
   const sections = [
-    { id: 'requests', title: queue ? 'Parish request queue' : 'My household requests' },
-    { id: 'submit', title: 'Submit request' },
-    { id: 'references', title: 'OM Records references' },
-    { id: 'calendar', title: 'Sample calendar & settings' },
-    { id: 'council', title: 'Parish council' },
-    { id: 'notifications', title: `Local notices (${unreadNotices} unread)` },
+    {id:'requests', title:queue ? 'Requests' : 'My requests'},
+    {id:'references', title:'OM Records'},
+    {id:'calendar', title:'Calendar & settings'},
+    {id:'council', title:'Parish council'},
+    {id:'notifications', title:unreadNotices ? 'Notices ('+unreadNotices+')' : 'Notices'},
   ]
-  const sectionTitle = sections.find(section => section.id === view)?.title
-  if (!can(context, 'worship.read')) return <Notice tone="warning">This workspace requires worship read access. Command authorization is enforced by the parish service.</Notice>
-  return <div key={context.role}>
-    <PageHeader title="Orthodox Faith & Worship" subtitle="Manage parish requests, authorized profile references and the administrative council roster. OM Records remains authoritative for official sacramental records." breadcrumb={<nav className="chms-breadcrumb" aria-label="Breadcrumb"><Link href="/parish">Parish workspace</Link><span aria-hidden="true"> / </span><span aria-current="page">Orthodox Faith & Worship</span></nav>} context={`${clergy ? 'Priest: clergy review and authorized links' : queue ? 'Administrative queue: no independent ecclesiastical decisions' : 'Own-household requests and explicitly family-visible references'} · Fictional local demonstration`} primaryAction={view !== 'submit' ? <Button onClick={() => changeView('submit')}>Submit a parish request</Button> : undefined} secondaryActions={<DownloadButton filename={`orthodox-requests-${DEMO_DATE}.csv`} content={() => exportRequests(filtered)}>Export permitted requests</DownloadButton>} />
-
-    <div className="chms-summary-strip" aria-label="Permitted worship summary">
-      <div className="chms-summary-item"><span>Awaiting review</span><strong>{awaitingReview}</strong><span className="chms-muted">Undecided requests visible to your role</span></div>
-      <div className="chms-summary-item"><span>Confirmed requests</span><strong>{confirmedRequests}</strong><span className="chms-muted">Priest-approved and scheduled</span></div>
-      <div className="chms-summary-item"><span>Authorized references</span><strong>{linkedReferences.length}</strong><span className="chms-muted">Linked identifiers you may view</span></div>
-      <div className="chms-summary-item"><span>Current council terms</span><strong>{currentTerms}</strong><span className="chms-muted">Covering {dateLabel(DEMO_DATE)} in this demonstration</span></div>
-    </div>
-
+  if (!can(context, 'worship.read')) return <Notice tone="warning">Faith & Worship is unavailable for this role.</Notice>
+  return <div key={context.role} className="worship-desk">
+    <header className="worship-bar worship-title">
+      <div><h1>Orthodox Faith &amp; Worship</h1>
+        <p>{clergy ? 'Review requests, confirm services and manage parish records.' :
+          queue ? 'Review new requests and prepare them for clergy.' : 'Follow your family’s requests and confirmed service dates.'}</p>
+      </div>
+      {view !== 'submit' ? <Button onClick={() => changeView('submit')}>Submit a parish request</Button>
+        : <Button tone="secondary" onClick={() => changeView('requests')}>All requests</Button>}
+    </header>
     <nav className="chms-section-tabs" aria-label="Orthodox workspace sections">
-      {sections.map(section => <Button key={section.id} tone={view === section.id ? 'primary' : 'quiet'} aria-pressed={view === section.id} onClick={() => changeView(section.id)}>{section.title}</Button>)}
+      {sections.map(section => <Button key={section.id} tone={view === section.id ? 'primary' : 'quiet'}
+        aria-pressed={view === section.id} onClick={() => changeView(section.id)}>{section.title}</Button>)}
     </nav>
+    <select className="worship-mobile-sections" aria-label="Orthodox workspace sections" value={view} onChange={event => changeView(event.target.value)}>
+      {view === 'submit' && <option value="submit">Submit a parish request</option>}
+      {sections.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
+    </select>
     {error && <Notice tone="danger">{error}</Notice>}
 
     {view === 'submit' && <Grid>
@@ -124,7 +124,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
           { key: 'requestedDate', label: 'Requested date', required: true, type: 'date', defaultValue: DEMO_DATE, help: 'A preference for review, not a confirmed appointment.' },
           { key: 'names', label: 'Memorial or preparation names', kind: 'textarea', help: 'Required for memorial requests. Separate names with commas, semicolons or new lines; at most 50.' },
           { key: 'notes', label: 'Applicant administrative notes', kind: 'textarea', help: 'Visible to your household and authorized queue staff.' },
-        ]} submitLabel="Submit request for review" onSuccess={result => { setSelected(result.record.id); setView('requests') }} />
+        ]} submitLabel="Submit request for review" onSuccess={result => { go('/orthodox/' + result.record.id) }} />
       </Panel>
       <Panel title="Before you submit">
         <Notice>A requested date is not a confirmed appointment. Provide administrative information only, not confession, pastoral-care case details or sacramental registry data. Names and fixtures in this demonstration are fictional.</Notice>
@@ -137,43 +137,21 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
       </Panel>
     </Grid>}
 
+    <RequestQueue active={view === 'requests' && !selectedId} office={queue}/>
     {view === 'requests' && <>
-      <Panel title={queue ? 'Parish request queue' : 'My household requests'} action={<span className="chms-count">{filtered.length} of {requests.length} permitted</span>}>
-        <p className="chms-intro">{queue ? 'Find a request and open its ID to review details, record the next permitted decision or follow its history.' : 'Open a request ID to follow its progress, see a confirmed date or withdraw a request that is still open.'}</p>
-        {!clergy && queue && <Notice title="Clergy boundary">You may triage and request information. Approval, rejection, confirmed scheduling and completion require the priest, including when the administrator has wildcard permissions.</Notice>}
-        <div className="chms-toolbar">
-          <Field label="Search request ID, type, applicant or memorial names" type="search" placeholder="Request ID, applicant or names…" value={search} onChange={event => setSearch(event.target.value)} />
-          <Field label="Workflow status" kind="select" value={status} options={[{ value: '', label: 'All permitted statuses' }, ...choices(REQUEST_STATUSES)]} onChange={event => setStatus(event.target.value)} />
-          <Field label="Request type" kind="select" value={type} options={[{ value: '', label: 'All request types' }, ...choices(REQUEST_TYPES)]} onChange={event => setType(event.target.value)} />
-          {hasFilters && <Button tone="quiet" onClick={clearFilters}>Clear filters</Button>}
-        </div>
-        <p className="chms-inline-note" role="status">Showing {filtered.length} of {requests.length} permitted requests. The request export uses these filters. A requested date is not a confirmed appointment.</p>
-        <DataTable rows={filtered} onSelect={row => setSelected(row.id)} columns={[
-          { key: 'id', label: 'Open request' },
-          { key: 'type', label: 'Type', render: row => label(row.type) },
-          { key: 'personId', label: 'Applicant', render: row => <PersonName id={row.personId} /> },
-          { key: 'requestedDate', label: 'Requested date', render: row => dateLabel(row.requestedDate) },
-          { key: 'scheduleDate', label: 'Confirmed date', render: row => row.scheduleDate ? dateLabel(row.scheduleDate) : <span className="chms-muted">Not confirmed</span> },
-          { key: 'status', label: 'Workflow', render: row => <StatusBadge value={row.status} /> },
-        ]} empty="No requests match your permitted scope and filters." />
-        {!filtered.length && <div className="chms-empty-state">
-          <h3>{hasFilters ? 'Try a broader search' : 'No requests in this view yet'}</h3>
-          <p>{hasFilters ? 'Clear the filters to return to all requests available to your role.' : 'Use Submit a parish request to begin an administrative request. Only records permitted for your role will appear here.'}</p>
-        </div>}
-        {!selected && filtered.length > 0 && <p className="chms-inline-note">Select an Open request ID to view its details and available actions below.</p>}
-      </Panel>
-
-      {selected && <section ref={requestDetail} tabIndex={-1} aria-label={`Request detail ${selected.id}`}>
-        <Panel title={`${label(selected.type)} — ${selected.id}`} action={<StatusBadge value={selected.status} />}>
-          <div className="chms-breadcrumb"><span>{sectionTitle}</span><span aria-hidden="true"> / </span><span>{selected.id}</span></div>
-          <div className="chms-identity"><strong><PersonName id={selected.personId} /></strong><span className="chms-muted">{label(selected.type)} request</span></div>
-          <Actions>
-            <Link href={`/people/${selected.personId}`}>Open applicant profile</Link>
-            <Button tone="quiet" onClick={() => setSelected('')}>Close request detail</Button>
-          </Actions>
-          <div className="chms-summary-strip" aria-label="Request dates">
-            <div className="chms-summary-item"><span>Requested date</span><strong>{dateLabel(selected.requestedDate)}</strong><span className="chms-muted">Applicant preference</span></div>
-            <div className="chms-summary-item"><span>Confirmed date</span><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong><span className="chms-muted">Set through priest approval or scheduling</span></div>
+      {selectedId && !selected && <Notice title="Request unavailable"><Link href="/orthodox">Return to requests</Link></Notice>}
+      {selected && <section ref={requestDetail} className="worship-detail" tabIndex={-1} aria-label={`Request detail ${selected.id}`}>
+        <Panel title={label(selected.type)} action={<StatusBadge value={selected.status}/>}>
+          <div className="worship-bar">
+            <div className="worship-subject">
+              <Link href={'/people/'+selected.personId}><PersonName id={selected.personId}/></Link>
+              <small>{selected.id}</small>
+            </div>
+            <Button tone="quiet" onClick={() => changeView('requests')}>Close request detail</Button>
+          </div>
+          <div className="worship-dates" aria-label="Request dates">
+            <div><small>Requested date</small><strong>{dateLabel(selected.requestedDate)}</strong></div>
+            <div className={selected.scheduleDate ? 'worship-confirmed' : ''}><small>Confirmed date</small><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong></div>
           </div>
           <dl className="chms-definitions">
             <dt>Names</dt><dd>{(selected.names ?? []).join('; ') || 'None supplied'}</dd>
@@ -183,23 +161,27 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
         {selected.correspondence?.length > 0 && <Panel title="Family conversation">
           <FamilyReply key={selected.id} request={selected}/>
         </Panel>}
-        {queue && selected.type === 'memorial' && <ConnectMemorial key={selected.id} request={selected}/>}
+        {clergy && <RequestRecords key={'register-' + selected.id} request={selected}/>}
+        {queue && selected.type === 'memorial' && <ConnectMemorial key={'memorial-' + selected.id} request={selected}/>}
         <div className={queue ? 'chms-grid' : undefined}>
           {queue && <Panel title={clergy ? 'Priest review' : 'Administrative triage'}><ReviewRequest key={`${selected.id}-${selected.status}-${context.role}`} request={selected} /></Panel>}
-          <Panel title="Persisted workflow history">
-            <p className="chms-intro">Saved actions and status transitions. Review notes appear only where your role is authorized to see them.</p>
-            <DataTable rows={(selected.history ?? []).map((entry: any, index: number) => ({ ...selected, ...entry, notes: entry.notes, id: `${selected.id}:history:${index}` }))} columns={[
-              { key: 'decision', label: 'Action', render: row => label(row.decision) },
-              { key: 'from', label: 'From', render: row => row.from ? <StatusBadge value={row.from} /> : '—' },
-              { key: 'to', label: 'To', render: row => row.to ? <StatusBadge value={row.to} /> : '—' },
-              { key: 'notes', label: 'Permitted review notes', render: row => row.notes || '—' },
-            ]} empty="No saved workflow actions are available in this view." />
+          <Panel title="Request history">
+            <ol className="worship-history">
+              {(selected.history ?? []).slice().reverse().map((entry:ChmsRow,index:number) => <li key={index}>
+                <span aria-hidden="true"/>
+                <div><b>{label(entry.decision)}</b>
+                  <small>{dateLabel(entry.at.slice(0,10))} · {label(entry.to)}</small>
+                  {entry.notes && <p>{entry.notes}</p>}
+                </div>
+              </li>)}
+            </ol>
+            {!selected.history?.length && <p>No actions recorded.</p>}
           </Panel>
         </div>
-        {!closed.includes(selected.status) && (clergy || family.some(person => person.id === selected.personId)) && <Panel title="Withdrawal">
+        {!closed.includes(selected.status) && (clergy || family.some(person => person.id === selected.personId)) && <details className="worship-withdraw"><summary>Withdraw request</summary><Panel title="Withdrawal">
           <p className="chms-inline-note">Cancellation closes this request and retains its history. It does not change an external appointment.</p>
           <ActionForm key={selected.id} title="Withdraw this request" action="orthodox.cancelRequest" initialValues={{ id: selected.id }} fields={[{ key: 'notes', label: 'Cancellation reason', required: true, kind: 'textarea' }]} submitLabel="Cancel request, retain history" />
-        </Panel>}
+        </Panel></details>}
       </section>}
     </>}
 
