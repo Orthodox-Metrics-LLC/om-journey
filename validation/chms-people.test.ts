@@ -107,7 +107,7 @@ test('preferences recheck authoritative own family and reject foreign, spoofed a
   const state = fixture()
   assert.equal(person(state,'p129').status,'deceased')
   rejects(() => command(state,'people.preferences',{personId:'p129',directoryVisible:true,emailConsent:true,smsConsent:true},'parishioner'),409)
-  const changed = command(state, 'people.preferences', { personId: 'p249', directoryVisible: true, emailConsent: false, smsConsent: true }, 'parishioner').state
+  const changed = command(state, 'people.preferences', { personId: 'p249', expectedPreferenceVersion: 0, directoryVisible: true, emailConsent: false, smsConsent: true }, 'parishioner').state
   assert.equal(person(changed, 'p249').smsConsent, true)
   rejects(() => command(state, 'people.preferences', { personId: 'p010', directoryVisible: true, emailConsent: true, smsConsent: true }, 'parishioner'), 403)
   rejects(() => peopleModule.commands['people.preferences'].run(state, { ...demoContext('parishioner'), householdId: 'h010' }, { personId: 'p010', directoryVisible: true, emailConsent: true, smsConsent: true }), 403)

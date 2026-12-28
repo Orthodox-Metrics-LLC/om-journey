@@ -70,7 +70,7 @@ test('directory previews reflect eligibility and office-managed contact visibili
   }
   const draft = { ...savedSettings(person), directoryVisible: false, emailConsent: false, smsConsent: true, directoryContactVisible: false }
   const payload = privacyPayload(person, draft, person)
-  assert.deepEqual(payload, { personId: person.id, directoryVisible: false, emailConsent: false, smsConsent: true })
+  assert.deepEqual(payload, { personId: person.id, scope: 'family', expectedPreferenceVersion: 0, directoryVisible: false, emailConsent: false, smsConsent: true })
   const updated = applyCommand(state, modules, member, 'people.preferences', payload, 'private')
   assert.equal(currentMember(updated.state, member, member.personId).directoryContactVisible, person.directoryContactVisible)
   assert.deepEqual(savedSettings(currentMember(updated.state, member, child.id)), savedSettings(child))

@@ -1,3 +1,6 @@
+import { PreferenceForm } from '../member-family/PreferenceForm'
+import { preferenceVersion, PREFERENCES_CHANGED } from './preference-version'
+import { currentPerson, listedMember } from './member-scope'
 import { editableFields, ProfileFields, profileValues } from '../family/ProfileFields'
 import ProfileOverview, { ContactShortcuts } from '../family/ProfileOverview'
 import { householdHints, profileContacts } from '../family/profile-details'
@@ -39,14 +42,40 @@ const identityGroups: PersonFieldGroup[] = [
 const membershipGroup: PersonFieldGroup = { title: 'Parish membership', fields: memberFields.filter(field => !identityFields.some(identity => identity.key === field.key)) }
 // Page-local form layout; fields, payloads and command feedback follow ActionForm's contract.
 function GroupedPersonForm({ groups, title, action, initialValues = {}, submitLabel = 'Save', onSuccess, onSubmit }: Omit<ComponentProps<typeof ActionForm>, 'fields'> & { groups: PersonFieldGroup[] }) {
-  const { state, command, busy } = useChms()
+  const { state, command, busy, refresh } = useChms()
   const fields = groups.flatMap(group => group.fields)
-  const [values, setValues] = useState<Record<string, any>>(() => Object.fromEntries(fields.map(field => [field.key, initialValues[field.key] ?? field.defaultValue ?? ''])))
+  const defaults = () => Object.fromEntries(fields.map(field => [field.key, initialValues[field.key] ?? field.defaultValue ?? '']))
+  const consent = groups.some(group => group.consent)
+  const [original, remember] = useState(() => ({version:initialValues.preferenceVersion ?? 0, values:defaults()}))
+  const [values, setValues] = useState<Record<string, any>>(original.values)
+  const stale = consent && original.version !== (initialValues.preferenceVersion ?? 0)
   const [error, setError] = useState(''), [saved, setSaved] = useState('')
+  if (stale) return <div className="preference-review" role="alert">
+    <strong>The profile or its preferences changed.</strong>
+    <p>Check your edits against the new details before saving. Other changes will be kept.</p>
+    <div><Button onClick={() => {
+      const latest = defaults()
+      const edited = Object.entries(values).filter(([key,value]) => JSON.stringify(value) !== JSON.stringify(original.values[key]))
+      remember({version:initialValues.preferenceVersion ?? 0,values:latest})
+      setValues({...latest,...Object.fromEntries(edited)})
+      setSaved('')
+      setError('Check the latest contact details and consent before you save.')
+    }}>Review updated profile</Button></div>
+  </div>
   return <form className="chms-form" onSubmit={async event => {
     event.preventDefault(); setError(''); setSaved('')
-    try { const result = onSubmit ? await onSubmit(values) : await command(action ?? '', { ...initialValues, ...values }); setSaved(result?.message ?? 'Saved.'); onSuccess?.(result) }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not save this form.') }
+    try {
+      const result = onSubmit ? await onSubmit(consent ? {...values,expectedPreferenceVersion:original.version} : values) :
+        await command(action ?? '', { ...initialValues, ...values })
+      if (consent && result?.record) remember({version:preferenceVersion(result.record),values})
+      setSaved(result?.message ?? 'Saved.')
+      onSuccess?.(result)
+    } catch (reason) {
+      if (consent && reason instanceof Error && reason.message === PREFERENCES_CHANGED) {
+        await refresh().catch(() => {})
+      }
+      setError(reason instanceof Error ? reason.message : 'Could not save this form.')
+    }
   }}>
     {title && <h3>{title}</h3>}
     {groups.map(group => group.consent && (values.status === 'deceased' || initialValues.status === 'deceased')
@@ -98,7 +127,9 @@ function PersonDetail({ person, onClose, fromWelcome }: { person: ChmsRow; onClo
     {nameOf(member)}{hints.has(member.id) && <small>{hints.get(member.id)}</small>}
   </span>
   const followUp = useFollowUpEditor()
-  const preferences = family && person.status !== 'deceased'
+  const leavePreferences = useRef<(() => boolean) | null>(null)
+  const preferences = person.status !== 'deceased' && (staff || family && household?.id === context.householdId &&
+    currentPerson(person) && listedMember(person,household))
   const [section, setSection] = useState('details')
   useEffect(() => {
     if (!preferences && section === 'preferences') setSection('details')
@@ -118,7 +149,7 @@ function PersonDetail({ person, onClose, fromWelcome }: { person: ChmsRow; onClo
           <Button tone="quiet" onClick={onClose}>Close profile</Button>
         </div>
       </div>
-      <div className="chms-section-tabs" role="group" aria-label="Person profile sections"><Actions>{['details', ...(family ? ['family', ...(preferences ? ['preferences'] : []), 'correction'] : []), ...(staff ? ['edit'] : []), ...(links ? ['connected'] : [])].map(id => <Button key={id} tone={section === id ? 'primary' : 'quiet'} aria-pressed={section === id} onClick={() => { if (section !== id && followUp.release()) setSection(id) }}>{id.replace(/^./, ch => ch.toUpperCase())}</Button>)}</Actions></div>
+      <div className="chms-section-tabs" role="group" aria-label="Person profile sections"><Actions>{['details', ...(family ? ['family', ...(preferences ? ['preferences'] : []), 'correction'] : []), ...(staff ? ['edit'] : []), ...(links ? ['connected'] : [])].map(id => <Button key={id} tone={section === id ? 'primary' : 'quiet'} aria-pressed={section === id} onClick={() => { if (section !== id && followUp.release() && (leavePreferences.current?.() ?? true)) setSection(id) }}>{id.replace(/^./, ch => ch.toUpperCase())}</Button>)}</Actions></div>
       {section === 'details' && <>
         <ContactShortcuts contacts={contacts}/>
         {staff && <FollowUp household={household} editor={followUp} self={person.id}/>}
@@ -154,7 +185,10 @@ function PersonDetail({ person, onClose, fromWelcome }: { person: ChmsRow; onClo
         {staff && relationships.some(row => row.status === 'active') && <ActionForm title="End an active relationship, retain its history" action="people.endRelationship" fields={[{ key: 'id', label: 'Active relationship', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...relationships.filter(row => row.status === 'active').map(row => ({ value: row.id, label: `${row.kind}: ${relativeName(row.fromPersonId)} → ${relativeName(row.toPersonId)}` }))] }, { key: 'reason', label: 'Reconciliation reason', required: true, kind: 'textarea' }]} submitLabel="End relationship" />}
         {staff && household && <GroupedPersonForm title="Add a household member" action="people.addPerson" initialValues={{ householdId: household.id }} groups={[...identityGroups, membershipGroup]} submitLabel="Add person to household" />}
       </>}
-      {section === 'preferences' && preferences && <><p className="chms-intro">Directory visibility and communication consent are separate choices. Save only the preferences this person has agreed to.</p><ActionForm key={`prefs-${person.id}-${person.updatedAt}`} title="Directory and communication preferences" initialValues={{ personId: person.id, directoryVisible: String(person.directoryVisible ?? false), emailConsent: String(person.emailConsent ?? false), smsConsent: String(person.smsConsent ?? false) }} fields={[{ key: 'directoryVisible', label: 'Opt into directory name summary', options: yesNo }, { key: 'emailConsent', label: 'Consent to parish email', options: yesNo }, { key: 'smsConsent', label: 'Consent to parish SMS', options: yesNo }]} onSubmit={values => command('people.preferences', { personId: person.id, directoryVisible: values.directoryVisible === 'true', emailConsent: values.emailConsent === 'true', smsConsent: values.smsConsent === 'true' })} submitLabel="Save preferences" /></>}
+      {section === 'preferences' && preferences && <>
+        <p className="chms-intro">Directory visibility and communication consent are separate choices. Save only the preferences this person has agreed to.</p>
+        <PreferenceForm key={person.id} person={person} leave={leavePreferences}/>
+      </>}
       {section === 'correction' && family && <><Notice>Requests do not edit the profile immediately. A different staff reviewer must approve or reject them; only your own submitted requests are returned to non-staff users.</Notice><p className="chms-intro">Change only the fields that need correction and explain why. Unchanged fields are not included in the request.</p><GroupedPersonForm key={`correction-${person.id}`} title="Request a profile correction" initialValues={{ personId: person.id, ...Object.fromEntries(identityFields.map(field => [field.key, person[field.key] ?? ''])) }} groups={[...identityGroups, { title: 'Reason for review', fields: [{ key: 'reason', label: 'Why is a correction needed?', required: true, kind: 'textarea' }] }]} onSubmit={values => {
         const changes = Object.fromEntries(identityFields.filter(field => (values[field.key] ?? '') !== (person[field.key] ?? '')).map(field => [field.key, values[field.key]]))
         return command('people.requestCorrection', { personId: person.id, changes, reason: values.reason })
@@ -163,7 +197,7 @@ function PersonDetail({ person, onClose, fromWelcome }: { person: ChmsRow; onClo
       {section === 'edit' && staff && <><p className="chms-intro">Staff changes save directly to this permitted profile. Check membership, household and consent carefully, then record the reason for your change.</p><GroupedPersonForm key={`edit-${person.id}`} title="Edit person" initialValues={{ ...person, tags: (person.tags ?? []).join(', '), customFields: editableFields(person.customFields), directoryVisible: String(person.directoryVisible ?? false), directoryContactVisible: String(person.directoryContactVisible ?? false), emailConsent: String(person.emailConsent ?? false), smsConsent: String(person.smsConsent ?? false) }} groups={[...identityGroups, { ...membershipGroup, fields: [...membershipGroup.fields, { key: 'householdId', label: 'Household', collection: 'households', required: true }] }, { title: 'Registration details', fields: [{ key: 'tags', label: 'Tags, comma separated' }, { key: 'customFields', label: 'Additional details' }, { key: 'staffNotes', label: 'Staff registration notes', kind: 'textarea' }] }, { title: 'Directory and communication consent', consent: true, description: 'Directory name visibility, contact sharing and each communication channel are independent choices.', fields: [{ key: 'directoryVisible', label: 'Directory opt-in', options: yesNo }, { key: 'directoryContactVisible', label: 'Share email and phone in directory', options: yesNo }, { key: 'emailConsent', label: 'Email consent', options: yesNo }, { key: 'smsConsent', label: 'SMS consent', options: yesNo }] }, { title: 'Change context', fields: [{ key: 'reason', label: 'Change reason' }] }]} onSubmit={values => {
         const payload = Object.fromEntries([...memberFields.map(field => field.key), 'householdId', 'deceasedDate', 'transferParish', 'tags', 'staffNotes', 'reason'].map(key => [key, values[key]]))
         const consent = preferences && values.status !== 'deceased'
-        return command('people.savePerson', { id: person.id, ...payload, customFields: profileValues(values.customFields),
+        return command('people.savePerson', { id: person.id, ...payload, expectedPreferenceVersion:values.expectedPreferenceVersion, customFields: profileValues(values.customFields),
           directoryVisible: consent && values.directoryVisible === 'true', directoryContactVisible: consent && values.directoryContactVisible === 'true',
           emailConsent: consent && values.emailConsent === 'true', smsConsent: consent && values.smsConsent === 'true' })
       }} submitLabel="Save person profile" /><PhotoForm key={`photo-${person.id}`} person={person} /></>}

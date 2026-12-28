@@ -16,7 +16,7 @@ const person = (state:ChmsState, id:string) => state.collections.people.find(row
 const view = (state:ChmsState, context = priest) => browserProjection(projectState(state,modules,context))
 const command = (state:ChmsState, action:string, payload:Record<string,unknown>, context = secretary) =>
   applyCommand(state,modules,context,'orthodox.'+action,payload,'heritage-identity-'+state.revision)
-const memorial = {type:'memorial', personId:'p009', departedPersonId:'p129', names:['Irene'], requestedDate:'2026-11-08'}
+const memorial = {type:'memorial', personId:'p009', expectedHouseholdId:'h009', departedPersonId:'p129', names:['Irene'], requestedDate:'2026-11-08'}
 
 test('clergy choices distinguish same-name adults and children using permitted household hints only', () => {
   const state = view(fixture())
@@ -64,7 +64,7 @@ test('inactive applicants and incomplete rosters cannot receive memorials or cre
   assert.deepEqual(candidates('p129'),['p009'])
   assert.deepEqual(candidates('p172'),['p052']) // current visitor
   for (const extra of [{}, {departedPersonId:'p215'}]) {
-    assert.throws(() => command(state,'submitRequest',{type:'memorial',personId:'p095',names:['Nadia'],requestedDate:'2026-11-08',...extra}), /active household/)
+    assert.throws(() => command(state,'submitRequest',{type:'memorial',personId:'p095',expectedHouseholdId:'h095',names:['Nadia'],requestedDate:'2026-11-08',...extra}), /active household/)
   }
   const home = state.collections.households.find(row => row.id === 'h009')!
   for (const roster of [['p129'],['p009'],[],null,'p009']) {
@@ -96,7 +96,8 @@ test('losing eligibility prevents a stale decision, family question, new connect
   const visits = scheduledVisits(scheduled.state,secretary,memorial.requestedDate,readRemembrance(view(scheduled.state,secretary),secretary).entries)
   assert.equal(visits.stops.length,0)
   assert.ok(visits.unresolved.some(item => item.request.id === row.id))
-  const {departedPersonId,...unlinked} = memorial
+  const {departedPersonId,expectedHouseholdId,...unlinked} = memorial
+  assert.equal(expectedHouseholdId,demoContext('parishioner').householdId)
   const received = command(fixture(),'submitRequest',unlinked,demoContext('parishioner'))
   change(received.state)
   assert.throws(() => command(received.state,'connectMemorial',{id:received.result.record!.id,departedPersonId,expectedDate:memorial.requestedDate,expectedHistoryLength:received.result.record!.history.length}),/current adult/)

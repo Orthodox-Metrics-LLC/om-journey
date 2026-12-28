@@ -1,3 +1,5 @@
+import { PreferenceForm } from '../member-family/PreferenceForm'
+import { portalIdentity } from '../modules/portal'
 import { useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
@@ -130,28 +132,11 @@ export function Templates({ compose }: { compose: (start: Start) => void }) {
 
 export function Preferences() {
   const { state, context } = useChms()
-  const person = state.collections.people.find(row => row.id === context.personId && row.householdId === context.householdId)
-  if (!person || person.status === 'deceased') return <Notice tone="warning">Your parish profile is unavailable. Ask the office to verify your household.</Notice>
-  return <Consent key={person.id} person={person}/>
-}
-function Consent({ person }: { person: ChmsRow }) {
-  const { run, error, busy } = useAction()
-  const [email, allowEmail] = useState(person.emailConsent === true)
-  const [sms, allowText] = useState(person.smsConsent === true)
-  const options = [{ value:'false', label:'Opt out' }, { value:'true', label:'Opt in' }]
-  const dirty = email !== (person.emailConsent === true) || sms !== (person.smsConsent === true)
-  useUnsaved(dirty, busy)
+  let person: ChmsRow
+  try { person = portalIdentity(state,context).person }
+  catch { return <Notice tone="warning">Your parish profile is unavailable. Ask the office to verify your household.</Notice> }
   return <Panel title={'Preferences for ' + nameOf(person)} className="cd-consent">
     <p>Email and text preferences apply to future messages. Parish posts stay available in the app. Existing history and directory settings stay unchanged.</p>
-    <form onSubmit={event => { event.preventDefault(); void run('people.preferences', { personId: person.id, directoryVisible: person.directoryVisible === true, emailConsent: email, smsConsent: sms }) }}>
-      <div className="cd-pair">
-        <Field label="Consent to parish email/newsletters" kind="select" options={options} value={String(email)} disabled={busy}
-          onChange={e => allowEmail(e.target.value === 'true')} help={person.email || 'No email on file'}/>
-        <Field label="Consent to parish SMS" kind="select" options={options} value={String(sms)} disabled={busy}
-          onChange={e => allowText(e.target.value === 'true')} help={person.phone || 'No phone on file'}/>
-      </div>
-      {error && <Notice tone="danger">{error}</Notice>}
-      <div className="cd-buttons"><Button type="submit" disabled={!dirty} busy={busy}>Save communication consent</Button></div>
-    </form>
+    <PreferenceForm key={person.id} person={person} messages/>
   </Panel>
 }

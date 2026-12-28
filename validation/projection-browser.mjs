@@ -124,7 +124,7 @@ try {
   const delayed = await hold('command')
   const write = command(staff, 'orthodox.saveSettings', { calendar: 'new', jurisdiction: 'Sample' })
   const written = await delayed.revision
-  await command(member, 'people.preferences', { personId: 'p009', directoryVisible: false, emailConsent: false, smsConsent: false })
+  await command(member, 'people.preferences', { personId: 'p009', expectedPreferenceVersion: 0, directoryVisible: false, emailConsent: false, smsConsent: false })
   await refresh()
   await staff.waitForFunction(rev => window.view.revision === rev, written + 1)
   delayed.release()

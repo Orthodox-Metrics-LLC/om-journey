@@ -1,3 +1,4 @@
+import { affectsPreferences, preferenceVersion, PREFERENCES_CHANGED } from './preference-version'
 import { currentPerson, listedMember } from './member-scope'
 import { inspectMerge, requireApprovedPair } from './merge-review'
 import { addWelcomeTask, checkContact, checkFields, checkReview, retireWelcomeTask, updateWelcomeTask } from '../family/welcome'
@@ -14,8 +15,8 @@ const profileFields = ['firstName', 'lastName', 'email', 'phone', 'ecclesiastica
 const correctionFields = ['firstName', 'lastName', 'email', 'phone', 'ecclesiasticalName', 'baptismalName', 'birthDate', 'address', 'photoDataUrl']
 function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
 function scope(state: ChmsState, context: ChmsContext, capability: string) { if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403); requireCapability(context, capability) }
-function own(state: ChmsState, context: ChmsContext, person: ChmsRow) {
-  if (can(context, 'people.manage')) return
+function own(state: ChmsState, context: ChmsContext, person: ChmsRow, personal = false) {
+  if (!personal && can(context, 'people.manage')) return
   const actor = findRow(state, 'people', context.personId, context)
   const home = rows(state, 'households', context).find(row => row.id === context.householdId)
   if (!currentPerson(actor) || !listedMember(actor, home) || home?.status !== undefined && home.status !== 'active') {
@@ -121,6 +122,7 @@ function save(state: ChmsState, context: ChmsContext, id: unknown, fields: Recor
     touch(oldHousehold); touch(newHousehold)
   }
   const priorStatus = person.status
+  if (affectsPreferences(person, normalized)) normalized.preferenceVersion = preferenceVersion(person) + 1
   updateRow(state, 'people', person.id, normalized, context)
   if (priorStatus !== person.status) history(state, context, person, priorStatus, reason)
   if (person.status === 'deceased' && priorStatus !== 'deceased') for (const relation of rows(state, 'relationships', context)) if (relation.kind === 'spouse' && relation.status === 'active' && [relation.fromPersonId, relation.toPersonId].includes(person.id)) { relation.status = 'inactive'; relation.endedDate = person.deceasedDate; relation.endReason = reason; touch(relation) }
@@ -211,7 +213,7 @@ export function peopleProjection(state: ChmsState, context: ChmsContext): Partia
   const donors = new Set<string>()
   if (context.role === 'treasurer') for (const name of ['contributions', 'pledges', 'recurringGifts'] as const) for (const row of rows(state, name, context)) if (row.personId) donors.add(row.personId)
   const people = rows(state, 'people', context).flatMap(person => {
-    if (family.has(person.id)) return [{ ...pick(person, profileFields.filter(key => !['staffNotes'].includes(key))), projection: 'family' }]
+    if (family.has(person.id)) return [{ ...pick(person, [...profileFields.filter(key => key !== 'staffNotes'), 'preferenceVersion']), projection: 'family' }]
     if (donors.has(person.id) || context.role === 'treasurer' && confirmedAdult(person) && ['active', 'visitor', 'catechumen'].includes(person.status)) return [{ ...pick(person, ['firstName', 'lastName', 'email', 'phone', 'householdId']), projection: 'donor_contact' }]
     if (can(context, 'people.directory') && person.directoryVisible === true && confirmedAdult(person) && person.status === 'active') return [{ ...pick(person, ['firstName', 'lastName', 'ecclesiasticalName', ...(person.directoryContactVisible === true ? ['email', 'phone'] : [])]), projection: 'directory' }]
     return []
@@ -261,6 +263,32 @@ function insertMembers(state: ChmsState, context: ChmsContext, household: ChmsRo
     relationship(state, context, person.id, added.id, member.kind)
     return added.id
   })
+}
+
+function checkPreferenceVersion(person: ChmsRow, expected: unknown, replay = false) {
+  if (typeof expected !== 'number' || !Number.isSafeInteger(expected) || expected < 0 ||
+      expected + Number(replay) !== preferenceVersion(person)) fail(PREFERENCES_CHANGED, 409)
+}
+
+function preferences(state: ChmsState, context: ChmsContext, payload: Record<string, any>, replay: boolean) {
+  scope(state, context, 'portal.self')
+  const person = reference(state, 'people', payload.personId, context)!
+  const personal = payload.scope === 'family' || payload.scope === 'messages'
+  own(state, context, person, personal)
+  if (payload.scope === 'messages' && person.id !== context.personId) fail('Choose your own message preferences.', 403)
+  if (person.status === 'deceased') fail('Communication preferences are unavailable for a departed family member.', 409)
+  if (payload.scope !== undefined && !personal && payload.scope !== 'profile') fail('Choose a valid preference view.')
+  const fields = {
+    ...(payload.scope !== 'messages' && {directoryVisible: boolean(payload.directoryVisible, 'Directory visibility')}),
+    emailConsent: boolean(payload.emailConsent, 'Email consent'),
+    smsConsent: boolean(payload.smsConsent, 'SMS consent'),
+  }
+  const allowed = ['personId','scope','expectedPreferenceVersion',...Object.keys(fields)]
+  if (Object.keys(payload).some(key => !allowed.includes(key))) fail('Only the preferences shown in this view may be saved.')
+  checkPreferenceVersion(person, payload.expectedPreferenceVersion, replay)
+  if (!replay) updateRow(state, 'people', person.id, { ...fields, preferenceVersion: preferenceVersion(person) + 1 }, context)
+  // No previous contact, name or values need to be copied into audit or receipts.
+  return { message: payload.scope === 'messages' ? 'Communication preferences saved.' : 'Directory and communication preferences saved.', ids: [person.id] }
 }
 
 export const peopleModule: DomainModule = {
@@ -316,7 +344,10 @@ export const peopleModule: DomainModule = {
     } },
     'people.savePerson': { capability: 'people.manage', run(state, context, payload) {
       scope(state, context, 'people.manage'); requireCapability(context, 'people.manage')
-      const { id, reason: reasonValue, ...fields } = payload
+      const { id, reason: reasonValue, expectedPreferenceVersion, ...fields } = payload
+      if (Object.hasOwn(payload, 'expectedPreferenceVersion')) {
+        checkPreferenceVersion(reference(state, 'people', id, context)!, expectedPreferenceVersion)
+      }
       const reason = text(reasonValue, 'Change reason', false, 500) || 'Staff profile update'
       const person = save(state, context, id, fields, reason)
       return { message: 'Person profile saved.', record: person }
@@ -390,6 +421,7 @@ export const peopleModule: DomainModule = {
       target.tags = [...(target.tags ?? []), ...review.addedTags]
       target.history = [...(target.history ?? []), { at: DEMO_NOW, action: 'approved_merge', mergedFromId: source.id, sourceName: `${source.firstName} ${source.lastName}`, actorId: context.actorId, reason }]
       // Keep target contact fields and consent; merging never silently broadens consent.
+      target.preferenceVersion = preferenceVersion(target) + 1
       touch(target); touch(sourceHousehold); touch(targetHousehold)
       state.collections.people = state.collections.people.filter(person => person.id !== source.id || person.tenantId !== context.tenantId)
       return { message: `Approved merge completed; ${rewritten} person references rewritten. Target profile and consent retained.`, record: target, ids: [source.id, target.id], rewrittenReferences: rewritten }
@@ -419,13 +451,10 @@ export const peopleModule: DomainModule = {
       updateRow(state, 'corrections', record.id, { status: payload.decision === 'approve' ? 'approved' : 'rejected', reviewedBy: context.actorId, reviewedAt: DEMO_NOW, reviewReason: reason }, context)
       return { message: `Correction ${record.status}.`, record, ids: [record.id, record.personId] }
     } },
-    'people.preferences': { capability: 'portal.self', run(state, context, payload) {
-      scope(state, context, 'portal.self')
-      const person = reference(state, 'people', payload.personId, context)!; own(state, context, person)
-      if (person.status === 'deceased') fail('Communication preferences are unavailable for a departed family member.',409)
-      const fields = { directoryVisible: boolean(payload.directoryVisible, 'Directory visibility'), emailConsent: boolean(payload.emailConsent, 'Email consent'), smsConsent: boolean(payload.smsConsent, 'SMS consent') }
-      updateRow(state, 'people', person.id, fields, context)
-      return { message: 'Directory and communication preferences saved.', record: pick(person, ['firstName', 'lastName', 'directoryVisible', 'emailConsent', 'smsConsent']) }
-    } },
+    'people.preferences': {
+      capability: 'portal.self',
+      run: (state, context, payload) => preferences(state, context, payload, false),
+      replay: (state, context, payload) => preferences(state, context, payload, true),
+    },
   },
 }

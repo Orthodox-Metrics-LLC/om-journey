@@ -63,6 +63,7 @@ export default function MemberFamily() {
   const [selected, select] = useState(context.personId)
   const [editor, setEditor] = useState<{ mode: EditorMode; memberId: string } | null>(null)
   const [success, setSuccess] = useState('')
+  const [privacyClosed, setPrivacyClosed] = useState(false)
   const profile = useRef<HTMLElement>(null)
   const profileId = useId()
   const receipt = useRef<HTMLParagraphElement>(null)
@@ -74,9 +75,17 @@ export default function MemberFamily() {
   const person = people.find(row => row.id === selected) || people.find(row => row.id === context.personId)!
   const note = memberNote(person, context.personId, state.collections.relationships)
   const departed = person.status === 'deceased'
+  useEffect(() => {
+    if (editor?.mode !== 'privacy' || (editor.memberId === person.id && !departed)) return
+    setEditor(null)
+    select(person.id)
+    setPrivacyClosed(true)
+    profile.current?.focus()
+  }, [editor, person.id, departed])
   const pending = corrections.filter(row => row.personId === person.id && row.status === 'pending')
   const directory = directoryStatus(person, person.directoryVisible === true)
   function choose(memberId: string) {
+    setPrivacyClosed(false)
     setSuccess('')
     select(memberId)
     // Keep the selected profile within reach even for a long roster on a phone.
@@ -86,6 +95,7 @@ export default function MemberFamily() {
     }
   }
   function open(mode: EditorMode) {
+    setPrivacyClosed(false)
     setSuccess('')
     setEditor({ mode, memberId: person.id })
   }
@@ -117,7 +127,8 @@ export default function MemberFamily() {
           <Button tone={departed ? 'secondary' : 'primary'} onClick={() => open('correction')} disabled={busy} aria-haspopup="dialog" icon={<ChmsIcon name="forms"/>}>Request a correction</Button>
           {!departed && <Button tone="secondary" onClick={() => open('privacy')} disabled={busy} aria-haspopup="dialog">Privacy settings</Button>}
         </div>
-        <div role="status">{success && <p className="mf-saved" tabIndex={-1} ref={receipt}><ChmsIcon name="check"/>{success}</p>}</div>
+        {privacyClosed && <p role="alert" className="mf-pending">Privacy settings closed because that profile is no longer available for changes.</p>}
+        <div role="status">{success && person.id === selected && <p className="mf-saved" tabIndex={-1} ref={receipt}><ChmsIcon name="check"/>{success}</p>}</div>
         {!success && pending.length > 0 && <p className="mf-pending">
           {pending.length === 1 ? '1 correction is' : pending.length + ' corrections are'} awaiting review. The details below are still on file.
         </p>}

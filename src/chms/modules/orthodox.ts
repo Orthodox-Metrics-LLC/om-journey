@@ -203,14 +203,12 @@ export const orthodoxModule: DomainModule = {
       }
       if (['deceased', 'transferred'].includes(person.status)) fail('Requests require a living parish-connected applicant. Enter memorial names separately.')
       if (!queue(context) && 'expectedHouseholdId' in payload) fail('Only parish staff can use the office applicant review.',403)
-      if (queue(context)) {
-        if (payload.expectedHouseholdId !== person.householdId ||
-          !requestMember(person,reference(state,'households',person.householdId,context))) {
-          fail('This applicant’s household changed. Check the current roster before submitting.',409)
-        }
+      if (queue(context) && payload.expectedHouseholdId !== person.householdId) {
+        fail('This applicant’s household changed. Check the current roster before submitting.',409)
       }
-      if (payload.type === 'memorial' && !requestMember(person, reference(state, 'households', person.householdId, context))) {
-        fail('Choose a current applicant on an active household roster to receive the memorial request.', 409)
+      if ((queue(context) || payload.type === 'memorial') &&
+          !requestMember(person, reference(state, 'households', person.householdId, context))) {
+        fail('Choose a current applicant on an active household roster to receive the request.', 409)
       }
       const requestedDate = businessDate(payload.requestedDate, 'Requested date')
       if (requestedDate < DEMO_DATE) fail('Requested date cannot precede the demo business date.')

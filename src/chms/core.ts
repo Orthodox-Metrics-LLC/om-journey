@@ -19,7 +19,12 @@ export interface ChmsContext { tenantId: string; actorId: string; role: ChmsRole
 export interface ChmsAudit { id: string; tenantId: string; actorId: string; role: ChmsRole; action: string; recordIds: string[]; at: string; summary: string }
 export interface CommandResult { message: string; record?: ChmsRow; ids?: string[]; [key: string]: any }
 export interface ChmsState { schemaVersion: 1; tenantId: string; revision: number; collections: Collections; audit: ChmsAudit[]; receipts: Record<string, { actorId: string; action: string; fingerprint: string; result: CommandResult }>; settings: { parishName: string; jurisdiction: string; calendar: 'new' | 'old'; timezone: string; demo: true; [key: string]: any } }
-export interface CommandDefinition { capability: string; run: (state: ChmsState, context: ChmsContext, payload: Record<string, any>) => CommandResult }
+export interface CommandDefinition {
+  capability: string
+  run: (state: ChmsState, context: ChmsContext, payload: Record<string, any>) => CommandResult
+  // Revalidate a private receipt without applying a second write.
+  replay?: (state: ChmsState, context: ChmsContext, payload: Record<string, any>) => CommandResult
+}
 export interface DomainModule { id: string; collections: CollectionName[]; seed: () => Partial<Collections>; commands: Record<string, CommandDefinition>; project: (state: ChmsState, context: ChmsContext) => Partial<Collections> }
 export class ChmsError extends Error { constructor(public status: number, message: string) { super(message); this.name = 'ChmsError' } }
 const grants: Record<ChmsRole, string[]> = {
@@ -91,6 +96,7 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
     return { state: source, result: definition.run(source, context, payload) }
   }
   if (prior) {
+    if (definition.replay) return { state: source, result: definition.replay(source, context, payload) }
     // A saved response may predate a household transfer or a staff reassignment.
     // Recheck private workflow receipts against the current role projection.
     if (action.startsWith('workflows.')) {
@@ -155,6 +161,10 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const offers = new Set(result.collections.ministryApplications.map(row => row.id))
   const volunteers = new Set(result.collections.volunteers.map(row => row.id))
   result.audit = result.audit.flatMap(entry => {
+    // A former family member may still appear as a directory or donor contact.
+    // That is insufficient to expose their private preference activity.
+    if (entry.action === 'people.preferences' && !can(context, 'people.read') &&
+        !result.collections.people.some(person => person.projection === 'family' && person.id === entry.recordIds[0])) return []
     if (entry.action === 'ministries.apply' || entry.action === 'ministries.reviewApplication') {
       // Approval can now link an application to both a roster entry and
       // a pending duty. A later change of leadership or event visibility

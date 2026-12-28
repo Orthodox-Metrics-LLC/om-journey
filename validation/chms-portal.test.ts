@@ -128,7 +128,7 @@ test('family corrections are persistent delegated requests, idempotent, scoped a
 })
 
 test('preferences persist booleans through owner service and cannot elevate member access', () => {
-  const state = fixture(), payload = { personId: 'p009', directoryVisible: true, emailConsent: true, smsConsent: false }
+  const state = fixture(), payload = { personId: 'p009', expectedPreferenceVersion: 0, directoryVisible: true, emailConsent: true, smsConsent: false }
   const result = applyCommand(state, [peopleModule, portalModule], member, 'people.preferences', payload, 'portal-preferences')
   assert.equal(result.state.collections.people[0].directoryVisible, true)
   assert.equal(result.state.collections.people[0].emailConsent, true)

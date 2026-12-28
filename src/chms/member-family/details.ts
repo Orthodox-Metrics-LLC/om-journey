@@ -1,5 +1,6 @@
 import type { ChmsContext, ChmsRow, ChmsState } from '../core'
 import { confirmedAdult } from '../modules/people'
+import { preferenceVersion, PREFERENCES_CHANGED, samePreferences } from '../modules/preference-version'
 import { portalIdentity } from '../modules/portal'
 
 export const sections = ['Contact details', 'Name & birth date', 'Parish names'] as const
@@ -84,12 +85,23 @@ export function correctionPayload(person: ChmsRow, draft: Draft, reason: string,
   return { personId: person.id, changes: Object.fromEntries(changes.map(row => [row.key, row.after])), reason: reason.trim() }
 }
 
-export function privacyPayload(person: ChmsRow, settings: Settings, current: ChmsRow) {
+export type PreferenceScope = 'family' | 'profile' | 'messages'
+
+export function privacyPayload(person: ChmsRow, settings: Settings, current: ChmsRow, scope: PreferenceScope = 'family') {
   if (current.status === 'deceased') throw new Error('Communication preferences are unavailable for a departed family member.')
-  if (person.id !== current.id || [...preferences.map(field => field.key), 'directoryContactVisible', 'status', 'birthDate'].some(key => current[key] !== person[key])) {
-    throw new Error('These settings changed while you were editing. Close this draft and check the latest preferences.')
-  }
-  return { personId: person.id, ...savedSettings({ ...person, ...settings }) }
+  if (!samePreferences(person, current)) throw new Error(PREFERENCES_CHANGED)
+  const {directoryVisible,emailConsent,smsConsent} = savedSettings({...person,...settings})
+  return { personId: person.id, scope, expectedPreferenceVersion: preferenceVersion(person),
+    ...(scope !== 'messages' && {directoryVisible}), emailConsent, smsConsent }
+}
+
+// An untouched choice belongs to the current profile, even if it changed while
+// editing. Showing this proposal is not authorization to save it.
+export function reviewPreferences(person: ChmsRow, settings: Settings, current: ChmsRow) {
+  const before = savedSettings(person)
+  const next = savedSettings(current)
+  for (const {key} of preferences) if (before[key] !== settings[key]) next[key] = settings[key]
+  return next
 }
 
 export function dateLabel(date: string) {
