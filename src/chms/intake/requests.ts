@@ -9,7 +9,7 @@ export const terminal = (row: ChmsRow) => !open(row) && row.status !== 'approved
 export const ownRequest = (context: ChmsContext, row: ChmsRow) =>
   row.requesterPersonId === context.personId && (!row.requesterActorId || row.requesterActorId === context.actorId)
 export const independentReview = (context: ChmsContext, row: ChmsRow) =>
-  ['stewardship', 'reimbursement', 'memorial', 'baptism-wedding'].includes(row.formType) &&
+  ['stewardship', 'reimbursement', 'memorial', 'baptism-wedding', 'sunday-school'].includes(row.formType) &&
   (row.personId === context.personId || row.requesterPersonId === context.personId)
 
 export function handoffFor(row: ChmsRow) {

@@ -43,6 +43,6 @@
   .mr-editor .omj-button { white-space:normal; width:100%; }
   .mr-services { padding:13px; }
 }
-@media print { .mr-services { display:none !important; } }
+@media print { .mr-services,.mr-editor { display:none !important; } }
 
 .mr-service-request h2,.mr-service-request select { scroll-margin-top:118px; }

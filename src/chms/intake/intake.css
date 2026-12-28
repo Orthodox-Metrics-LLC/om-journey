@@ -183,3 +183,10 @@
   .iq-match { gap:2px 8px; }
   .iq-jump { min-height:44px; }
 }
+
+.iq-care { margin-top:12px; padding:0 14px; background:var(--iq-warm); border-radius:10px; }
+.iq-care summary { padding:13px 0; color:var(--parish-link); font-weight:600; }
+.iq-care small { margin-bottom:8px; }
+@media print {
+  .intake-desk :is(.iq-care, [data-private=true], form) { display:none !important; }
+}

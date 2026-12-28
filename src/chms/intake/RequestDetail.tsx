@@ -5,6 +5,7 @@ import { can, type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel, PersonName, StatusBadge } from '../ui'
 import { workflowAnswer, workflowAssigneeRoles, workflowCanManage, workflowStaffAccess, type WorkflowField } from '../modules/workflows'
 import { useIntake } from './actions'
+import { careField, privateIntake } from './privacy'
 import { handoffFor, independentReview, label, nextAction, open, ownRequest, relatedRecords, roleLabel, terminal } from './requests'
 
 function Answers({ record }: { record: ChmsRow }) {
@@ -24,9 +25,19 @@ function Answers({ record }: { record: ChmsRow }) {
     }
     return workflowAnswer(field, value)
   }
+  const ordinary = schema.filter(field => !careField(field.key))
+  const care = schema.filter(field => careField(field.key) && Object.hasOwn(record.data, field.key))
+  const render = (fields: WorkflowField[]) => <dl className="iq-answers">{fields.map(field =>
+    <div key={field.key}><dt>{field.label}</dt><dd>{answer(field)}</dd></div>)}</dl>
   return <Panel title="Submitted answers" action={<span className="chms-count">Form version {record.formVersion}</span>}>
-    <dl className="iq-answers">{schema.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{answer(field)}</dd></div>)}</dl>
-    {!schema.length && <p>No questions are available for this version.</p>}
+    {render(ordinary)}
+    {!!care.length && <details className="iq-care">
+      <summary>Private care details</summary>
+      <small>For authorized care only. Keep these details out of notes, messages and reports.</small>
+      {render(care)}
+    </details>}
+    {record.careRestricted && <small>Private care details are restricted. Ask the parish office for assistance.</small>}
+    {!schema.length && !record.careRestricted && <p>No questions are available for this version.</p>}
   </Panel>
 }
 
@@ -77,7 +88,9 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const access = can(context, handoff.capability)
   const assign = manager && !['ministry_leader','maintenance'].includes(context.role)
   const matches = approved ? relatedRecords(state, context, record) : []
-  const [assignment, setAssignment] = useState(record.assigneeRole)
+  const assignees = workflowAssigneeRoles(record.formType)
+  const outdated = !assignees.includes(record.assigneeRole)
+  const [assignment, setAssignment] = useState(outdated ? '' : record.assigneeRole)
   const [decision, setDecision] = useState<string>(defaultDecision)
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState({ requester: '', staff: '' })
@@ -97,7 +110,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
     target?.scrollIntoView({ block:'start' })
   }
   const hasNote = !!(notes.staff || notes.requester)
-  const changedAssignment = assignment !== record.assigneeRole
+  const changedAssignment = !!assignment && assignment !== record.assigneeRole
   const dirty = !terminal(record) && (hasNote || !!(reason || withdrawal || completion || related) || changedAssignment || decision !== defaultDecision)
   const { busy, error, save } = useIntake(dirty)
   const [initialStatus] = useState(record.status)
@@ -145,7 +158,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
           : <strong>{nextAction(context,record)}</strong>}</div>
       </div>
       {requester && <div className="iq-linked"><Link href="/my-parish/requests">My parish requests →</Link></div>}
-      {record.reviewDecision && <div className="iq-result"><strong>{record.reviewDecision === 'answer' ? 'Parish office reply' : record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
+      {record.reviewDecision && <div className="iq-result" data-private={privateIntake(record)}><strong>{record.reviewDecision === 'answer' ? 'Parish office reply' : record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
         <p>{record.reviewReason}</p></div>}
       {record.relatedRecordId && <div className="iq-row iq-linked">
         <span>Linked record · <strong>{record.relatedRecordId}</strong></span>
@@ -154,7 +167,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
       </div>}
     </section>
     {error && <Notice tone="danger">{error}</Notice>}
-    <div className="iq-details" data-closed={terminal(record)} data-approved={approved}>
+    <div className="iq-details" data-private={privateIntake(record)} data-closed={terminal(record)} data-approved={approved}>
       <div className="iq-answers-column">
         <Answers record={record}/>
         {manager && review && assign && <Panel title="Staff assignment">
@@ -162,7 +175,9 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
             event.preventDefault()
             await save('workflows.assign', { id, assigneeRole: assignment })
           }}>
-            <Field label="Assign staff role" kind="select" required value={assignment} options={workflowAssigneeRoles(record.formType).map(value => ({ value, label: roleLabel(value) }))}
+            {outdated && <Notice>The previous assignment no longer has access. Choose an authorized reviewer.</Notice>}
+            <Field label="Assign staff role" kind="select" required value={assignment} options={[
+              ...(outdated ? [{ value:'',label:'Choose a reviewer' }] : []), ...assignees.map(value => ({ value, label:roleLabel(value) }))]}
               onChange={event => setAssignment(event.target.value)} disabled={busy}/>
             {record.status === 'in_review' && <small>Saving changes the status from In review to Assigned.</small>}
             <Button type="submit" tone="secondary" busy={busy}>Save assignment</Button>

@@ -1,3 +1,4 @@
+import { privateIntake } from './intake/privacy'
 import { formatUsdCents, centsToDecimal } from '../domain/money'
 // Local demo service contract. Production identity must come from Keycloak/OM,
 // never from the role-preview controls used by this fictional demonstration.
@@ -69,7 +70,26 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
   if (!commandId || commandId.length > 180) throw new ChmsError(400, 'A valid command identifier is required.')
   const fingerprint = JSON.stringify(payload)
   const prior = source.receipts[commandId]
-  if (prior) { if (prior.actorId !== context.actorId || prior.action !== action || prior.fingerprint !== fingerprint) throw new ChmsError(409, 'This command identifier was already used for another action.'); return { state: source, result: structuredClone(prior.result) } }
+  if (prior) {
+    if (prior.actorId !== context.actorId || prior.action !== action || prior.fingerprint !== fingerprint) {
+      throw new ChmsError(409, 'This command identifier was already used for another action.')
+    }
+    // A saved response may predate a household transfer or a staff reassignment.
+    // Recheck private workflow receipts against the current role projection.
+    if (action.startsWith('workflows.')) {
+      const saved = prior.result.record
+      const id = action === 'workflows.submit' ? saved?.id ?? prior.result.ids?.[0] : payload.id
+      const original = source.collections.submissions.find(row => row.id === id)
+      if (original && privateIntake(original) || saved && privateIntake(saved)) {
+        const workflow = modules.find(module => module.collections.includes('submissions'))
+        const visible = workflow?.project(source, context).submissions?.find(row => row.id === id)
+        if (!visible) throw new ChmsError(403, 'This request is no longer available.')
+        return { state: source, result: { message:'This request was already saved.', ids:[visible.id, visible.workflowRunId],
+          ...(saved ? { record:structuredClone(visible) } : {}) } }
+      }
+    }
+    return { state: source, result: structuredClone(prior.result) }
+  }
   const state = structuredClone(source)
   const result = definition.run(state, context, payload)
   for (const name of COLLECTION_NAMES) {
@@ -86,5 +106,16 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const clergyReferenceIds = new Set(state.collections.sacramentalReferences.map(row => row.id))
   const result = { ...state, collections: emptyCollections(), receipts: {}, audit: state.audit.filter(row => !(context.role !== 'priest' && (row.action === 'orthodox.linkReference' || row.action === 'orthodox.revokeReference' || row.recordIds.some(id => clergyReferenceIds.has(id))))).filter(row => row.actorId === context.actorId || context.role === 'administrator' || (row.action.startsWith('people.') && can(context, 'people.read')) || (row.action.startsWith('giving.') && can(context, 'giving.read')) || (row.action.startsWith('finance.') && can(context, 'finance.read')) || (row.action.startsWith('orthodox.') && context.role === 'priest')) }
   for (const module of modules) { const projection = module.project(state, context); for (const name of module.collections) result.collections[name] = (projection[name] ?? []).filter(row => row.tenantId === context.tenantId) }
+  // Legacy free text must not reappear in activity logs or downloaded reports.
+  // Retain the durable audit itself. Only its projected copy is filtered.
+  const restricted = new Set(state.collections.submissions.filter(privateIntake).flatMap(row => [row.id, row.workflowRunId]))
+  if (restricted.size) {
+    const visible = new Set(result.collections.submissions.flatMap(row => [row.id, row.workflowRunId]))
+    result.audit = result.audit.flatMap(entry => {
+      if (!entry.action.startsWith('workflows.') || !entry.recordIds.some(id => restricted.has(id))) return [entry]
+      if (entry.recordIds.some(id => restricted.has(id) && !visible.has(id))) return []
+      return [{ ...entry, summary:'Private parish request updated.' }]
+    })
+  }
   return structuredClone(result)
 }

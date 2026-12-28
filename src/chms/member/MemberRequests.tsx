@@ -6,6 +6,7 @@ import { REQUEST_TYPES } from '../modules/orthodox'
 import { portalRequestPayload, portalSummary } from '../modules/portal'
 import { formatParishDate } from '../../domain/dates'
 import MemberForms from './MemberForms'
+import { privateIntake } from '../intake/privacy'
 import { dateForForm, dateForService } from './request-history'
 import './requests.css'
 import { dayText } from '../modules/event-calendar'
@@ -136,7 +137,7 @@ function MemberSubmission({ row, applicant }: { row:ChmsRow; applicant:string })
     </div>
     <small>{applicant} · {requested || 'Submitted ' + submitted}</small>
     {inquiry && row.data?.question && <p className="mr-excerpt">{row.data.question}</p>}
-    {update && <p className="mr-update"><strong>{row.reviewDecision === 'answer' ? 'Office reply' : 'Latest update'}</strong>{update}</p>}
+    {update && privateIntake(row) ? <p>Open this request to see its private update.</p> : update && <p className="mr-update"><strong>{row.reviewDecision === 'answer' ? 'Office reply' : 'Latest update'}</strong>{update}</p>}
     <Link href={'/forms/' + encodeURIComponent(row.id)}>View request &amp; notes <span className="omj-sr-only">for {row.formTitle} · {applicant} · {requested || submitted}</span><span aria-hidden="true"> →</span></Link>
   </article>
 }

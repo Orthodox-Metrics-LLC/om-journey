@@ -18,6 +18,8 @@ Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical
 
 Open a person in the directory and expand their connections. Registrations belong to named participants, and contributions belong to the actual donor. A household booking or gift alone does not establish that a particular family member took part. For departed parishioners, the office can open the verified location and begin memorial preparation. Close the profile to return to the same row. Escape from search returns to the field and cursor position where you began.
 
+Sunday school requests are restricted to the parish office, an eligible submitter or a specifically assigned school leader with a current assignment. Emergency and access-needs fields require a deliberate reveal. General exports exclude that private text, including on older forms. This demonstration relies on the household roster and consent declaration. It does not verify legal guardianship or detect care information typed into unrelated text fields.
+
 ## Join in as a parishioner
 
 The parishioner role opens the personal home page. Try responding to the choir invitation, then open **Events** to see the duty in My plans. Register a family for the same liturgy. A confirmed party and a confirmed duty for the same occurrence produce one entry on the member's calendar. Cancelling the booking leaves the duty in place. The personal download skips waitlisted parties, duties awaiting a response and recurring assignments whose time is unconfirmed. Calendar files are local snapshots. Download again after changes.

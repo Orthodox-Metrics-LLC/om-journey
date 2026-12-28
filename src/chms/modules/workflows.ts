@@ -1,4 +1,5 @@
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, updateRow, usd } from '../core'
+import { careField, privateIntake, privateUpdate, schoolRequest } from '../intake/privacy'
 import type { ChmsContext, ChmsRole, ChmsRow, ChmsState, CollectionName, Collections, DomainModule } from '../core'
 
 export const WORKFLOW_TYPES = ['new-member', 'visitor', 'stewardship', 'volunteer', 'baptism-wedding', 'memorial', 'sunday-school', 'facility-rental', 'maintenance', 'reimbursement', 'event-registration', 'office-inquiry'] as const
@@ -31,18 +32,56 @@ function plain(value: unknown, label: string): Record<string, any> { if (!value 
 function keys(payload: Record<string, any>, allowed: string[]) { plain(payload, 'Action'); for (const key of Object.keys(payload)) if (!allowed.includes(key)) fail(`Unsupported action field: ${key}.`) }
 function scope(state: ChmsState, context: ChmsContext, capability = 'portal.self') { if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403); requireCapability(context, capability); const actor = findRow(state, 'people', context.personId, context); if (!context.actorId || actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403); if (context.role === 'ministry_leader') { const ministry = reference(state, 'ministries', context.ministryId, context)!; if (ministry.leaderPersonId !== context.personId || ministry.status !== 'active') fail('Your ministry leadership identity does not match the parish record.', 403) } }
 function family(state: ChmsState, context: ChmsContext, person: ChmsRow) { const actor = findRow(state, 'people', context.personId, context); if (actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403); assertOwn(context, person.id, person.householdId); reference(state, 'households', person.householdId, context) }
-function sensitivity(type: WorkflowType): 'standard' | 'finance' | 'clergy' { return ['stewardship', 'reimbursement'].includes(type) ? 'finance' : ['baptism-wedding', 'memorial'].includes(type) ? 'clergy' : 'standard' }
+function sensitivity(type: WorkflowType): 'standard' | 'finance' | 'clergy' | 'school' { return type === 'sunday-school' ? 'school' : ['stewardship', 'reimbursement'].includes(type) ? 'finance' : ['baptism-wedding', 'memorial'].includes(type) ? 'clergy' : 'standard' }
 function typeOf(form: ChmsRow): WorkflowType { if (!WORKFLOW_TYPES.includes(form.type)) fail('This form has an unsupported workflow type.'); return form.type }
-export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { if (type === 'new-member' || type === 'office-inquiry') return can(context, 'forms.read') && can(context, 'people.manage'); const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
-export function workflowAssigneeRoles(type: WorkflowType): ChmsRole[] { if (type === 'new-member' || type === 'office-inquiry') return ['administrator', 'secretary', 'priest']; const kind = sensitivity(type); if (kind === 'clergy') return ['administrator', 'priest']; if (kind === 'finance') return ['administrator', 'priest', 'treasurer']; return ['administrator', 'secretary', 'operations', 'priest', ...(['volunteer', 'sunday-school'].includes(type) ? ['ministry_leader' as const] : []), ...(type === 'maintenance' ? ['maintenance' as const] : [])] }
-function assignmentAccess(context: ChmsContext, record: ChmsRow): boolean { return record.assigneeRole === context.role && (context.role === 'ministry_leader' && ['volunteer', 'sunday-school'].includes(record.formType) && can(context, 'ministries.manage') && record.data?.ministryId === context.ministryId || context.role === 'maintenance' && record.formType === 'maintenance' && can(context, 'operations.assigned')) }
+export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { if (type === 'new-member' || type === 'office-inquiry' || type === 'sunday-school') return can(context, 'forms.read') && can(context, 'people.manage'); const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
+export function workflowAssigneeRoles(type: WorkflowType): ChmsRole[] { if (type === 'sunday-school') return ['administrator','secretary','priest','ministry_leader']; if (type === 'new-member' || type === 'office-inquiry') return ['administrator', 'secretary', 'priest']; const kind = sensitivity(type); if (kind === 'clergy') return ['administrator', 'priest']; if (kind === 'finance') return ['administrator', 'priest', 'treasurer']; return ['administrator', 'secretary', 'operations', 'priest', ...(type === 'volunteer' ? ['ministry_leader' as const] : []), ...(type === 'maintenance' ? ['maintenance' as const] : [])] }
+// A school leader receives a specific assigned request, never a whole-school queue.
+// The service verifies the current ministry and leader before reads or commands.
+function assignmentAccess(context: ChmsContext, record: ChmsRow) {
+  if (record.assigneeRole !== context.role) return false
+  if (context.role === 'maintenance') return record.formType === 'maintenance' && can(context, 'operations.assigned')
+  if (context.role !== 'ministry_leader' || !can(context, 'ministries.manage') || !context.ministryId ||
+    record.data?.ministryId !== context.ministryId) return false
+  return record.formType === 'volunteer' || record.formType === 'sunday-school' &&
+    statuses.includes(record.status) && !finalStatuses.includes(record.status)
+}
+function currentSchoolAssignment(state: ChmsState, context: ChmsContext, record: ChmsRow) {
+  if (!assignmentAccess(context, record)) return false
+  // A stale role on a submission is insufficient after a household change
+  // or when the linked workflow was closed or reassigned independently.
+  const current = rows(state, 'workflowRuns', context).some(run =>
+    run.id === record.workflowRunId && run.submissionId === record.id && run.formId === record.formId &&
+    run.status === record.status && run.assigneeRole === context.role && run.personId === record.personId &&
+    run.householdId === record.householdId && run.requesterPersonId === record.requesterPersonId)
+  return current && rows(state, 'people', context).some(person => person.id === record.personId &&
+    person.householdId === record.householdId && !['deceased', 'transferred'].includes(person.status)) &&
+    rows(state, 'ministries', context).some(row => row.id === context.ministryId && row.status === 'active' &&
+      row.leaderPersonId === context.personId && /sunday school/i.test(row.name))
+}
+function defaultAssignee(form: ChmsRow) {
+  // Older school templates could route new requests to the operations team.
+  return form.type === 'sunday-school' && !workflowAssigneeRoles(form.type).includes(form.assigneeRole) ? 'secretary' : form.assigneeRole
+}
 export function workflowCanManage(context: ChmsContext, record: ChmsRow): boolean { if (sensitivity(record.formType) === 'finance') return workflowStaffAccess(context, record.formType) && (can(context, 'finance.manage') || can(context, 'finance.approve')); if (sensitivity(record.formType) === 'clergy') return workflowStaffAccess(context, record.formType) && can(context, 'worship.clergy'); return workflowStaffAccess(context, record.formType) && can(context, 'forms.manage') || assignmentAccess(context, record) }
 function canAssign(context: ChmsContext, record: ChmsRow) { return workflowCanManage(context, record) && !assignmentAccess(context, record) }
-function submission(state: ChmsState, context: ChmsContext, id: unknown): ChmsRow { const record = reference(state, 'submissions', id, context)!; if (!WORKFLOW_TYPES.includes(record.formType) || !statuses.includes(record.status)) fail('Submission schema or status is invalid.'); const form = reference(state, 'forms', record.formId, context)!; if (typeOf(form) !== record.formType) fail('Submission and form types do not match.'); const person = reference(state, 'people', record.personId, context)!; if (person.householdId !== record.householdId) fail('The family record changed; staff must reconcile this submission.', 409); return record }
+function submission(state: ChmsState, context: ChmsContext, id: unknown): ChmsRow {
+  const record = reference(state, 'submissions', id, context)!
+  if (!WORKFLOW_TYPES.includes(record.formType) || !statuses.includes(record.status)) fail('Submission schema or status is invalid.')
+  const form = reference(state, 'forms', record.formId, context)!
+  if (typeOf(form) !== record.formType) fail('Submission and form types do not match.')
+  if (schoolRequest(record) && !workflowStaffAccess(context,'sunday-school')) {
+    const permitted = assignmentAccess(context,record) ? currentSchoolAssignment(state,context,record) : ownProjection(state,context,record)
+    if (!permitted) fail('This request is unavailable for your role.', 403)
+  }
+  const person = reference(state, 'people', record.personId, context)!
+  if (person.householdId !== record.householdId) fail('The family record changed; staff must reconcile this submission.', 409)
+  return record
+}
 function requireManager(context: ChmsContext, record: ChmsRow) { if (!workflowCanManage(context, record)) fail('This submission is outside your workflow role and assignment.', 403) }
 function requireRequester(context: ChmsContext, record: ChmsRow) { if (record.requesterPersonId !== context.personId || record.requesterActorId !== context.actorId) fail('Only the original requester may perform this action.', 403) }
 function runOf(state: ChmsState, context: ChmsContext, record: ChmsRow): ChmsRow { const run = reference(state, 'workflowRuns', record.workflowRunId, context)!; if (run.submissionId !== record.id || run.requesterPersonId !== record.requesterPersonId || run.formId !== record.formId) fail('Workflow linkage is invalid.'); return run }
-function history(state: ChmsState, context: ChmsContext, record: ChmsRow, event: string, from: string, notes: string, visibility: 'requester' | 'staff' = 'requester') { const run = runOf(state, context, record); const entry = { sequence: (run.history ?? []).length + 1, at: DEMO_NOW, event, from, to: record.status, actorId: context.actorId, actorRole: context.role, notes, visibility }; run.history = [...(run.history ?? []), entry]; run.status = record.status; run.assigneeRole = record.assigneeRole; run.updatedAt = DEMO_NOW; record.updatedAt = DEMO_NOW; if (visibility === 'requester') notify(run, event, notes || `Request ${record.status.replaceAll('_', ' ')}.`, { recipientPersonId: record.requesterPersonId }); if (record.assigneeRole) notify(run, event, `Request ${record.id}: ${event.replaceAll('_', ' ')}.`, { recipientRole: record.assigneeRole }); return run }
+function history(state: ChmsState, context: ChmsContext, record: ChmsRow, event: string, from: string, notes: string, visibility: 'requester' | 'staff' = 'requester') { const run = runOf(state, context, record); const entry = { sequence: (run.history ?? []).length + 1, at: DEMO_NOW, event, from, to: record.status, actorId: context.actorId, actorRole: context.role, notes, visibility }; run.history = [...(run.history ?? []), entry]; run.status = record.status; run.assigneeRole = record.assigneeRole; run.updatedAt = DEMO_NOW; record.updatedAt = DEMO_NOW; if (visibility === 'requester') notify(run, event, privateIntake(record) ? privateUpdate : notes || `Request ${record.status.replaceAll('_', ' ')}.`, { recipientPersonId: record.requesterPersonId }); if (record.assigneeRole) notify(run, event, `Request ${record.id}: ${event.replaceAll('_', ' ')}.`, { recipientRole: record.assigneeRole }); return run }
 function notify(run: ChmsRow, event: string, message: string, recipient: Record<string, string>) { const list = run.notifications ?? []; run.notifications = [...list, { id: `${run.id}-n${list.length + 1}`, at: DEMO_NOW, event, message, ...recipient, readByActorIds: [] }] }
 function transition(state: ChmsState, context: ChmsContext, record: ChmsRow, next: string, event: string, notes: string) { const from = record.status; updateRow(state, 'submissions', record.id, { status: next }, context); return history(state, context, record, event, from, notes) }
 
@@ -159,14 +198,69 @@ function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
   const definitions = rows(state, 'forms', context)
   const missing = missingOfficeForm(state)
   if (missing) definitions.push(missing)
-  const forms = definitions.filter(row => WORKFLOW_TYPES.includes(row.type) && (row.status === 'published' && row.isPublic === true || workflowStaffAccess(context, row.type) && can(context, 'forms.manage'))).map(row => ({ ...pick(row, ['type', 'title', 'description', 'status', 'isPublic', 'version', 'sensitivity', 'assigneeRole']), fields: projectedFields(row.fields) }))
-  const submissions = rows(state, 'submissions', context).filter(row => WORKFLOW_TYPES.includes(row.formType) && (workflowStaffAccess(context, row.formType) || assignmentAccess(context, row) || ownProjection(state, context, row))).map(row => projectSubmission(row, workflowStaffAccess(context, row.formType) || assignmentAccess(context, row)))
+  const forms = definitions.filter(row => WORKFLOW_TYPES.includes(row.type) &&
+    (row.status === 'published' && row.isPublic === true || workflowStaffAccess(context, row.type) && can(context, 'forms.manage')))
+    .map(row => ({ ...pick(row, ['type', 'title', 'description', 'status', 'isPublic', 'version']),
+      sensitivity:sensitivity(row.type), assigneeRole:defaultAssignee(row), fields:projectedFields(row.fields) }))
+  const formTypes = new Map(definitions.map(row => [row.id, row.type]))
+  const staffIds = new Set<string>()
+  const submissions = rows(state, 'submissions', context).flatMap(row => {
+    if (!WORKFLOW_TYPES.includes(row.formType)) return []
+    const school = schoolRequest(row) || formTypes.get(row.formId) === 'sunday-school'
+    if (school && (row.formType !== 'sunday-school' || formTypes.get(row.formId) !== row.formType)) return []
+    const assigned = school ? currentSchoolAssignment(state, context, row) : assignmentAccess(context, row)
+    const staff = workflowStaffAccess(context, row.formType) || assigned
+    const requester = ownProjection(state, context, row)
+    if (!staff && !requester) return []
+    if (staff) staffIds.add(row.id)
+    const record = projectSubmission(row, staff)
+    if (privateIntake(row) && !requester && !workflowStaffAccess(context, 'sunday-school') && !(school && assigned)) {
+      // Preserve ordinary registration details without granting care information
+      // to general event, finance or operations roles.
+      record.careRestricted = true
+      record.schemaSnapshot = record.schemaSnapshot.filter((field:WorkflowField) => !careField(field.key))
+      for (const key of Object.keys(record.data)) if (careField(key)) delete record.data[key]
+      delete record.reviewReason
+    }
+    return [record]
+  })
   const visible = new Map(submissions.map(row => [row.id, row]))
-  const workflowRuns = rows(state, 'workflowRuns', context).filter(row => { const record = visible.get(row.submissionId); return record?.workflowRunId === row.id && record.formId === row.formId && record.personId === row.personId && record.householdId === row.householdId && record.requesterPersonId === row.requesterPersonId }).map(row => { const record = visible.get(row.submissionId)!, staff = workflowStaffAccess(context, record.formType) || assignmentAccess(context, record); const result = pick(row, ['submissionId', 'formId', 'personId', 'householdId', 'requesterPersonId', 'status', 'assigneeRole']); result.history = (row.history ?? []).filter((entry: any) => staff || entry.visibility === 'requester').map((entry: any) => ({ sequence: entry.sequence, at: entry.at, event: entry.event, from: entry.from, to: entry.to, notes: entry.notes, visibility: entry.visibility, ...(staff ? { actorId: entry.actorId, actorRole: entry.actorRole } : {}) })); result.notifications = (row.notifications ?? []).filter((entry: any) => entry.recipientPersonId === context.personId || staff && entry.recipientRole === context.role).map((entry: any) => ({ id: entry.id, at: entry.at, event: entry.event, message: entry.message, read: (entry.readByActorIds ?? []).includes(context.actorId) })); return result })
+  const workflowRuns = rows(state, 'workflowRuns', context).flatMap(row => {
+    const record = visible.get(row.submissionId)
+    if (!record || record.workflowRunId !== row.id || record.formId !== row.formId || record.personId !== row.personId ||
+      record.householdId !== row.householdId || record.requesterPersonId !== row.requesterPersonId) return []
+    const staff = staffIds.has(record.id)
+    const result = pick(row, ['submissionId', 'formId', 'personId', 'householdId', 'requesterPersonId', 'status', 'assigneeRole'])
+    result.history = (row.history ?? []).filter((entry: ChmsRow) => staff || entry.visibility === 'requester').map((entry: ChmsRow) => ({
+      sequence: entry.sequence, at: entry.at, event: entry.event, from: entry.from, to: entry.to,
+      notes: record.careRestricted ? 'Private details withheld.' : entry.notes, visibility: entry.visibility,
+      ...(staff ? { actorId: entry.actorId, actorRole: entry.actorRole } : {}),
+    }))
+    result.notifications = (row.notifications ?? []).filter((entry: ChmsRow) =>
+      entry.recipientPersonId === context.personId || staff && entry.recipientRole === context.role)
+      .map((entry: ChmsRow) => ({ id:entry.id, at:entry.at, event:entry.event,
+        message: privateIntake(record) ? privateUpdate : entry.message,
+        read: (entry.readByActorIds ?? []).includes(context.actorId) }))
+    return [result]
+  })
   return { forms, submissions, workflowRuns }
 }
 export function workflowAnswer(field: WorkflowField, value: unknown): string { if (value === undefined || value === null || value === '') return '—'; if (field.type === 'money' && Number.isSafeInteger(value)) return usd(Number(value)); if (field.type === 'boolean') return value === true ? 'Yes' : 'No'; return String(value) }
-export function workflowExport(projected: Partial<Collections>): string { return safeCsv([['Submission ID', 'Form', 'Version', 'Person ID', 'Requester person ID', 'Status', 'Assigned role', 'Created', 'Review outcome', 'Review reason', 'Related collection', 'Related record ID', 'Answers'], ...(projected.submissions ?? []).map(row => [row.id, row.formTitle, row.formVersion, row.personId, row.requesterPersonId, row.status, row.assigneeRole, row.createdAt, row.reviewDecision, row.reviewReason, row.relatedCollection, row.relatedRecordId, JSON.stringify(Object.fromEntries((row.schemaSnapshot ?? []).map((field: WorkflowField) => [field.label, field.type === 'money' && Number.isSafeInteger(row.data?.[field.key]) ? decimal(row.data[field.key]) : row.data?.[field.key] ?? ''])))])]) }
+export function workflowExport(projected: Partial<Collections>): string {
+  return safeCsv([['Submission ID', 'Form', 'Version', 'Person ID', 'Requester person ID', 'Status', 'Assigned role', 'Created',
+    'Review outcome', 'Review reason', 'Related collection', 'Related record ID', 'Answers'],
+  ...(projected.submissions ?? []).map(row => {
+    // Even office exports are portable. Keep private free text and identifiers
+    // inside the protected request, including on older standard-classified forms.
+    const restricted = privateIntake(row)
+    const answers = restricted ? 'Private details withheld' : JSON.stringify(Object.fromEntries((row.schemaSnapshot ?? [])
+      .map((field: WorkflowField) => [field.label, field.type === 'money' && Number.isSafeInteger(row.data?.[field.key]) ?
+        decimal(row.data[field.key]) : row.data?.[field.key] ?? ''])))
+    return [row.id, row.formTitle, row.formVersion, restricted ? '' : row.personId, restricted ? '' : row.requesterPersonId,
+      row.status, row.assigneeRole, row.createdAt, row.reviewDecision, restricted ? '' : row.reviewReason,
+      row.relatedCollection, restricted ? '' : row.relatedRecordId, answers]
+  })])
+}
 export const workflowsModule: DomainModule = {
   id: 'workflows', collections: ['forms', 'submissions', 'workflowRuns'], seed, project,
   commands: {
@@ -177,8 +271,8 @@ export const workflowsModule: DomainModule = {
       if (person.householdId !== context.householdId && !workflowStaffAccess(context, type)) fail('You cannot submit a private request for another family.', 403)
       if (['deceased', 'transferred'].includes(person.status)) fail('A new request requires a current living parish person.')
       const data = validateData(state, context, form, payload.data)
-      const record = addRow(state, 'submissions', { formId: form.id, formVersion: form.version, formTitle: form.title, formType: type, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: form.assigneeRole, data, schemaSnapshot: validateWorkflowFields(form.fields), workflowRunId: '', reviewDecision: '', reviewReason: '', relatedRecordId: '', relatedCollection: '', completedAt: '' }, 'sub')
-      const run = addRow(state, 'workflowRuns', { submissionId: record.id, formId: form.id, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: form.assigneeRole, history: [], notifications: [] }, 'run'); record.workflowRunId = run.id
+      const record = addRow(state, 'submissions', { formId: form.id, formVersion: form.version, formTitle: form.title, formType: type, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: defaultAssignee(form), data, schemaSnapshot: validateWorkflowFields(form.fields), workflowRunId: '', reviewDecision: '', reviewReason: '', relatedRecordId: '', relatedCollection: '', completedAt: '' }, 'sub')
+      const run = addRow(state, 'workflowRuns', { submissionId: record.id, formId: form.id, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: record.assigneeRole, history: [], notifications: [] }, 'run'); record.workflowRunId = run.id
       history(state, context, record, 'submitted', '', 'Request submitted for staff review.')
       return { message: type === 'office-inquiry' ? 'Your question is saved. Look for the reply in My Parish under Requests.' : 'Request submitted. No domain approval, payment or live message was performed.', record: projectSubmission(record, workflowStaffAccess(context, type)), ids: [record.id, run.id] }
     } },
