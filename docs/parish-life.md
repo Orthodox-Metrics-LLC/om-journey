@@ -12,11 +12,17 @@ After installing the dependencies in a clean checkout, run `pnpm exec vite --hos
 
 ## On the home screen
 
+Select **Search parish → How do I…?** to see common tasks for the current role. You can type a question in the same box. Try “Where is my service request?” to open the family’s request history or “How do I get a copy of my baptismal certificate?” to start a certificate request. “Where can I find a grave?” opens Remembrance for authorized staff. For a parishioner, it opens a blank question to the office. The shortcuts use local search rules. Choosing one opens a screen without submitting anything.
+
+If Journey cannot check the current role or receives an incomplete response on startup, the workspace stays hidden. A lost connection offers **Try again** and an automatic check when the browser comes back online. **Demo setup** appears when a web page comes back in place of the parish service.
+
 When a service is in progress, office staff can open check-in directly on Parish home. Try searching for “check in,” “baptism” or “deposit” with Ctrl+K or Command+K. Available actions depend on your role. From the task list, open a longer queue or a day’s agenda, open an item and use Back to return to it.
 
 A service or form opened directly from a home task has a **Back to Parish home** button. It returns to the same expanded list and keyboard position. A request opened from its queue returns to that queue. In a new intake review, choose **Review request** to see the submitted answers, then **Continue to decision**. An office question goes straight to the latest correspondence.
 
 The office home screen, form list, service queue, connected services and inbox check for changes on return and once a minute while visible. Use **Refresh parish work** beside **Needs your attention** to check immediately. **Updates paused** means the visible list may be out of date. The refresh keeps the active search and leaves open decision editors alone. Each office question shows the sender, parish date and a short reference. The message stays inside the request.
+
+In two visible windows of the same browser, a new request or reply can also trigger a check immediately. Only a change notice passes between windows. Each window reads the current parish view for its own role. Try leaving search open in the secretary’s window while a family submits a service request. The queue picks it up when search closes. A family looking at a volunteer confirmation can finish that decision first.
 
 On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
 
@@ -24,9 +30,11 @@ In My Parish, a new office reply links directly to its request. The reply itself
 
 In My Parish, **This weekend** shows public Saturday and Sunday events in parish time. On busy weekends it highlights worship and your personal commitments. Expand the list to see every public event. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
 
-Choose **Sunday plan** in **This weekend**. Follow the choir invitation, respond, and use **Sunday plan** to come back. Open **Sunday school**, register the family members who will attend and return to see the booking beside the room. The plan uses parish time. An overlap warning requires the same person to have confirmed commitments in both events. A priest-confirmed family date has no assumed start time. It stays out of calendar downloads and the plan stays out of print.
+Choose **Sunday plan** in **This weekend**. Cancelling a booking in another window updates an open plan in the same browser. An accepted volunteer duty continues to count toward a time conflict while a substitute is being arranged. Follow the choir invitation, respond, and use **Sunday plan** to come back. Open **Sunday school**, register the family members who will attend and return to see the booking beside the room. The plan uses parish time. An overlap warning requires the same person to have confirmed commitments in both events. A priest-confirmed family date has no assumed start time. It stays out of calendar downloads and the plan stays out of print.
 
 ## Explore dates and make a plan
+
+The event finder keeps a gathering visible until it ends and marks it **In progress**. If one person has a confirmed seat and another is waiting, the family sees both counts. A booking under review takes priority over those counts. Check with the office before selecting someone for a separate booking.
 
 **Browse events** opens the parish calendar. Choose an event to check the time, room, cost, volunteer duties and your family’s bookings before registering. **My plans** focuses on personal commitments. Try filtering your bookings, opening **Sunday plan** and visiting a service. Back restores the previous selection and keyboard focus. Searches stay in the current browser session and clear on reload.
 
