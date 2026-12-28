@@ -60,7 +60,7 @@ export default function FamilyEvent({event,venue,accepts}:{event:ChmsRow;venue:s
     .formatToParts(new Date(event.start)).find(part => part.type === 'timeZoneName')?.value
   const waiting = event.waitlisted > 0 || event.occupied >= event.capacity
   const left = event.capacity - event.occupied
-  const personal = invitationFor(event,context,plans?.parties ?? []).personal
+  const {personal,available} = invitationFor(event,context,plans?.parties ?? [])
   const invitation = waiting ? 'Review waitlist' : personal ? 'Register for yourself' : plans?.parties.length ? 'Add family' : 'Register your family'
   const equipment = currentOperationsCatalog(state).assets.filter(item =>
     item.tenantId === context.tenantId && event.assetIds.includes(item.id))
@@ -81,7 +81,7 @@ export default function FamilyEvent({event,venue,accepts}:{event:ChmsRow;venue:s
       <div className="ev-family-options">
         <span>{!accepts ? 'Event ended' : waiting ? 'Waitlist open' : left+(left === 1 ? ' seat available' : ' seats available')}</span>
         <div>
-          {accepts && plans && <Button onClick={() => go('/events/'+event.id+'/register')}>{invitation}</Button>}
+          {accepts && plans && available && <Button onClick={() => go('/events/'+event.id+'/register')}>{invitation}</Button>}
           <EventCalendarDownload eventId={event.id}/>
         </div>
       </div>

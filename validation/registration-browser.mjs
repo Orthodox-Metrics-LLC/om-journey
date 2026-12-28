@@ -197,6 +197,7 @@ try {
   assert.equal(await button(/^Add family · Catechumen/).count(),0)
   await page.goto(base+'/events/e015/overview')
   await page.locator('.ev-family-plans').waitFor()
+  assert.match(await page.locator('.ev-family-options').innerText(),/seats? available|Waitlist open/)
   assert.equal(await button('Register for yourself').count(),0)
   assert.equal(await button('Add family').count(),0)
   assert.equal(await link('Register').count(),0)

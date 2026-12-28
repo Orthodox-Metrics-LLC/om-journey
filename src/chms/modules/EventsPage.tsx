@@ -80,12 +80,12 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
   const registrations = state.collections.registrations.filter(r => r.eventId === event.id)
   const open = Date.parse(event.end) > Date.parse(DEMO_NOW)
   // Keep an open confirmation mounted even after it completes the party.
-  const accepts = open && event.status === 'published' &&
-    (manager || section === 'register' || invitationFor(event,context,registrations).available)
+  const registrationOpen = open && event.status === 'published'
+  const showRegistration = registrationOpen && (manager || section === 'register' || invitationFor(event,context,registrations).available)
   const desk = manager && checkInOpen(event)
   const { facilities } = currentOperationsCatalog(state)
   const room = facilities.find(r => r.tenantId === context.tenantId && r.id === event.facilityId)
-  const walkIn = desk && accepts && event.visibility === 'public' && can(context, 'people.manage')
+  const walkIn = desk && showRegistration && event.visibility === 'public' && can(context, 'people.manage')
   const arrivalUrl = url + '/arrival'
   const deskUrl = url + '/check-in'
   // Keep only the next selection, for this event and actor. A copied address or a
@@ -101,15 +101,15 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
     { id: 'guests', label: manager ? 'Guests' : 'My registrations' },
     ...(manager ? [{ id: 'prepare', label: 'Preparation' }] : []),
     ...(manager && open ? [{ id: 'invite', label: 'Invitations' }] : []),
-    ...(accepts ? [{ id: 'register', label: 'Register' }] : []),
+    ...(showRegistration ? [{ id: 'register', label: 'Register' }] : []),
     ...(desk ? [{ id: 'check-in', label: 'Check-in' }] : []),
   ]
   const family = context.role === 'parishioner'
-  const page = section && sections.some(s => s.id === section) ? section : !manager && !family && accepts ? 'register' : 'overview'
+  const page = section && sections.some(s => s.id === section) ? section : !manager && !family && showRegistration ? 'register' : 'overview'
   const familyOverview = family && page === 'overview'
-  const registering = accepts && page === 'register'
+  const registering = showRegistration && page === 'register'
   const separateDesk = page === 'check-in' || walkIn && (section === 'arrival' || section === 'welcome')
-  const draft = useEventRegistration(manager ? '' : context.personId, event.id, accepts && !separateDesk)
+  const draft = useEventRegistration(manager ? '' : context.personId, event.id, showRegistration && !separateDesk)
   const parishTime = (value: string) => formatParishDate(value, state.settings.timezone)
   if (walkIn && section === 'welcome') return <FamilyWelcome path="/people/welcome" arrival={{
     title: event.title, returnTo: arrivalUrl,
@@ -135,13 +135,13 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
       context={!familyOverview && <span>Demo clock · {state.settings.timezone.replaceAll('_', ' ')}</span>}
       secondaryActions={!registering && !familyOverview && event.status === 'published' && <EventCalendarDownload eventId={event.id} />}
       primaryAction={desk && page !== 'check-in' ? <Button onClick={() => go(`${url}/check-in`)}>Open check-in</Button> :
-        accepts && !familyOverview && page !== 'register' && page !== 'check-in' ? <Button onClick={() => go(`${url}/register`)}>Register attendees</Button> : undefined} />
+        showRegistration && !familyOverview && page !== 'register' && page !== 'check-in' ? <Button onClick={() => go(`${url}/register`)}>Register attendees</Button> : undefined} />
     {section && page !== section && <Notice tone="warning">This view is unavailable for your role or the current event time.</Notice>}
     {registering ? <div className="ev-register-band">
       <strong>{event.waitlisted || event.occupied >= event.capacity ? 'Waitlist open' : 'Registration open'}</strong>
       <span>{event.type === 'liturgical' ? 'Liturgical' : 'Community'} · {event.visibility === 'private' ? 'Private' : 'Public'}</span>
       <small>{event.occupied} of {event.capacity} seats filled · {event.waitlisted} waitlisted{manager && ' · ' + event.checkedIn + ' checked in'}</small>
-    </div> : familyOverview ? <FamilyEvent event={event} venue={room?.name ?? 'Parish venue'} accepts={accepts} /> : <div className="ev-banner">
+    </div> : familyOverview ? <FamilyEvent event={event} venue={room?.name ?? 'Parish venue'} accepts={registrationOpen} /> : <div className="ev-banner">
       <div><span>{event.type === 'liturgical' ? 'Liturgical' : 'Community'} · {event.visibility === 'private' ? 'Private' : 'Public'}</span>
         <strong>{!open ? 'Event ended' : event.status === 'draft' ? 'Draft for review' : event.waitlisted || event.occupied >= event.capacity ? 'Waitlist open' : 'Registration open'}</strong>
       </div>
@@ -157,7 +157,7 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
           if (s.id !== page) go(`${url}/${s.id}`)
         }}>{s.label}</a>)}
     </nav>
-    {!registering && accepts && draft.dirty && <div className="ev-resume-party">
+    {!registering && showRegistration && draft.dirty && <div className="ev-resume-party">
       <span>Registration in progress</span>
       <Link href={url + '/register'}>Return to your group →</Link>
     </div>}
