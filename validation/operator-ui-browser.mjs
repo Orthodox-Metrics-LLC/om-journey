@@ -43,7 +43,7 @@ try {
     await page.getByLabel('Search workspaces', { exact: true }).fill('Facilities')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Find a workspace')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Search parish')
     await page.keyboard.press('Control+k')
     await page.getByLabel('Search workspaces', { exact: true }).fill('Facilities')
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter')

@@ -158,7 +158,7 @@ try {
   await button('Cancel unsent').click()
   await commit('communications.cancel', button('Confirm cancellation'))
 
-  await button('Campaigns & queue').click()
+  await desk.getByRole('button',{name:/^Campaigns & queue/}).click()
   await button('Review due queue').click()
   await fits()
   const due = await commit('communications.deliverDue', button('Process due queue — SIMULATED'))

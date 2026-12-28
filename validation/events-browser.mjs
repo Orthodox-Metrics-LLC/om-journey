@@ -28,6 +28,7 @@ try {
   }
   const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await open('/events')
+  await page.getByRole("button", {name:/Wed 4 November 2026, 1 event/}).waitFor()
   await button('Month').click()
   await page.getByLabel('Jump to month').fill('2026-12')
   await page.getByRole('heading', { name: 'December 2026' }).waitFor()

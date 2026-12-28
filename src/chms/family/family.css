@@ -147,14 +147,18 @@
 .family-more { margin-top: 15px; padding: 15px; border-radius: 10px; background: var(--family-subtle); grid-template-columns: repeat(auto-fit, minmax(min(178px, 100%),1fr)); }
 .family-filter-row { margin: 16px 0; font-size: 12px; color: var(--family-muted); }
 .family-filter-row > span { margin-left: auto; }
-.family-person { display: flex; cursor: pointer; align-items: center; gap: 12px; text-align: left; color: var(--family-ink); max-width: 100%; }
+.family-person-line { display: flex; position:relative; align-items: center; gap: 12px; text-align: left; color: var(--family-ink); max-width: 100%; }
+.family-person-line > div { min-width:0; }
+.family-person { display:block; text-align:left; color:inherit; cursor:pointer; max-width:100%; overflow-wrap:anywhere; }
+.family-person::after { content:""; position:absolute; inset:0; }
+.family-person-line:has(:focus-visible) { outline:2px solid var(--omj-color-semantic-focus-ring); outline-offset:4px; border-radius:6px; }
 .family-person strong { font-size: 13px; display: block; font-weight: 600; }
 .family-person:hover strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--family-accent); }
-.family-person small { font-size: 12px; display: block; color: var(--family-muted); }
-.family-person .family-mobile-contact { display: none; }
+.family-person-line small { font-size: 12px; display: block; color: var(--family-muted); }
+.family-person-line .family-mobile-contact { display: none; }
 .family-directory .chms-identity span:first-child { color: var(--family-ink); font-size: 13px; }
 .family-directory .chms-table-wrap[data-density=compact] .family-monogram { width: 27px; height: 27px; font-size: 10px; }
-.family-directory .chms-table-wrap[data-density=compact] .family-person small { display: none; }
+.family-directory .chms-table-wrap[data-density=compact] .family-person-line small { display: none; }
 .family-households .chms-intro { padding: 12px 0; }
 .family-homes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%),1fr)); gap: 16px; }
 .family-homes > section { padding: 19px; border: 1px solid var(--family-border); border-radius: 12px; }
@@ -178,8 +182,8 @@
   .family-directory .chms-table tr > :is(th, td):nth-child(2),
   .family-directory .chms-table tr > :is(th, td):nth-child(4) { display: none; }
   .family-directory .chms-table tr > :is(th, td) { padding: 12px 8px; }
-  .family-directory .family-person { gap: 8px; }
-  .family-directory .family-person .family-monogram { width: 32px; height: 32px; font-size: 11px; }
+  .family-directory .family-person-line { gap: 8px; }
+  .family-directory .family-person-line .family-monogram { width: 32px; height: 32px; font-size: 11px; }
   .family-directory .family-mobile-contact { display: block; font-size: 11px; }
   .family-directory .family-filter-row > .welcome-days { flex-basis: 100%; }
   .family-directory .welcome-days button { padding: 7px 5px; font-size: 11px; }

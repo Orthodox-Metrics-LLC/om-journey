@@ -66,9 +66,9 @@ function Desk({ section, sunday, team }: { section: View; sunday?: string; team?
       </div>}
     </header>
     <nav className="cd-sections" aria-label="Communication sections">
-      {available.map(view => <button key={view} type="button" aria-label={sections[view]} aria-pressed={active === view}
+      {available.map(view => <button key={view} type="button" aria-pressed={active === view}
         disabled={busy} onClick={() => open(view)}>
-        {sections[view]}{view === 'inbox' && !!unread && <span>{unread}</span>}
+        {sections[view]}{view === 'inbox' && !!unread && <span>{unread}<span className="omj-sr-only"> unread</span></span>}
         {view === 'campaigns' && !!due && <span>{due} due</span>}
       </button>)}
     </nav>

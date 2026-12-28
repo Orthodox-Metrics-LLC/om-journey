@@ -141,9 +141,9 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     setOpen(false)
   }
   return <>
-    <button ref={trigger} type="button" className="workspace-search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Find a workspace" aria-keyshortcuts="Control+K Meta+K" title="Search parish (Ctrl+K)">
+    <button ref={trigger} type="button" className="workspace-search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Search parish" aria-keyshortcuts="Control+K Meta+K" title="Search parish (Ctrl+K)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
-      <span>Search parish…</span><kbd>Ctrl K</kbd>
+      <span>Search parish</span><kbd aria-hidden="true" data-shortcut="Ctrl K"/>
     </button>
     <dialog ref={dialog} className="workspace-search-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setOpen(false) }}
       onKeyDown={event => {

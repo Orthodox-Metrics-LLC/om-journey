@@ -47,7 +47,7 @@
 .cd-sections button, .cd-mobile-toggle .omj-button { min-height:44px; border-radius:9px; padding:7px 9px; font-size:13px; line-height:1.35; font-weight:550; color:var(--cd-muted); }
 .cd-sections button:hover { background:var(--cd-soft); }
 .cd-sections button[aria-pressed="true"], .cd-mobile-toggle .omj-button[aria-pressed="true"] { background:var(--parish-active); color:var(--parish-on-active); }
-.cd-sections button span { display:inline-block; margin-left:5px; padding:2px 6px; font-size:11px; color:#744609; background:#ffedc5; border-radius:12px; }
+.cd-sections button > span { display:inline-block; margin-left:5px; padding:2px 6px; font-size:11px; color:#744609; background:#ffedc5; border-radius:12px; }
 .cd-work, .cd-queue { border-radius:14px; background:linear-gradient(115deg,color-mix(in srgb, #e9b05d 13%, var(--cd-bg)),var(--cd-bg)); border:1px solid color-mix(in srgb, var(--parish-gold) 27%,var(--cd-line)); padding:20px 22px; margin-bottom:20px; }
 .cd-queue .cd-heading { margin-bottom:0; }
 .cd-queue ul { list-style:none; margin:12px 0; padding:0; }
@@ -155,7 +155,7 @@
   .cd-top .omj-button { flex:1; padding-inline:8px; }
   .cd-sections { padding:4px; gap:4px; margin-bottom:14px; }
   .cd-sections button { font-size:12px; padding:6px 2px; }
-  .cd-sections button span { display:none; }
+  .cd-sections button > span { display:none; }
   .communications-desk .chms-panel, .cd-queue, .cd-work { padding:16px; margin-bottom:14px; }
   .communications-desk .omj-field__control { font-size:16px; }
   .cd-buttons > .omj-button { flex-grow:1; }

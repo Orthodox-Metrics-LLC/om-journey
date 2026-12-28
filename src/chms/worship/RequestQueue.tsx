@@ -104,9 +104,7 @@ export function RequestQueue({ active, office }:{active:boolean; office:boolean}
     ]}/> : <>
       {selected.slice(0,limit).map(row => {
         const note = replied(row) && office ? 'Family replied' : row.canReply ? 'Reply requested' : ''
-        return <button key={row.id} className="worship-item" data-request={row.id} type="button" onClick={() => opening(row.id)}
-          aria-label={[human(row.type), people.get(row.personId) || 'Parish applicant',
-            date(row.scheduleDate || row.requestedDate), human(row.status), note, row.id].filter(Boolean).join(', ')}>
+        return <button key={row.id} className="worship-item" data-request={row.id} type="button" onClick={() => opening(row.id)}>
           <span className="worship-symbol" data-kind={row.type}><ChmsIcon name={serviceIcon(row.type)}/></span>
           <span className="worship-person"><strong>{human(row.type)}</strong>
             <small>{people.get(row.personId) || 'Parish applicant'}</small>

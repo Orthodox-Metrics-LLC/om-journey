@@ -11,14 +11,17 @@ import './family.css'
 
 type SelectPerson = (id: string, source: HTMLButtonElement) => void
 function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
-  return <button type="button" className="family-person" aria-label={[nameOf(row), hint].filter(Boolean).join(' · ')} onClick={event => select(row.id, event.currentTarget)}>
+  return <div className="family-person-line">
     <Monogram firstName={row.firstName} lastName={row.lastName} photo={row.photoDataUrl} />
-    <span><strong>{nameOf(row)}</strong>
-      {hint && <small>{hint}</small>}
+    <div>
+      <button type="button" className="family-person" aria-label={[nameOf(row), hint].filter(Boolean).join(' · ')} onClick={event => select(row.id, event.currentTarget)}>
+        <strong>{nameOf(row)}</strong>
+        {hint && <small>{hint}</small>}
+      </button>
       {row.ecclesiasticalName && row.ecclesiasticalName !== row.firstName && <small>Church name · {row.ecclesiasticalName}</small>}
-      <small className="family-mobile-contact">{row.email || row.phone || row.status}</small>
-    </span>
-  </button>
+      <small className="family-mobile-contact">{row.status === 'deceased' ? 'Departed' : row.email || row.phone || row.status}</small>
+    </div>
+  </div>
 }
 
 const statusName = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)

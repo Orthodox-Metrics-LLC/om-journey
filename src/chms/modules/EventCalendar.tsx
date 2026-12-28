@@ -45,9 +45,10 @@ function CalendarStrip({ filters, entries, today, onPick }: {
       const weekday = dayText(date, { weekday: 'short' })
       return <button key={date} type="button" onClick={() => onPick(date)}
         data-adjacent={month && (date < range.start || date > range.end)}
-        aria-label={`${describeDay(date)}, ${matches.length} ${matches.length === 1 ? 'event' : 'events'}`}
+        title={dayText(date,{dateStyle:'full'})}
+        aria-label={`${month ? describeDay(date) : weekday + ' ' + Number(date.slice(-2)) + ' ' + dayText(date,{month:'long',year:'numeric'})}, ${matches.length} ${matches.length === 1 ? 'event' : 'events'}`}
         aria-current={date === today ? 'date' : undefined} aria-pressed={day === date && view === 'day'}>
-        {!month && <span>{weekday}</span>}
+        {!month && <span>{weekday}{' '}</span>}
         <strong>{Number(date.slice(8))}</strong>
         <span className="ev-dots" aria-hidden="true">{matches.slice(0, 3).map(({ event }) => <i key={event.id} data-kind={event.type} />)}</span>
         {month && matches[0] && <span className="ev-cell-text">{matches[0].event.title}{matches.length > 1 && ` +${matches.length - 1}`}</span>}

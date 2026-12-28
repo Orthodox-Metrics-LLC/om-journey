@@ -140,6 +140,7 @@
 .workspace-search-trigger > svg { width: 16px; height: 16px; flex: none; }
 .workspace-search-trigger > span { flex: 1; white-space: nowrap; }
 .workspace-search-trigger kbd { padding: 2px 4px; border: 1px solid var(--omj-color-semantic-border-panel); border-radius: 4px; font: 9px var(--omj-font-family-body); white-space: nowrap; }
+.workspace-search-trigger kbd::before { content: attr(data-shortcut); }
 .workspace-search-trigger:hover { border-color: var(--omj-color-semantic-border-control); }
 .workspace-search-dialog { width: min(570px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: 12vh auto auto; padding: 0; color: var(--omj-color-semantic-text-primary); background: var(--omj-color-semantic-surface-panel); border: 1px solid var(--omj-color-semantic-border-panel); border-radius: 14px; box-shadow: var(--omj-shadow-dialog); }
 .workspace-search-dialog::backdrop { background: rgb(8 29 36 / 52%); }

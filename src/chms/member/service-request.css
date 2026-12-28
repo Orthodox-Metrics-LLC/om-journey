@@ -4,7 +4,7 @@
 .mr-service-request .chms-form { gap: 18px; }
 .mr-service-request .chms-form-grid { align-items: start; }
 .service-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
-.service-choices button, .service-guide {
+.service-option, .service-guide {
   display: flex;
   align-items: center;
   text-align: left;
@@ -18,10 +18,13 @@
   line-height: 1.45;
   font-size: 14px;
 }
-.service-choices button { cursor: pointer; }
-.service-choices button:is(:hover, :focus-visible) { border-color: var(--parish-link); background: var(--member-subtle); }
-.service-choices button > span:nth-child(2) { flex: 1; }
-.service-choices button > svg { color: var(--member-mute); }
+.service-option { position:relative; }
+.service-option button { text-align:left; font:inherit; cursor:pointer; }
+.service-option button::after { content:""; position:absolute; inset:0; border-radius:13px; }
+.service-option:has(:focus-visible) { outline:2px solid var(--omj-color-semantic-focus-ring); outline-offset:3px; }
+.service-option:is(:hover, :focus-within) { border-color: var(--parish-link); background: var(--member-subtle); }
+.service-option > div { flex:1; min-width:0; }
+.service-option > svg { color: var(--member-mute); }
 .service-choices :is(strong,small) { display: block; }
 .service-choices strong { font-weight: 600; font-size: 15px; }
 .service-choices small { margin-top: 3px; color: var(--member-mute); font-size: 13px; }
@@ -58,7 +61,7 @@
 .service-names li { padding: 5px 12px; border: 1px solid var(--member-line); border-radius: 12px; }
 @container (max-width: 655px) {
   .service-choices, .mr-service-request .chms-form-grid { grid-template-columns: minmax(0, 1fr); }
-  .service-choices button, .service-guide { gap: 10px; padding: 12px; }
+  .service-option, .service-guide { gap: 10px; padding: 12px; }
   .service-choices { gap: 8px; }
   .service-mark { width: 36px; height: 40px; }
   .service-sundays { justify-content: flex-start; }

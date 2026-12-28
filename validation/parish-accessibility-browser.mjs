@@ -72,7 +72,7 @@ try {
   const days = page.locator('.parish-days')
   assert.equal(await days.locator('[aria-current="date"]').evaluate(node => getComputedStyle(node).borderTopStyle), 'dashed')
   assert.ok(await days.locator('i[data-busy="true"]').first().evaluate(node => parseFloat(getComputedStyle(node).borderTopWidth) > 0))
-  await days.getByRole('button', { name: /Sunday, November 8/ }).press('Enter')
+  await days.getByRole('button', { name: /Sun 8 November 2026/ }).press('Enter')
   await underlined(days.locator('[aria-pressed="true"]'))
   await open('/events')
   assert.equal(await page.locator('main input[type="search"]').first().evaluate(node => getComputedStyle(node).fontSize), '16px')

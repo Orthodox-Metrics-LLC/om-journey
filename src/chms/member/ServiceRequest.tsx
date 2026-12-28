@@ -151,12 +151,15 @@ export default function ServiceRequest() {
     <Panel title="Request a service">
       <p>What would you like help with?</p>
       <div className="service-choices">
-        {REQUEST_TYPES.map(id => <button type="button" key={id} data-service={id} onClick={() => choose(id)}
-          aria-labelledby={'service-' + id} aria-describedby={'purpose-' + id}>
+        {REQUEST_TYPES.map(id => <div className="service-option" key={id}>
           <span className="service-mark"><ChmsIcon name={serviceIcon(id)}/></span>
-          <span><strong id={'service-' + id}>{human(id)}</strong><small id={'purpose-' + id}>{services[id].action}</small></span>
+          <div>
+            <button type="button" data-service={id} onClick={() => choose(id)}
+              aria-describedby={'purpose-' + id}><strong>{human(id)}</strong></button>
+            <small id={'purpose-' + id}>{services[id].action}</small>
+          </div>
           <ChmsIcon name="next"/>
-        </button>)}
+        </div>)}
       </div>
     </Panel>
   </div>

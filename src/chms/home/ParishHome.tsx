@@ -82,9 +82,10 @@ function Agenda({ view: { chosen }, update }: HomeView) {
     <div className="parish-days" role="group" aria-label="Filter upcoming events by parish date">
       {dates.map(date => {
         const count = onDay(date).length
-        return <button type="button" key={date} aria-pressed={date === chosen} aria-label={dayText(date, { dateStyle: 'full' }) + ', ' + count + (count === 1 ? ' event' : ' events')}
+        return <button type="button" key={date} aria-pressed={date === chosen} title={dayText(date,{dateStyle:'full'})}
+          aria-label={dayText(date,{weekday:'short'}) + ' ' + Number(date.slice(-2)) + ' ' + dayText(date,{month:'long',year:'numeric'}) + ', ' + count + (count === 1 ? ' event' : ' events')}
           aria-current={date === DEMO_DATE ? 'date' : undefined} onClick={() => choose(date === chosen ? '' : date)}>
-          <span>{dayText(date, { weekday: 'short' })}</span><strong>{Number(date.slice(-2))}</strong><i data-busy={count > 0} />
+          <span>{dayText(date, { weekday: 'short' })}</span>{' '}<strong>{Number(date.slice(-2))}</strong><i data-busy={count > 0} />
         </button>
       })}
     </div>

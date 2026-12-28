@@ -44,7 +44,7 @@ try {
   await link(/Check in · Wednesday/).waitFor()
   await link('6 replies pending').waitFor()
   assert.equal(await link('1 service to review').getAttribute('href'),'/orthodox/wr-demo-001')
-  await page.getByRole('button', { name: /Sunday, November 8/ }).click()
+  await page.getByRole('button', { name: /Sun 8 November 2026/ }).click()
   assert.ok(!(await link(/Check in · Wednesday/).isVisible()))
   await page.getByText('Sunday · 9:00 AM – 11:00 AM').waitFor()
   await page.getByText(/Sat, Nov 7 · 9:00 PM – Sun, Nov 8 · 6:00 AM/).waitFor()
