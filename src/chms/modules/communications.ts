@@ -2,13 +2,14 @@ import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_NOW, findRow, mak
 import type { ChmsContext, ChmsRow, ChmsState, Collections, CommandResult, DomainModule } from '../core'
 import { currentPerson } from './member-scope'
 import { currentLeader } from './ministry-scope'
+import { takeReview, rememberReview, reviewedAudience, targetKey } from '../communications/reviewed-audience'
 
 export const COMMUNICATION_CHANNELS = ['announcement', 'ministry_announcement', 'email', 'sms', 'direct', 'group', 'newsletter', 'bulletin'] as const
 export const AUDIENCE_KINDS = ['all', 'person', 'household', 'tag', 'status', 'ministry'] as const
 const owned: DomainModule['collections'] = ['messages', 'templates', 'deliveries', 'notifications']
 const contactableStatuses = ['active', 'visitor', 'catechumen']
 const identityFields = ['id', 'tenantId', 'createdAt', 'updatedAt']
-const messageFields = ['title', 'body', 'channel', 'audienceKind', 'audienceId', 'sendAt', 'sentAt', 'status', 'ownerActorId', 'ownerRole', 'ministryId', 'mode', 'recipientCount', 'excludedCount', 'adapter']
+const messageFields = ['title', 'body', 'channel', 'audienceKind', 'audienceId', 'sendAt', 'sentAt', 'status', 'ownerActorId', 'ownerRole', 'ministryId', 'mode', 'recipientCount', 'excludedCount', 'reviewedCount', 'adapter']
 const templateFields = ['name', 'title', 'body', 'channel', 'scope', 'ministryId', 'ownerActorId', 'status']
 const deliveryFields = ['messageId', 'personId', 'channel', 'status', 'mode', 'deliveredAt', 'readAt', 'adapter']
 const notificationFields = ['personId', 'messageId', 'deliveryId', 'title', 'body', 'kind', 'status', 'readAt', 'mode']
@@ -114,14 +115,20 @@ export const omCommunicationServiceAdapter = Object.freeze({
   mode: 'SIMULATED' as const,
   simulateDelivery() { return { status: 'simulated', mode: 'SIMULATED', adapter: 'om-communications-disconnected', deliveredAt: DEMO_NOW } },
 })
-function sendMessage(state: ChmsState, context: ChmsContext, message: ChmsRow) {
+function sendMessage(state: ChmsState, context: ChmsContext, message: ChmsRow, reviewed?: ReturnType<typeof reviewedAudience>) {
   assertManage(state, context, message)
   if (message.status === 'sent') return { message: 'SIMULATED: this message was already sent; no duplicate deliveries created.', record: pick(message, messageFields), ids: [message.id], deliveredCount: 0 }
   if (!['draft', 'scheduled'].includes(message.status)) fail('Only draft or scheduled messages can be sent.', 409)
   const time = scheduledTimestamp(message.sendAt)
   if (time && Date.parse(time) > Date.parse(DEMO_NOW)) fail('This message is scheduled in the future. The demo clock has not reached its send time.', 409)
   const audience = segment(state, context, message)
+  if (!reviewed || reviewed.target !== targetKey(audience)) fail('Preview this audience again before confirming the simulation.',409)
+  if (audience.recipients.some(person => !reviewed.people.has(person.id))) {
+    fail('The audience now includes someone outside your preview. Preview the audience again to review the change.',409)
+  }
   if (!audience.recipients.length) fail('No eligible recipients remain after current status, contact, and consent checks.', 409)
+  const reviewedCount = reviewed.people.size
+  const removed = reviewedCount - audience.recipients.length
   let deliveredCount = 0
   for (const person of audience.recipients) {
     const prior = rows(state, 'deliveries', context).find(row => row.messageId === message.id && row.personId === person.id && row.channel === message.channel)
@@ -130,8 +137,9 @@ function sendMessage(state: ChmsState, context: ChmsContext, message: ChmsRow) {
     addRow(state, 'notifications', { personId: person.id, messageId: message.id, deliveryId: delivery.id, title: message.title, body: message.body, kind: 'communication', status: 'unread', readAt: '', mode: 'SIMULATED' }, 'not')
     deliveredCount++
   }
-  Object.assign(message, { status: 'sent', sentAt: DEMO_NOW, mode: 'SIMULATED', adapter: 'om-communications-disconnected', recipientCount: audience.recipients.length, excludedCount: audience.excludedCount }); touch(message)
-  return { message: `SIMULATED: ${deliveredCount} new deliveries recorded; ${audience.excludedCount} excluded by status, missing contact, or consent. No real email or SMS was sent.`, record: pick(message, messageFields), ids: [message.id], deliveredCount }
+  Object.assign(message, { status: 'sent', sentAt: DEMO_NOW, mode: 'SIMULATED', adapter: 'om-communications-disconnected', reviewedCount, recipientCount: audience.recipients.length, excludedCount: audience.excludedCount }); touch(message)
+  const change = removed ? ` ${removed} fewer eligible than in your preview.` : ''
+  return { message: `SIMULATED: ${deliveredCount} new deliveries recorded, ${audience.excludedCount} excluded by status, missing contact, or consent.${change} No real email or SMS was sent.`, record: pick(message, messageFields), ids: [message.id], deliveredCount }
 }
 function publicMessage(message: ChmsRow) {
   return message.status === 'sent' && ['announcement', 'bulletin'].includes(message.channel) && message.audienceKind === 'all'
@@ -157,14 +165,38 @@ function seed(): Partial<Collections> {
 export function communicationsHistoryCsv(deliveries: ChmsRow[]): string {
   return safeCsv([['Delivery ID', 'Source message ID', 'Person ID', 'Channel', 'Mode', 'Status', 'Delivered at', 'Read at'], ...deliveries.map(row => [row.id, row.messageId, row.personId, row.channel, row.mode, row.status, row.deliveredAt, row.readAt])])
 }
-function preview(state: ChmsState, context: ChmsContext, payload: Record<string, any>) {
+function preview(state: ChmsState, context: ChmsContext, payload: Record<string, any>, replay = false) {
   const audience = segment(state, context, payload)
   return {
     message: `SIMULATED preview: ${audience.recipients.length} eligible; ${audience.excludedCount} excluded. Consent is checked again at send time.`,
+    reviewId: rememberReview(state,context,false,new Map([['',reviewedAudience(audience,audience.recipients)]])),
+    reviewRevision: replay ? state.revision : state.revision + 1,
     eligibleCount: audience.recipients.length, excludedCount: audience.excludedCount, candidateCount: audience.candidates.length,
     recipients: audience.recipients.map(person => ({ personId: person.id, name: [person.firstName, person.lastName].filter(Boolean).join(' ') || person.id })),
     mode: 'SIMULATED',
   }
+}
+
+function dueMessages(state:ChmsState, context:ChmsContext) {
+  scope(state, context, 'communications.manage'); leaderScope(state, context)
+  return rows(state,'messages',context).filter(message => message.status === 'scheduled' && manageable(state, context, message) &&
+    message.sendAt && Date.parse(message.sendAt) <= Date.parse(DEMO_NOW))
+}
+function previewDue(state:ChmsState, context:ChmsContext, replay = false) {
+  const reviewed = new Map<string,ReturnType<typeof reviewedAudience>>()
+  const items = dueMessages(state,context).map(row => {
+    try {
+      const audience = segment(state,context,row)
+      reviewed.set(row.id,reviewedAudience(row,audience.recipients))
+      return { id:row.id, eligibleCount:audience.recipients.length, excludedCount:audience.excludedCount }
+    } catch (error) {
+      if (!(error instanceof ChmsError)) throw error
+      reviewed.set(row.id,reviewedAudience(row,[]))
+      return { id:row.id, reason:error.message }
+    }
+  })
+  return { message:`Reviewed ${items.length} due messages. Nothing was sent.`, items,
+    reviewId:rememberReview(state,context,true,reviewed), reviewRevision:replay ? state.revision : state.revision + 1 }
 }
 
 // A retry may arrive after a roster or leadership change. Check the original
@@ -190,7 +222,8 @@ function replayTemplate(state: ChmsState, context: ChmsContext, _payload: unknow
 export const communicationsModule: DomainModule = {
   id: 'communications', collections: owned, seed,
   commands: {
-    'communications.preview': { capability: 'communications.manage', run: preview, replay: preview },
+    'communications.preview': { capability: 'communications.manage', run: preview, replay:(state,context,payload) => preview(state,context,payload,true) },
+    'communications.previewDue': { capability:'communications.manage', run:(state,context) => previewDue(state,context), replay:(state,context) => previewDue(state,context,true) },
     'communications.compose': { capability: 'communications.manage', replay: replayCampaign, run(state, context, payload) {
       scope(state, context, 'communications.manage'); leaderScope(state, context)
       const title = text(payload.title, 'Title', true, 180), body = text(payload.body, 'Body', true, 12000)
@@ -201,15 +234,19 @@ export const communicationsModule: DomainModule = {
     } },
     'communications.send': { capability: 'communications.manage', replay: replayCampaign, run(state, context, payload) {
       scope(state, context, 'communications.manage')
-      return sendMessage(state, context, findRow(state, 'messages', text(payload.id, 'Message', true), context))
+      return sendMessage(state, context, findRow(state, 'messages', text(payload.id, 'Message', true), context),
+        takeReview(state,context,false,payload.reviewId)?.get(''))
     } },
-    'communications.deliverDue': { capability: 'communications.manage', replay: replayQueue, run(state, context) {
-      scope(state, context, 'communications.manage'); leaderScope(state, context)
-      const due = rows(state, 'messages', context).filter(message => message.status === 'scheduled' && manageable(state, context, message) && message.sendAt && Date.parse(message.sendAt) <= Date.parse(DEMO_NOW))
+    'communications.deliverDue': { capability: 'communications.manage', replay: replayQueue, run(state, context, payload) {
+      const due = dueMessages(state,context)
+      const reviews = takeReview(state,context,true,payload.reviewId)
+      if (!reviews || reviews.size !== due.length || due.some(row => !reviews.has(row.id))) {
+        fail('Review the current due queue again before confirming the simulation.',409)
+      }
       const ids: string[] = [], failures: { id: string; reason: string }[] = []
       let deliveredCount = 0
       for (const message of due) {
-        try { const result = sendMessage(state, context, message); deliveredCount += result.deliveredCount; ids.push(message.id) }
+        try { const result = sendMessage(state, context, message,reviews.get(message.id)); deliveredCount += result.deliveredCount; ids.push(message.id) }
         catch (error) { if (!(error instanceof ChmsError)) throw error; failures.push({ id: message.id, reason: error.message }) }
       }
       return { message: `SIMULATED due queue: ${ids.length} messages processed, ${deliveredCount} new deliveries, ${failures.length} blocked. No real messages sent.`, ids, deliveredCount, failures, mode: 'SIMULATED' }

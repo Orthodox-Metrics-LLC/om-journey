@@ -58,9 +58,10 @@ interface ReviewProps {
 
 export function Review({ row, check, close, copy, history, fromComposer }: ReviewProps) {
   const { state } = useChms()
-  const { busy, error, run } = useAction()
+  const { busy, error, run, setError } = useAction()
   const [cancelling, cancel] = useState(false)
   const headline = useRef<HTMLDivElement>(null)
+  const recheck = useRef<HTMLDivElement>(null)
   const sent = row.status === 'sent'
   const canSend = ['draft', 'scheduled'].includes(row.status)
   const waiting = isFuture(row)
@@ -68,6 +69,11 @@ export function Review({ row, check, close, copy, history, fromComposer }: Revie
   const audience = audienceOf(row)
   const read = state.collections.deliveries.filter(delivery => delivery.messageId === row.id && delivery.readAt).length
   useEffect(() => { headline.current?.focus() }, [row.id, row.status])
+  useEffect(() => { if (check.current) setError('') }, [check.current,setError])
+  useEffect(() => { if (error) recheck.current?.focus() }, [error])
+  function confirmSend() {
+    if (check.current?.eligibleCount) void run('communications.send',{id:row.id,reviewId:check.current.reviewId}, check.reset)
+  }
   return <div className="cd-layout cd-review">
     <Panel>
       <div className="cd-heading" tabIndex={-1} ref={headline}>
@@ -86,15 +92,19 @@ export function Review({ row, check, close, copy, history, fromComposer }: Revie
           <div><strong>{row.excludedCount}</strong>Excluded</div>
           <div><strong>{read}</strong>Visible reads</div>
         </div>
+        {row.reviewedCount > row.recipientCount && <Notice tone="warning">
+          {row.reviewedCount - row.recipientCount} fewer than the {row.reviewedCount} reviewed. Only people still in the audience and eligible at confirmation were included.
+        </Notice>}
         <p>No live message was sent. History shows the records you can access for this campaign.</p>
         <Button onClick={history}>View delivery history</Button>
       </>}
       {canSend && <>
+        {error && !check.current && <div ref={recheck} tabIndex={-1}><Notice tone="danger">{error}</Notice></div>}
         <Reach audience={audience} check={check}/>
         {waiting ? <p className="cd-hint">Queued for {scheduled} parish time. The demo clock is fixed. Future messages wait for an authorized queue run.</p> :
-          <p className="cd-hint">{check.current ? 'The parish service checks eligibility again when you confirm. This records simulated deliveries only.' : 'Nothing delivered. Preview the audience to enable simulation.'}</p>}
+          <p className="cd-hint">{check.current ? 'We recheck eligibility at confirmation. Anyone who no longer qualifies is skipped. New recipients require another preview.' : 'Nothing delivered. Preview the audience to enable simulation.'}</p>}
         {!cancelling ? <div className="cd-buttons">
-          <Button busy={busy} disabled={waiting || !check.current?.eligibleCount} onClick={() => void run('communications.send', { id: row.id })}>Confirm SIMULATED send</Button>
+          <Button busy={busy} disabled={waiting || !check.current?.eligibleCount} onClick={confirmSend}>Confirm SIMULATED send</Button>
           <Button tone="quiet" disabled={busy} onClick={() => cancel(true)}>Cancel unsent</Button>
         </div> : <div className="cd-cancel">
           <p>Cancel this {row.status === 'draft' ? 'draft' : 'scheduled message'}? The original will stay in your campaign history.</p>
@@ -102,7 +112,7 @@ export function Review({ row, check, close, copy, history, fromComposer }: Revie
             <Button tone="secondary" disabled={busy} onClick={() => cancel(false)}>Keep message</Button></div>
         </div>}
       </>}
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && (check.current || !canSend) && <Notice tone="danger">{error}</Notice>}
       <footer className="cd-buttons">
         <Button tone="secondary" disabled={busy} onClick={copy}>Reuse message</Button>
         <Button tone="quiet" disabled={busy} onClick={close}>{fromComposer ? 'New message' : 'Close message'}</Button>

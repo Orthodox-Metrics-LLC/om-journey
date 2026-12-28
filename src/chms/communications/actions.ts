@@ -53,7 +53,7 @@ export function useAction() {
   const [error, setError] = useState('')
   const pending = useRef(false)
   const retry = useRef<{ key: string; input: string } | null>(null)
-  async function run(action: string, payload: Record<string, unknown> = {}) {
+  async function run(action: string, payload: Record<string, unknown> = {}, onBlocked?: () => void) {
     if (busy || pending.current) return
     setError('')
     pending.current = true
@@ -65,7 +65,8 @@ export function useAction() {
       return result
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'This action could not be confirmed. Please try again.')
-      if (context.role === 'ministry_leader' && reason instanceof ChmsError && [403,409].includes(reason.status)) {
+      if ((context.role === 'ministry_leader' || onBlocked) && reason instanceof ChmsError && [403,404,409].includes(reason.status)) {
+        onBlocked?.()
         void checkWork(new AbortController().signal).catch(() => {})
       }
     } finally { pending.current = false }
@@ -75,6 +76,7 @@ export function useAction() {
 
 interface Checked {
   key: string
+  reviewId: string
   revision: number
   eligibleCount: number
   excludedCount: number
@@ -96,9 +98,9 @@ export function useAudience(audience: Audience) {
     if (!response) return
     // The global banner would keep showing the old counts after switching audiences.
     clearNotice()
-    const { eligibleCount, excludedCount, candidateCount, recipients } = response
-    // The preview service itself adds one audit revision. A concurrent update requires another check.
-    setResult({ key, revision: state.revision + 1, eligibleCount, excludedCount, candidateCount, recipients })
+    const { reviewId, reviewRevision, eligibleCount, excludedCount, candidateCount, recipients } = response
+    // A fresh preview already includes any changes made in another window.
+    setResult({ key, reviewId, revision: reviewRevision, eligibleCount, excludedCount, candidateCount, recipients })
   }
   function afterSave() {
     // Saving this draft advances exactly one revision and does not change recipients.

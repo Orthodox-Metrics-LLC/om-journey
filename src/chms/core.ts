@@ -1,3 +1,4 @@
+import { carryAudienceReviews } from './communications/reviewed-audience'
 import { currentLeader } from './modules/ministry-scope'
 import { importFingerprint } from './family/import-receipts'
 import { privateIntake } from './intake/privacy'
@@ -87,7 +88,11 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
   if (!definition) throw new ChmsError(404, 'This parish action is not implemented.')
   requireCapability(context, definition.capability)
   if (!commandId || commandId.length > 180) throw new ChmsError(400, 'A valid command identifier is required.')
-  const fingerprint = action === 'people.import' ? importFingerprint(payload) : JSON.stringify(payload)
+  // An audience review is transient. Lost confirmations still replay the
+  // original campaign or queue result using its actor and command identifier.
+  const sending = action === 'communications.send' || action === 'communications.deliverDue'
+  const fingerprint = action === 'people.import' ? importFingerprint(payload) :
+    JSON.stringify(sending ? { ...payload, reviewId:undefined } : payload)
   const prior = source.receipts[commandId]
   if (prior && (prior.actorId !== context.actorId || prior.action !== action || prior.fingerprint !== fingerprint)) {
     throw new ChmsError(409, 'This command identifier was already used for another action.')
@@ -143,13 +148,16 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
     return { state: source, result: structuredClone(prior.result) }
   }
   const state = structuredClone(source)
+  carryAudienceReviews(source, state)
   const result = definition.run(state, context, payload)
   for (const name of COLLECTION_NAMES) {
     const ids = new Set<string>()
     for (const row of state.collections[name]) { if (!row.id || row.tenantId !== source.tenantId || ids.has(row.id)) throw new ChmsError(400, 'Record identity or parish validation failed.'); ids.add(row.id) }
   }
   state.revision++
-  state.receipts[commandId] = { actorId: context.actorId, action, fingerprint, result: structuredClone(result) }
+  const preview = action === 'communications.preview' || action === 'communications.previewDue'
+  state.receipts[commandId] = { actorId: context.actorId, action, fingerprint,
+    result: preview ? {message:result.message} : structuredClone(result) }
   state.audit.push({ id: `audit-${state.revision}`, tenantId: state.tenantId, actorId: context.actorId, role: context.role, action, recordIds: result.ids ?? (result.record ? [result.record.id] : []), at: DEMO_NOW, summary: result.message })
   return { state, result }
 }

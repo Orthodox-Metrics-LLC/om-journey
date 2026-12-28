@@ -21,9 +21,10 @@ function fixture() {
   const preview = () => run('communications.preview',choir,'preview')
   const write = () => run('communications.compose',draft,'compose')
   assert.equal(currentLeader(view(),leader),true)
-  assert.equal(preview().eligibleCount,5)
+  const checked = preview()
+  assert.equal(checked.eligibleCount,5)
   const id = write().record!.id
-  const deliver = () => run('communications.send',{ id },'send')
+  const deliver = () => run('communications.send',{ id,reviewId:checked.reviewId },'send')
   assert.equal(deliver().deliveredCount,5)
   const cancellation = run('communications.compose',draft).record!.id
   const cancel = () => run('communications.cancel',{ id:cancellation },'cancel')
@@ -31,11 +32,13 @@ function fixture() {
   const template = () => run('communications.saveTemplate',{ ...draft, name:'Choir plan' },'template')
   template()
   run('communications.compose',{ ...draft, sendAt:DEMO_NOW })
-  const queue = () => run('communications.deliverDue',{},'due')
+  const reviewQueue = () => run('communications.previewDue',{},'queue')
+  const due = reviewQueue()
+  const queue = () => run('communications.deliverDue',{reviewId:due.reviewId},'due')
   assert.equal(queue().deliveredCount,5)
   const mark = () => run('communications.markRead',{id},'read')
   mark()
-  return { run, view, id, preview, mark, deliver, retries:[preview,write,deliver,cancel,template,queue], raw:() => state }
+  return { run, view, id, preview, mark, deliver, retries:[preview,write,deliver,cancel,template,reviewQueue,queue], raw:() => state }
 }
 
 for (const reason of ['inactive','transferred','deceased','reassigned','roster removed','ministry closed']) {

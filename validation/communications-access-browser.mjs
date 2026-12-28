@@ -47,7 +47,8 @@ try {
   const choir = { channel:'ministry_announcement', audienceKind:'ministry', audienceId:'m001' }
   const draft = await command(leader,'communications.compose',{ ...choir, title:'Fictional choir',body:'Rehearsal for the fictional parish.' })
   const id = draft.record.id
-  const sent = await command(leader,'communications.send',{ id })
+  const checked = await command(leader,'communications.preview',choir)
+  const sent = await command(leader,'communications.send',{ id,reviewId:checked.reviewId })
   assert.equal(sent.deliveredCount,5)
   const history = await open(leader,'/communications/history',320)
   assert.match(await exportCsv(history,csv),/p009/)

@@ -33,7 +33,15 @@ function compose(state: ChmsState, changes: Record<string, any> = {}, context = 
 function errorStatus(fn: () => unknown, status: number) {
   assert.throws(fn, error => error instanceof ChmsError && error.status === status)
 }
-function send(state: ChmsState, id: string, context = demoContext()) { return execute(state, 'communications.send', { id }, context) }
+function send(state: ChmsState, id: string, context = demoContext()) {
+  const {channel,audienceKind,audienceId} = state.collections.messages.find(row => row.id === id)!
+  const preview = execute(state,'communications.preview',{channel,audienceKind,audienceId},context)
+  return execute(preview.state,'communications.send',{id,reviewId:preview.result.reviewId},context)
+}
+function processDue(state: ChmsState) {
+  const preview = execute(state,'communications.previewDue')
+  return execute(preview.state,'communications.deliverDue',{reviewId:preview.result.reviewId})
+}
 
 test('module owns only its declared collections; seed is fresh and SIMULATED', () => {
   assert.deepEqual(communicationsModule.collections, ['messages', 'templates', 'deliveries', 'notifications'])
@@ -83,7 +91,7 @@ test('consent is rechecked between compose/preview and execution', () => {
   const preview = execute(created.state, 'communications.preview', { channel: 'email', audienceKind: 'person', audienceId: 'p009' })
   assert.equal(preview.result.eligibleCount, 1)
   preview.state.collections.people.find(row => row.id === 'p009')!.emailConsent = false
-  errorStatus(() => send(preview.state, created.result.record!.id), 409)
+  errorStatus(() => execute(preview.state,'communications.send',{id:created.result.record!.id,reviewId:preview.result.reviewId}), 409)
   assert.equal(preview.state.collections.messages[0].status, 'draft')
   assert.equal(preview.state.collections.deliveries.length, 0)
 })
@@ -93,8 +101,10 @@ test('command receipt retry and repeated send with a new receipt never duplicate
   const retry = execute(created.state, 'communications.compose', payload, demoContext(), 'compose-same')
   assert.equal(retry.state.revision, created.state.revision)
   assert.equal(retry.state.collections.messages.length, 1)
-  const sent = execute(created.state, 'communications.send', { id: created.result.record!.id }, demoContext(), 'send-same')
-  const sentRetry = execute(sent.state, 'communications.send', { id: created.result.record!.id }, demoContext(), 'send-same')
+  const preview = execute(created.state,'communications.preview',{ channel:'direct', audienceKind:'person', audienceId:'p009' })
+  const confirm = {id:created.result.record!.id,reviewId:preview.result.reviewId}
+  const sent = execute(preview.state,'communications.send',confirm,demoContext(),'send-same')
+  const sentRetry = execute(sent.state,'communications.send',confirm,demoContext(),'send-same')
   assert.equal(sentRetry.state.revision, sent.state.revision)
   const another = send(sentRetry.state, created.result.record!.id)
   assert.equal(another.state.collections.deliveries.length, 1)
@@ -116,16 +126,16 @@ test('schedule has strict dates/timezones, rejects new past schedules, and canno
   assert.equal(created.result.record!.sendAt, '2026-11-05T15:00:00.000Z')
   assert.equal(created.result.record!.status, 'scheduled')
   errorStatus(() => send(created.state, created.result.record!.id), 409)
-  assert.equal(execute(created.state, 'communications.deliverDue').result.deliveredCount, 0)
+  assert.equal(processDue(created.state).result.deliveredCount, 0)
 })
 test('due queue processes due records once, leaves future and blocked records scheduled', () => {
   let current = fixture()
   for (const input of [{ audienceId: 'p009', sendAt: DEMO_NOW }, { audienceId: 'p004', sendAt: DEMO_NOW }, { audienceId: 'p010', sendAt: '2026-11-05T15:00:00Z' }]) current = compose(current, { audienceKind: 'person', ...input }).state
-  const result = execute(current, 'communications.deliverDue')
+  const result = processDue(current)
   assert.equal(result.result.ids!.length, 1)
   assert.equal(result.result.failures.length, 1)
   assert.equal(result.state.collections.messages.filter(row => row.status === 'scheduled').length, 2)
-  const retry = execute(result.state, 'communications.deliverDue')
+  const retry = processDue(result.state)
   assert.equal(retry.state.collections.deliveries.length, 1)
   assert.equal(retry.result.deliveredCount, 0)
 })
@@ -155,7 +165,7 @@ test('tenant mismatch is rejected even if command definitions are called directl
 test('non-manager roles cannot compose, preview, send, cancel, templates, or run due queue', () => {
   for (const role of ['parishioner', 'treasurer', 'council', 'maintenance', 'operations'] as const) {
     const context = demoContext(role)
-    for (const action of ['communications.compose', 'communications.preview', 'communications.send', 'communications.cancel', 'communications.saveTemplate', 'communications.deliverDue']) {
+    for (const action of ['communications.compose', 'communications.preview', 'communications.send', 'communications.cancel', 'communications.saveTemplate', 'communications.previewDue', 'communications.deliverDue']) {
       errorStatus(() => execute(fixture(), action, {}, context), 403)
       errorStatus(() => communicationsModule.commands[action].run(fixture(), context, {}), 403)
     }
@@ -169,16 +179,16 @@ test('ministry leader is restricted to own m001 roster and owns ministry campaig
   assert.deepEqual(sent.state.collections.deliveries.map(row => row.personId).sort(), ['p004', 'p006', 'p009'])
   assert.equal(compose(source, { channel: 'direct', audienceKind: 'person', audienceId: 'p009' }, context).result.record!.ministryId, 'm001')
   const staff = compose(source, { audienceKind: 'ministry', audienceId: 'm001' })
-  errorStatus(() => send(staff.state, staff.result.record!.id, context), 403)
+  errorStatus(() => execute(staff.state,'communications.send',{id:staff.result.record!.id}, context), 403)
   errorStatus(() => compose(source, { audienceKind: 'ministry', audienceId: 'm001' }, { ...context, ministryId: 'm002' }), 403)
 })
 test('inactive or removed ministry roster cannot receive scheduled ministry campaigns', () => {
   const context = demoContext('ministry_leader'), created = compose(fixture(), { channel: 'direct', audienceKind: 'person', audienceId: 'p009', sendAt: DEMO_NOW }, context)
   created.state.collections.volunteers.find(row => row.personId === 'p009')!.status = 'inactive'
-  errorStatus(() => send(created.state, created.result.record!.id, context), 403)
+  errorStatus(() => execute(created.state,'communications.send',{id:created.result.record!.id}, context), 403)
   const ministryMessage = compose(fixture(), { channel: 'ministry_announcement', audienceKind: 'ministry', audienceId: 'm001' }, context)
   ministryMessage.state.collections.ministries[0].status = 'inactive'
-  errorStatus(() => send(ministryMessage.state, ministryMessage.result.record!.id, context), 409)
+  errorStatus(() => execute(ministryMessage.state,'communications.send',{id:ministryMessage.result.record!.id}, context), 409)
 })
 test('member projection exposes only sent public/addressed messages, own history, and no campaign fields', () => {
   let current = fixture()
@@ -251,7 +261,7 @@ test('cancel stops scheduled delivery, is idempotent, and cannot recall sent rec
   const created = compose(fixture(), { sendAt: DEMO_NOW }), cancelled = execute(created.state, 'communications.cancel', { id: created.result.record!.id })
   assert.equal(cancelled.result.record!.status, 'cancelled')
   errorStatus(() => send(cancelled.state, created.result.record!.id), 409)
-  assert.equal(execute(cancelled.state, 'communications.deliverDue').result.deliveredCount, 0)
+  assert.equal(processDue(cancelled.state).result.deliveredCount, 0)
   assert.equal(execute(cancelled.state, 'communications.cancel', { id: created.result.record!.id }).state.collections.messages.length, 1)
   const other = compose(fixture()), delivered = send(other.state, other.result.record!.id)
   errorStatus(() => execute(delivered.state, 'communications.cancel', { id: other.result.record!.id }), 409)
@@ -268,7 +278,7 @@ test('revoked or forged ministry leadership cannot manage campaigns or see priva
   const saved = execute(fixture(), 'communications.saveTemplate', { name: 'Private choir template', title: 'Choir', body: 'Private rehearsal planning', channel: 'ministry_announcement' }, context)
   const drafted = compose(saved.state, { channel: 'ministry_announcement', audienceKind: 'ministry', audienceId: 'm001' }, context)
   drafted.state.collections.ministries[0].leaderPersonId = 'p010'
-  errorStatus(() => send(drafted.state, drafted.result.record!.id, context), 403)
+  errorStatus(() => execute(drafted.state,'communications.send',{id:drafted.result.record!.id}, context), 403)
   errorStatus(() => compose(drafted.state, { channel: 'ministry_announcement', audienceKind: 'ministry', audienceId: 'm001' }, context), 403)
   const projection = communicationsModule.project(drafted.state, context)
   assert.equal(projection.templates!.length, 0)

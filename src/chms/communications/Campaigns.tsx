@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { DEMO_NOW, type ChmsRow } from '../core'
@@ -9,34 +9,62 @@ import { useAction, useAudience } from './actions'
 import { audienceLabel, audienceOf, channels, isFuture, personName, type Start } from './desk'
 import { Review } from './Review'
 
+type QueueReview = {
+  reviewId:string
+  reviewRevision:number
+  items:{id:string;eligibleCount?:number;excludedCount?:number;reason?:string}[]
+}
+
 function Queue({ rows }: { rows: ChmsRow[] }) {
-  const { state } = useChms()
+  const { state, clearNotice } = useChms()
   const { busy, run, error } = useAction()
   const [outcome, setOutcome] = useState<{ ids: string[]; deliveries: number; failures: { id: string; reason: string }[] }>()
-  const [expanded, expand] = useState(false)
+  const summary = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (outcome) summary.current?.focus() },[outcome])
+  const [review,setReview] = useState<QueueReview>()
+  const current = review?.reviewRevision === state.revision ? review : undefined
   const due = rows.filter(row => row.status === 'scheduled' && !isFuture(row))
   const future = rows.filter(row => row.status === 'scheduled' && isFuture(row))
+  async function reviewDue() {
+    setOutcome(undefined)
+    setReview(undefined)
+    if (current) return
+    const result = await run('communications.previewDue')
+    if (!result) return
+    clearNotice()
+    const {reviewId,reviewRevision,items} = result
+    setReview({reviewId,reviewRevision,items})
+  }
   async function processDue() {
-    const result = await run('communications.deliverDue')
+    if (!current) return
+    const result = await run('communications.deliverDue',{ reviewId:current.reviewId },() => setReview(undefined))
     if (!result) return
     setOutcome({ ids: result.ids || [], deliveries: result.deliveredCount, failures: result.failures || [] })
-    expand(false)
+    setReview(undefined)
   }
   return <section className="cd-queue" aria-label="Scheduled queue">
     <div className="cd-heading">
       <div><strong>{due.length} due now · {future.length} scheduled later</strong>
         <small>Fixed demo clock · {formatParishDate(DEMO_NOW, state.settings.timezone)} · {state.settings.timezone}</small>
       </div>
-      {!!due.length && <Button tone="secondary" disabled={busy} aria-expanded={expanded} onClick={() => expand(!expanded)}>{expanded ? 'Hide queue review' : 'Review due queue'}</Button>}
+      {!!due.length && <Button tone="secondary" disabled={busy} aria-expanded={!!current} onClick={() => void reviewDue()}>{current ? 'Hide queue review' : 'Review due queue'}</Button>}
     </div>
-    {expanded && !!due.length && <>
-      <p>This processes every due message you manage, including those outside your filters. Current membership and consent are checked again.</p>
-      <ul>{due.map(row => <li key={row.id}><strong>{row.title}</strong><small>{channels[row.channel]} · {audienceLabel(state, row)}</small></li>)}</ul>
+    {review && !current && !!due.length && <p role="status">Parish records have changed. Review the due queue again.</p>}
+    {current && !!due.length && <>
+      <p>This includes all your due messages, even outside your filters. We recheck consent and skip anyone no longer eligible. New recipients block that message until you review it again.</p>
+      <ul>{due.map(row => {
+        const item = current.items.find(item => item.id === row.id)
+        return <li key={row.id}><strong>{row.title}</strong><small>{channels[row.channel]} · {audienceLabel(state, row)}</small>
+          <span>{item?.reason || (item?.eligibleCount ? item.eligibleCount + ' eligible · ' + item.excludedCount + ' excluded' : 'Blocked · no eligible recipients')}</span>
+        </li>
+      })}</ul>
       <Button busy={busy} onClick={() => void processDue()}>Process due queue — SIMULATED</Button>
     </>}
     {error && <Notice tone="danger">{error}</Notice>}
-    {outcome && <div role="status" className="cd-outcome">
+    {outcome && <div role="status" className="cd-outcome" tabIndex={-1} ref={summary}>
       <strong>{outcome.ids.length} processed · {outcome.deliveries} simulated deliveries · {rows.filter(row => outcome.ids.includes(row.id)).reduce((sum, row) => sum + (row.excludedCount ?? 0), 0)} excluded · {outcome.failures.length} blocked</strong>
+      {rows.filter(row => outcome.ids.includes(row.id) && row.reviewedCount > row.recipientCount).map(row =>
+        <p key={row.id}><strong>{row.title}</strong> · {row.recipientCount} of {row.reviewedCount} reviewed recipients still eligible at confirmation.</p>)}
       {outcome.failures.map(item => <p key={item.id}><strong>{rows.find(row => row.id === item.id)?.title || item.id}</strong> · {item.reason}</p>)}
     </div>}
   </section>
