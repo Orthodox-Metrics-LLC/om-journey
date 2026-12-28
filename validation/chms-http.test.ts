@@ -85,3 +85,59 @@ test('Replayed statements remove legacy event identifiers and honor current givi
       (error:unknown) => error instanceof ChmsError && error.status === 403)
   } finally { await rm(directory,{recursive:true,force:true}) }
 })
+
+test('OM Records identifiers require a fresh read, active link and authorized role', async () => {
+  const folder = await mkdtemp(path.resolve('validation/.tmp/reference-http-'))
+  const {server} = createChmsTestServer({storagePath:path.join(folder,'parish.json')})
+  await new Promise<void>(resolve => server.listen(0,'127.0.0.1',resolve))
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/chms/'
+  const headers = (role:string) => ({'x-om-demo-role':role,'x-om-tenant':'1'})
+  const reveal = (role:string,id:string) => fetch(base+'reference',{headers:{...headers(role),'x-om-reference':id}})
+  const command = async (action:string,payload:Record<string,unknown>,commandId:string) => {
+    const res = await fetch(base+'command',{method:'POST',headers:{...headers('priest'),'content-type':'application/json'},
+      body:JSON.stringify({action,payload,commandId})})
+    const data = await res.json()
+    assert.equal(res.status,200,data.error)
+    assert.doesNotMatch(JSON.stringify(data),/FICTIONAL-OMR-|externalRecordId|externalId/)
+    return data
+  }
+  try {
+    for (const role of ['administrator','priest','secretary','parishioner']) {
+      const projection = await (await fetch(base+'state',{headers:headers(role)})).json()
+      assert.doesNotMatch(JSON.stringify(projection),/FICTIONAL-OMR-|externalRecordId|externalId/)
+      const actions = await (await fetch(base+'actions',{headers:headers(role)})).json()
+      const catalog = new Set(actions.actions.map((item:{action:string}) => item.action))
+      assert.equal(catalog.has('orthodox.revokeReference'),role==='priest')
+      assert.equal(catalog.has('orthodox.linkReference'),role==='priest')
+      assert.equal(catalog.has('orthodox.reviewRequest'),role!=='parishioner')
+      assert.equal(catalog.has('orthodox.connectMemorial'),role!=='parishioner')
+    }
+    const response = await reveal('parishioner','sr-demo-001')
+    assert.equal(response.status,200)
+    assert.equal(response.headers.get('cache-control'),'no-store')
+    const body = await response.json()
+    assert.deepEqual(Object.keys(body).sort(),['demo','externalId','id','personId','revision','role','tenantId','type'])
+    assert.equal(body.externalId,'FICTIONAL-OMR-REF-009')
+    const denied = await (await reveal('parishioner','not-a-link')).json()
+    for (const role of ['administrator','secretary','council','operations','ministry_leader','maintenance','treasurer']) {
+      const res = await reveal(role,'sr-demo-001')
+      assert.equal(res.status,404)
+      assert.deepEqual(await res.json(),denied)
+    }
+    const privateRow = await command('orthodox.linkReference',{personId:'p009',type:'burial',externalId:'FICTIONAL-OMR-HTTP',
+      recordSystem:'OM Records',visibleToFamily:false,authorizationReason:'Fictional test.'},'reference-http-create')
+    const id = privateRow.result.record.id
+    assert.equal((await reveal('priest',id)).status,200)
+    assert.equal((await reveal('parishioner',id)).status,404)
+    await command('orthodox.revokeReference',{id:'sr-demo-001',reason:'Fictional test.'},'reference-http-revoke')
+    for (const role of ['priest','parishioner']) {
+      const res = await reveal(role,'sr-demo-001')
+      assert.equal(res.status,404)
+      assert.deepEqual(await res.json(),denied)
+    }
+    assert.equal((await fetch(base+'reference',{headers:{...headers('priest'),'x-om-tenant':'other','x-om-reference':id}})).status,403)
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()))
+    await rm(folder,{recursive:true,force:true})
+  }
+})

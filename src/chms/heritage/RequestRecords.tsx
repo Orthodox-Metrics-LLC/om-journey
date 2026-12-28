@@ -4,6 +4,8 @@ import { requestId, useChms } from '../api'
 import { can, type ChmsRow } from '../core'
 import { REFERENCE_TYPES } from '../modules/orthodox'
 import { Button, Field, Link, nameOf, Panel } from '../ui'
+import { useReferenceAccess } from './useReferenceAccess'
+import { ReferenceDisclosure } from './ReferenceDisclosure'
 import './request-records.css'
 
 const supported = ['certificate', 'baptism_preparation', 'marriage_preparation', 'catechumen']
@@ -12,7 +14,7 @@ const typeName = (value: string) => value.charAt(0).toUpperCase() + value.slice(
 const discard = () => window.confirm('Discard this unsaved OM Records reference?')
 
 function Authorization({ request, subject, close }: { request: ChmsRow; subject: ChmsRow; close: (saved: boolean) => void }) {
-  const { state, busy, command } = useChms()
+  const { busy, command } = useChms()
   const [type, setType] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [reason, setReason] = useState('')
@@ -22,11 +24,8 @@ function Authorization({ request, subject, close }: { request: ChmsRow; subject:
   const receipt = useRef({ signature: '', key: '' })
   const externalId = identifier.trim()
   const dirty = Boolean(type || identifier || reason || confirmed)
-  const duplicate = state.collections.sacramentalReferences.some(row =>
-    row.tenantId === state.tenantId && row.recordSystem === 'OM Records' && row.externalId === externalId)
   const problem = !externalId ? '' : !/^FICTIONAL-[A-Za-z0-9][A-Za-z0-9._:-]{0,109}$/.test(externalId)
-    ? 'Use a fictional ID starting with FICTIONAL- or generate a sample.' :
-    duplicate ? 'This identifier is already in the parish history. It cannot be reused.' : ''
+    ? 'Use a fictional ID starting with FICTIONAL- or generate a sample.' : ''
   const ready = type && externalId && !problem && reason.trim() && confirmed
 
   useEffect(() => {
@@ -89,13 +88,13 @@ function Authorization({ request, subject, close }: { request: ChmsRow; subject:
 
 function SubjectReferences({ subject, request }: { subject: ChmsRow; request: ChmsRow }) {
   const { state, busy } = useChms()
-  const [revealed, reveal] = useState('')
+  const access = useReferenceAccess()
   const [editing, edit] = useState(false)
   const [saved, setSaved] = useState(false)
   const references = state.collections.sacramentalReferences.filter(row =>
     row.tenantId === state.tenantId && row.personId === subject.id && row.recordSystem === 'OM Records' &&
     row.status === 'linked' && row.authorizedRole === 'priest' && row.authorizedBy && row.authorizedAt &&
-    row.authorizationReason && row.externalId && REFERENCE_TYPES.includes(row.type))
+    row.authorizationReason && REFERENCE_TYPES.includes(row.type))
   return <>
     <div className="rr-profile">
       <h3>{nameOf(subject)}</h3>
@@ -105,16 +104,14 @@ function SubjectReferences({ subject, request }: { subject: ChmsRow; request: Ch
             <div><strong>{typeName(row.type)}</strong>
               <span>{row.visibleToFamily ? 'Household sharing authorized' : 'Priest only'}
                 {row.requestId === request.id && ' · This request'}</span></div>
-            <Button tone="quiet" size="sm" aria-expanded={revealed === row.id}
-              onClick={() => reveal(revealed === row.id ? '' : row.id)}>{revealed === row.id ? 'Hide ID' : 'Show ID'}</Button>
-            {revealed === row.id && <code>{row.externalId}</code>}
+            <ReferenceDisclosure row={row} access={access}/>
           </li>)}
         </ul>}
     </div>
     {saved && <p role="status">Private reference linked to {nameOf(subject)}.</p>}
     <div className="rr-actions">
       <Link href={'/orthodox/references/' + subject.id}>Manage or revoke references</Link>
-      <Button tone="secondary" disabled={busy} onClick={() => { setSaved(false); reveal(''); edit(true) }}>Link a reference</Button>
+      <Button tone="secondary" disabled={busy} onClick={() => { setSaved(false); access.hide(); edit(true) }}>Link a reference</Button>
     </div>
     {editing && <Authorization request={request} subject={subject} close={success => { edit(false); setSaved(success) }}/>}
   </>

@@ -276,13 +276,21 @@ export const orthodoxModule: DomainModule = {
       return { message: 'Request cancelled; no external appointment was changed.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.linkReference': { capability: 'worship.clergy', run(state, context, payload) {
-      scope(state, context, 'worship.clergy'); priest(context); keys(payload, ['personId', 'recordSystem', 'externalId', 'type', 'authorizationReason', 'visibleToFamily', 'requestId'])
+      scope(state, context, 'worship.clergy'); priest(context); keys(payload, ['personId', 'recordSystem', 'externalId', 'type', 'authorizationReason', 'visibleToFamily', 'requestId', 'householdId'])
       const person = validPerson(state, context, payload.personId)
       const recordSystem = text(payload.recordSystem, 'Authoritative record system', true, 80), externalId = text(payload.externalId, 'External reference identifier', true, 120)
       if (recordSystem !== 'OM Records') fail('This adapter accepts OM Records reference identifiers only.')
       if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(externalId)) fail('Use an opaque record identifier, not a URL, registry data or free-text record content.')
       if (!REFERENCE_TYPES.includes(payload.type)) fail('Choose a supported reference type.')
       if (typeof payload.visibleToFamily !== 'boolean') fail('Family visibility must be explicitly true or false.')
+      if (payload.visibleToFamily) {
+        const household = reference(state, 'households', person.householdId, context)!
+        if (household.status !== 'active' || person.status === 'transferred' ||
+            ('householdId' in payload && payload.householdId !== household.id) ||
+            !Array.isArray(household.memberIds) || !household.memberIds.includes(person.id)) {
+          fail('Review the current household roster before sharing this reference.', 409)
+        }
+      }
       let requestId = ''
       if ('requestId' in payload) {
         const request = findRow(state,'worshipRequests',text(payload.requestId,'Parish request',true),context)

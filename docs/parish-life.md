@@ -48,6 +48,10 @@ Use **Orthodox Faith & Worship** to find the next request by name, service or wo
 
 For a certificate example, open `/orthodox/wr-demo-007` as the priest. Explicitly choose the person named on the record. Check existing authorized references before linking a new one. Use a generated fictional ID, supply the type and reason, then verify the person and identifier. This link remains private to the priest. Choose **Manage or revoke references** to remove access. Linking leaves the request open for its own decision.
 
+For a household link, open `/orthodox/references` as the priest. Select **Link a reference**, identify the person, choose a register and generate a fictional ID. The default is priest-only. Sharing requires an active roster and explicit confirmation. Withdrawing a link leaves the source record untouched.
+
+Routine browser responses omit linked identifiers. **Show ID** checks current access for that reference. Switching away or printing clears a reveal, as does the 45-second timeout. Tabs in the same browser can ask one another to refresh without sending identifiers. A role change discards the old workspace. These demo checks cannot authenticate a real parish member or guarantee immediate withdrawal on a second device.
+
 ## Open connected services
 
 Visit `/connections` from the sidebar. Clergy can review pending work in OM Records and prepare a visit in OM Cemetery. The secretary can open parish requests and Remembrance. Members see their own permitted links and can ask for help. The administrator can also expand the technical details for the local simulation.

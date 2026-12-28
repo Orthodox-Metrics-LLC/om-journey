@@ -2,6 +2,8 @@ import { useId, useState, type ReactNode } from 'react'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { type ChmsRow, usd } from '../core'
+import { useReferenceAccess } from '../heritage/useReferenceAccess'
+import { ReferenceDisclosure } from '../heritage/ReferenceDisclosure'
 import { useSources } from '../heritage/useSources'
 import { graveLabel } from '../heritage/remembrance'
 import { human } from '../home/day'
@@ -46,17 +48,14 @@ function Disclosure({ icon, title, summary, children }: {
 
 function Records({ person, links }: { person: ChmsRow; links: ProfileLinks }) {
   const { references, priest } = links
-  const [revealed, reveal] = useState('')
+  const access = useReferenceAccess()
   return <div className="profile-records">
     <div className="profile-record-heading"><ChmsIcon name="book"/><strong>OM Records</strong>
       <Link href={'/orthodox/references/' + person.id}>{priest ? 'Manage or revoke references' : 'Open shared references'} →</Link>
     </div>
     <ul>{references.map(row => <li key={row.id}>
       <span>{human(row.type)}<small>{row.visibleToFamily ? 'Household sharing authorized' : 'Priest only'}</small></span>
-      <Button tone="quiet" size="sm" aria-expanded={revealed === row.id}
-        aria-label={(revealed === row.id ? 'Hide ID' : 'Show ID') + ' for ' + human(row.type)}
-        onClick={() => reveal(revealed === row.id ? '' : row.id)}>{revealed === row.id ? 'Hide ID' : 'Show ID'}</Button>
-      {revealed === row.id && <code>{row.externalId}</code>}
+      <ReferenceDisclosure row={row} access={access} description={human(row.type)}/>
     </li>)}</ul>
   </div>
 }

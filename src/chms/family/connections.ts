@@ -33,7 +33,6 @@ export function profileConnections(state: ChmsState, context: ChmsContext, perso
   const references = worship ? c.sacramentalReferences.filter(row =>
     subject(row) && row.status === 'linked' && row.recordSystem === 'OM Records' &&
     row.authorizedRole === 'priest' && row.authorizedAt && REFERENCE_TYPES.includes(row.type) &&
-    typeof row.externalId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(row.externalId) &&
     (priest ? row.authorizedBy && row.authorizationReason : family && row.visibleToFamily === true && !row.requestId)) : []
 
   const linked = new Set(references.map(row => row.requestId).filter(Boolean))

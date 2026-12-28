@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
+import ReferenceDesk from '../heritage/ReferenceDesk'
 import RequestRecords from '../heritage/RequestRecords'
 import { RequestQueue } from '../worship/RequestQueue'
 import FamilyReply from '../member/FamilyReply'
@@ -8,12 +9,11 @@ import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import type { FieldSpec } from '../ui'
-import { calendarRows, CALENDAR_DISCLAIMER, COUNCIL_POSITIONS, exportCalendar, exportCouncil, REFERENCE_TYPES, REQUEST_TYPES } from './orthodox'
+import { calendarRows, CALENDAR_DISCLAIMER, COUNCIL_POSITIONS, exportCalendar, exportCouncil, REQUEST_TYPES } from './orthodox'
 
 const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase())
 const choices = (values: readonly string[]) => values.map(value => ({ value, label: label(value) }))
 const choose = { value: '', label: 'Choose an option' }
-const yesNo = [{ value: 'false', label: 'No — priest only' }, { value: 'true', label: 'Yes — explicitly share with own household' }]
 const closed = ['completed', 'rejected', 'cancelled']
 const dateLabel = (value?: string) => {
   if (!value) return '—'
@@ -76,9 +76,6 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const requests = state.collections.worshipRequests
   const references = state.collections.sacramentalReferences
   const profileId = path.match(/^\/orthodox\/references\/([^/]+)\/?$/)?.[1]
-  const referenceProfile = profileId ? people.find(person => person.id === profileId) : undefined
-  const visibleReferences = profileId ? references.filter(row => row.personId === referenceProfile?.id) : references
-  const revocable = visibleReferences.filter(row => row.status === 'linked')
   const council = state.collections.councilMembers
   const selected = requests.find(row => row.id === selectedId)
   const councilRecord = council.find(row => row.id === councilId)
@@ -185,44 +182,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
       </section>}
     </>}
 
-    {view === 'references' && <>
-      <Panel title={profileId ? 'OM Records · ' + (referenceProfile ? nameOf(referenceProfile) : 'Unavailable profile') : 'Authorized OM Records profile connections'}
-        action={profileId ? <Link href="/orthodox/references">All permitted links</Link> : <span className="chms-count">{visibleReferences.length} permitted</span>}>
-        <p className="chms-intro">Journey keeps the reference and permission history. OM Records holds the official register. This demonstration uses fictional data.</p>
-        {clergy && referenceProfile?.status === 'deceased' && <p><Link href={'/remembrance/' + referenceProfile.id}>Return to Remembrance</Link></p>}
-        <DataTable rows={visibleReferences} columns={[
-          { key: 'externalId', label: 'Authorized external identifier' },
-          { key: 'personId', label: 'Connected profile', render: row => <Link href={`/people/${row.personId}`}><PersonName id={row.personId} /> — permitted profile</Link> },
-          { key: 'recordSystem', label: 'Authority' },
-          { key: 'type', label: 'Reference type', render: row => label(row.type) },
-          { key: 'status', label: 'Access status', render: row => <StatusBadge value={row.status} /> },
-          { key: 'visibleToFamily', label: 'Family sharing', render: row => row.visibleToFamily ? 'Explicitly shared' : 'Priest only' },
-          ...(clergy ? [{ key: 'authorizationReason', label: 'Priest authorization reason' }] : []),
-        ]} empty="No explicitly authorized references are visible to this role. Private reference records are not loaded." />
-        {!visibleReferences.length && <div className="chms-empty-state"><h3>No authorized connections in this view</h3><p>{clergy ? 'Use the authorization form below to link a fictional opaque identifier to a parish person.' : 'Ask the priest about an authorized household connection. Private references are not loaded for this role.'}</p></div>}
-      </Panel>
-      {profileId && !referenceProfile ? null : clergy ? <Grid>
-        <Panel title="Authorize a reference connection">
-          <p className="chms-intro">Identify the parish person and reference, record the authorization reason, then explicitly choose whether to share with their own household.</p>
-          <ActionForm key={profileId ?? 'all'} fields={[
-            { key: 'personId', label: 'Parish person', required: true, defaultValue: referenceProfile?.id,
-              ...(referenceProfile ? { options: [{ value: referenceProfile.id, label: nameOf(referenceProfile) }] } : { collection: 'people' as const }) },
-            { key: 'recordSystem', label: 'Authoritative system', required: true, options: [{ value: 'OM Records', label: 'OM Records' }], defaultValue: 'OM Records' },
-            { key: 'externalId', label: 'Opaque external identifier', required: true, help: 'Use a fictional identifier here. Real identifiers require verified authorization outside this demonstration.' },
-            { key: 'type', label: 'Reference type', required: true, options: [choose, ...choices(REFERENCE_TYPES)] },
-            { key: 'authorizationReason', label: 'Priest authorization reason', required: true, kind: 'textarea' },
-            { key: 'visibleToFamily', label: 'Explicit household authorization', required: true, options: yesNo, defaultValue: 'false' },
-          ]} onSubmit={values => command('orthodox.linkReference', { ...values, visibleToFamily: values.visibleToFamily === 'true' })} submitLabel="Authorize and link reference" />
-        </Panel>
-        <Panel title="Reference access controls">
-          <p className="chms-intro">Revoking a connection removes Journey access and household sharing. The official OM Records data remains unchanged.</p>
-          {revocable.length > 0 ? <ActionForm key={profileId ?? 'all'} title="Revoke Journey reference access" action="orthodox.revokeReference" fields={[
-            { key: 'id', label: 'Linked reference', required: true, options: [choose, ...revocable.map(row => ({ value: row.id, label: nameOf(people.find(person => person.id === row.personId)) + ' · ' + label(row.type) + ' · ' + row.externalId }))] },
-            { key: 'reason', label: 'Revocation reason', required: true, kind: 'textarea' },
-          ]} submitLabel="Revoke reference access" /> : <p className="chms-inline-note">There are no linked references available to revoke.</p>}
-        </Panel>
-      </Grid> : <Notice>Only a priest may authorize or revoke sacramental reference connections. Secretaries cannot view restricted references; administrators do not inherit clergy authority. Own-household, explicitly family-visible identifiers may be viewed above.</Notice>}
-    </>}
+    {view === 'references' && <ReferenceDesk key={profileId ?? 'all'} profileId={profileId}/>}
 
     {view === 'calendar' && <>
       <Panel title={`${state.settings.calendar === 'old' ? 'Old' : 'New'} calendar — sample administrative fixtures`} action={<DownloadButton filename={`orthodox-sample-calendar-${state.settings.calendar}.csv`} content={() => exportCalendar(state.settings.calendar)}>Export labeled sample calendar</DownloadButton>}>

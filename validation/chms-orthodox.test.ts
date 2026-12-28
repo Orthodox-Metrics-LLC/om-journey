@@ -159,7 +159,9 @@ test('spoofed household does not broaden projection or expose family references'
   assert.ok(!view.worshipRequests!.some(row => row.personId === 'p010' || row.personId === 'p129'))
 })
 test('authorized reference links to profile without copying registry fields, and family sharing is explicit', () => {
-  const linked = command(fixture(), 'orthodox.linkReference', link, 'priest')
+  const state = fixture()
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p009','p129','p249']
+  const linked = command(state, 'orthodox.linkReference', link, 'priest')
   const record = linked.result.record!
   assert.equal(record.authorizedRole, 'priest'); assert.equal(record.personId, 'p009'); assert.equal(record.externalId, link.externalId)
   assert.equal(record.externalRecordId, record.externalId); assert.equal(record.recordType, record.type)
@@ -172,6 +174,8 @@ test('authorized reference links to profile without copying registry fields, and
 })
 test('reference command rejects unsupported system, registry payloads, URL identifiers, duplicates and missing authorization', () => {
   const state = fixture()
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p009','p129','p249']
+  state.collections.households.find(row => row.id === 'h010')!.memberIds = ['p010']
   for (const input of [{ ...link, recordSystem: 'Invented system' }, { ...link, externalId: 'https://records.example.invalid/1' }, { ...link, type: 'confession' }, { ...link, authorizationReason: '' }, { ...link, visibleToFamily: 'true' }, { ...link, sacramentalDate: '2020-01-01' }, { ...link, place: 'Church' }, { ...link, celebrant: 'Priest' }, { ...link, registryPage: 5 }]) rejects(() => command(state, 'orthodox.linkReference', input, 'priest'), 400)
   const linked = command(state, 'orthodox.linkReference', link, 'priest').state
   rejects(() => command(linked, 'orthodox.linkReference', link, 'priest'), 409)
@@ -293,5 +297,21 @@ test('a family sees the question without triage notes and its answer returns to 
     if (change === 'departed') actor.status = 'deceased'
     assert.equal(personal(changed),undefined)
     rejects(() => command(changed,'orthodox.replyRequest',payload),403)
+  }
+})
+
+test('a new household authorization rejects inactive, contradictory or transferred membership', () => {
+  for (const problem of ['inactive','missing','malformed','transferred','unknown','stale']) {
+    const state = fixture()
+    const family = state.collections.households.find(row => row.id === 'h009')!
+    family.memberIds = ['p009']
+    if (problem === 'unknown') delete family.memberIds
+    if (problem === 'inactive') family.status = 'inactive'
+    if (problem === 'missing') family.memberIds = ['p129']
+    if (problem === 'malformed') family.memberIds = 'p009'
+    if (problem === 'transferred') state.collections.people.find(row => row.id === 'p009')!.status = 'transferred'
+    const payload = problem === 'stale' ? {...link,householdId:'h010'} : link
+    rejects(() => command(state,'orthodox.linkReference',payload,'priest'),409)
+    assert.equal(state.collections.sacramentalReferences.some(row => row.externalId === link.externalId),false)
   }
 })

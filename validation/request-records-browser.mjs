@@ -18,7 +18,12 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  page.on('console', event => { if (event.type() === 'error') errors.push(event.text()) })
+  let duplicateAttempt = false
+  page.on('console', event => {
+    if (event.type() !== 'error') return
+    if (duplicateAttempt && event.location().url.endsWith('/api/chms/command') && /status of 409/.test(event.text())) return
+    errors.push(event.text())
+  })
   const button = name => page.getByRole('button', { name, exact: true })
   const picker = page.getByLabel('Person named on the record')
   const dialog = page.getByRole('dialog', { name: 'Link a private reference' })
@@ -92,7 +97,16 @@ try {
   await button('Link a reference').click()
   assert.ok(await authorize.isDisabled())
   await reference.fill('FICTIONAL-OMR-REF-009')
-  await dialog.getByText(/cannot be reused/).waitFor()
+  await dialog.getByLabel('Reference type').selectOption('baptism')
+  await dialog.getByLabel('Priest authorization reason').fill('Fictional duplicate test.')
+  await dialog.getByRole('checkbox').check()
+  duplicateAttempt = true
+  const duplicate = page.waitForResponse(res => res.url().endsWith('/api/chms/command') &&
+    res.request().postDataJSON()?.action === 'orthodox.linkReference')
+  await authorize.click()
+  assert.equal((await duplicate).status(),409)
+  await dialog.getByText(/already retained/).waitFor()
+  duplicateAttempt = false
   page.once('dialog', prompt => prompt.dismiss())
   await page.keyboard.press('Escape')
   assert.equal(await reference.inputValue(), 'FICTIONAL-OMR-REF-009')
@@ -137,10 +151,11 @@ try {
   await list.getByRole('button', { name: 'Show ID' }).click()
   await list.getByText(externalId).waitFor()
   await page.getByRole('link', { name: 'Manage or revoke references' }).click()
-  await page.getByLabel('Linked reference').selectOption({ index: 1 })
+  await button('Revoke access').click()
   await page.getByLabel('Revocation reason').fill('Demonstration complete.')
+  await page.getByRole('dialog').getByRole('checkbox').check()
   await button('Revoke reference access').click()
-  await page.getByText(/There are no linked references available to revoke/).waitFor()
+  await page.getByRole('heading',{name:'No active references'}).waitFor()
   await openRequest()
   await picker.selectOption('p249')
   await page.getByText('No authorized references for this profile.').waitFor()

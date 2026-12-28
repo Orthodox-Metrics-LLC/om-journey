@@ -159,8 +159,18 @@ try {
     await role('secretary'); await goto('/people/corrections'); await button(correction).click(); const approved=await submit('Commit review decision','people.reviewCorrection',{'Review decision':'approve','Review reason':'Independent fictional office approval'}); assert.equal((await snapshot()).collections.people.find(p=>p.id==='p009').phone,'202-555-0188'); return {correctionId:correction,independentReviewer:'secretary',status:approved.record.status}
   });
   await workflow('12 Priest-authorize an opaque OM Records reference and verify family scope',async()=>{
-    await role('priest'); await goto('/orthodox/references'); const linked=await submit('Authorize and link reference','orthodox.linkReference',{'Parish person':'p009','Opaque external identifier':'BROWSER-FICTIONAL-OMR-009','Reference type':'baptism','Priest authorization reason':'Fictional authorization only, no live records','Explicit household authorization':'true'}); recordReference=linked.record.id; persisted.push(['sacramentalReferences',recordReference]);
-    await role('parishioner'); await goto('/orthodox/references'); assert.ok((await page.locator('body').innerText()).includes('BROWSER-FICTIONAL-OMR-009')); const admin=await snapshot(); assert.ok(!admin.collections.sacramentalReferences.some(r=>r.id===recordReference)); assert.ok(!admin.audit.some(a=>a.recordIds.includes(recordReference))); return {referenceId:recordReference,authority:'OM Records',familyVisible:true,administratorAuditHidden:true}
+    await role('priest'); await goto('/orthodox/references'); await button('Link a reference').click()
+    const dialog=page.getByRole('dialog')
+    await fields(dialog,{'Parish person':'p009','Fictional identifier':'FICTIONAL-BROWSER-OMR-009','Reference type':'baptism','Priest authorization reason':'Fictional authorization only','Who can see this link?':'household'})
+    await dialog.getByRole('checkbox').check()
+    const linked=await action('orthodox.linkReference',()=>button('Authorize and link reference',dialog).click())
+    recordReference=linked.record.id; persisted.push(['sacramentalReferences',recordReference])
+    await role('parishioner'); await goto('/orthodox/references')
+    assert.doesNotMatch(await page.locator('body').innerText(),/FICTIONAL-BROWSER-OMR-009/)
+    const baptism=page.locator('.reference-person li').filter({hasText:'Baptism'})
+    await baptism.last().getByRole('button',{name:/Show ID/}).click()
+    await baptism.getByText('FICTIONAL-BROWSER-OMR-009').waitFor()
+    const admin=await snapshot(); assert.ok(!admin.collections.sacramentalReferences.some(r=>r.id===recordReference)); assert.ok(!admin.audit.some(a=>a.recordIds.includes(recordReference))); return {referenceId:recordReference,authority:'OM Records',familyVisible:true,administratorAuditHidden:true}
   });
   await workflow('Reusable intake, private staff review and explicit owner-domain handoff',async()=>{
     await role('parishioner'); await goto('/forms'); await button('New request').click(); const schema=(await snapshot()).collections.forms.find(f=>f.type==='volunteer'); await labeled('Form').selectOption(schema.id);

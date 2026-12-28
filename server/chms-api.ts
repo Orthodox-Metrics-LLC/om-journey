@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Plugin } from 'vite'
 import { ChmsError, type ChmsState, type DomainModule, type ChmsContext, type ChmsRole, COLLECTION_NAMES, ROLE_IDS, applyCommand, can, createState, demoContext, projectState } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
+import { browserProjection, readReference } from './reference-access'
 import { checkSampleBurialLink, readRemembrance } from './heritage'
 
 export interface ApiOptions { storagePath?: string; modules?: DomainModule[] }
@@ -65,7 +66,7 @@ export function createChmsService(options: ApiOptions = {}) {
       }
       const next = applyCommand(state!, modules, context, action, payload, commandId)
       if (next.state !== state) { validateStoredState(next.state); await atomicWrite(filename + '.backup', state!); await atomicWrite(filename, next.state); state = next.state }
-      const projected = projectState(state!, modules, context)
+      const projected = browserProjection(projectState(state!, modules, context))
       const result = { ...next.result }
       if (result.record) { const recordId = result.record.id; const visible = Object.values(projected.collections).flat().find(row => row.id === recordId); if (visible) result.record = visible; else delete result.record }
       // Legacy command receipts may contain service identifiers. A replay
@@ -91,9 +92,18 @@ export function createChmsService(options: ApiOptions = {}) {
       if (origin && new URL(origin).host !== request.headers.host) throw new ChmsError(403, 'Cross-origin parish commands are not allowed.')
       const context = contextFor(request)
       if (request.method === 'GET' && pathname === '/api/chms/health') return respond(response, 200, { status: 'ok', demo: true, authentication: 'FICTIONAL ROLE PREVIEW — NOT PRODUCTION AUTHENTICATION', storage: 'Local atomic JSON', tenant: context.tenantId })
-      if (request.method === 'GET' && pathname === '/api/chms/state') return respond(response, 200, { context, state: await snapshot(context) })
+      if (request.method === 'GET' && pathname === '/api/chms/state') return respond(response, 200, { context, state: browserProjection(await snapshot(context)) })
+      if (request.method === 'GET' && pathname === '/api/chms/reference') {
+        return respond(response, 200, readReference(await snapshot(context), context, request.headers['x-om-reference']))
+      }
       if (request.method === 'GET' && pathname === '/api/chms/remembrance') return respond(response, 200, readRemembrance(await snapshot(context), context))
-      if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => can(context, definition.capability) && (!['orthodox.reviewRequest', 'orthodox.linkReference'].includes(action) || context.role === 'priest')).map(([action, definition]) => ({ action, capability: definition.capability, domain: module.id, demo: true }))) })
+      if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
+        if (!can(context, definition.capability)) return false
+        if (['orthodox.linkReference', 'orthodox.revokeReference'].includes(action)) return context.role === 'priest'
+        if (['orthodox.reviewRequest','orthodox.connectMemorial'].includes(action)) return ['priest','administrator','secretary'].includes(context.role)
+        if (action === 'orthodox.saveSettings') return ['priest','administrator'].includes(context.role)
+        return true
+      }).map(([action, definition]) => ({ action, capability: definition.capability, domain: module.id, demo: true }))) })
       if (request.method === 'POST' && pathname === '/api/chms/command') {
         const value = await body(request)
         if (typeof value.action !== 'string' || typeof value.commandId !== 'string' || !value.payload || Array.isArray(value.payload) || typeof value.payload !== 'object') throw new ChmsError(400, 'Commands require action, payload object and commandId.')
