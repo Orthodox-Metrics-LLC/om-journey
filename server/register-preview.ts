@@ -27,6 +27,10 @@ const samples: readonly Sample[] = [
   },
 ]
 
+export function hasRegisterIdentity(tenantId: string, personId: string) {
+  return samples.some(row => row.tenantId === tenantId && row.personId === personId)
+}
+
 function excerpt(row: Sample): RegisterCard | null {
   try {
     if (row.type === 'marriage') {

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Button, Notice } from '../components/omj'
-import { type ChmsState, type ChmsContext, type ChmsRole, type CommandResult, DEMO_TENANT, demoContext, ROLE_IDS } from './core'
+import { type ChmsState, type ChmsContext, type ChmsRole, type CommandResult, ChmsError, DEMO_TENANT, demoContext, ROLE_IDS } from './core'
 import { notifyReferenceChange } from './reference-channel'
 
 export interface ChmsApi {
@@ -124,7 +124,7 @@ function RoleProvider({ role, updateRole, children }: {
         body: JSON.stringify({ action, payload, commandId }),
       })
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error ?? 'The parish action was rejected.')
+      if (!response.ok) throw new ChmsError(response.status, data.error ?? 'The parish action was rejected.')
       const current = publish(data)
       if (affectsAccess(action, payload)) notifyReferenceChange()
       if (current && attempt === sequence.current && action !== 'operations.syncCatalog') setNotice(data.result.message)
@@ -132,7 +132,7 @@ function RoleProvider({ role, updateRole, children }: {
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'The parish action was rejected.'
       if (attempt === sequence.current) setError(message)
-      throw new Error(message)
+      throw reason instanceof Error ? reason : new Error(message)
     } finally {
       pending.current--
       setBusy(pending.current > 0)

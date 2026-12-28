@@ -1,3 +1,4 @@
+import { importFingerprint } from './family/import-receipts'
 import { privateIntake } from './intake/privacy'
 import { formatUsdCents, centsToDecimal } from '../domain/money'
 // Local demo service contract. Production identity must come from Keycloak/OM,
@@ -51,7 +52,18 @@ export function createState(modules: DomainModule[]): ChmsState {
 export function makeRow(id: string, fields: Record<string, any>): ChmsRow { return { ...fields, id, tenantId: DEMO_TENANT, createdAt: DEMO_NOW, updatedAt: DEMO_NOW } }
 export function rows(state: ChmsState, name: CollectionName, context?: ChmsContext): ChmsRow[] { return state.collections[name].filter(row => row.tenantId === (context?.tenantId ?? state.tenantId)) }
 export function findRow(state: ChmsState, name: CollectionName, id: string, context?: ChmsContext): ChmsRow { const row = rows(state, name, context).find(row => row.id === id); if (!row) throw new ChmsError(404, 'This parish record is unavailable.'); return row }
-export function newId(state: ChmsState, name: CollectionName, prefix = name.slice(0, 2)): string { let n = rows(state, name).length + 1; while (rows(state, name).some(row => row.id === `${prefix}${String(n).padStart(4, '0')}`)) n++; return `${prefix}${String(n).padStart(4, '0')}` }
+export function newId(state: ChmsState, name: CollectionName, prefix = name.slice(0, 2)): string {
+  const current = rows(state, name)
+  const used = new Set(current.map(row => row.id))
+  // Successful merges record [removed, retained]. Unlike an individual
+  // profile's history this survives another merge of the retained profile.
+  if (name === 'people') for (const entry of state.audit) {
+    if (entry.tenantId === state.tenantId && entry.action === 'people.merge') used.add(entry.recordIds[0])
+  }
+  let n = current.length + 1
+  while (used.has(`${prefix}${String(n).padStart(4, '0')}`)) n++
+  return `${prefix}${String(n).padStart(4, '0')}`
+}
 export function addRow(state: ChmsState, name: CollectionName, fields: Record<string, any>, prefix?: string): ChmsRow { const row = makeRow(newId(state, name, prefix), fields); state.collections[name].push(row); return row }
 export function updateRow(state: ChmsState, name: CollectionName, id: string, fields: Record<string, any>, context?: ChmsContext): ChmsRow { const row = findRow(state, name, id, context); const protectedFields = ['id', 'tenantId', 'createdAt']; if (protectedFields.some(key => key in fields && fields[key] !== row[key])) throw new ChmsError(400, 'Record identity and parish scope cannot be changed.'); Object.assign(row, fields, { updatedAt: DEMO_NOW }); return row }
 export function text(value: unknown, label = 'Value', required = false, max = 2000): string { const result = String(value ?? '').trim(); if (required && !result) throw new ChmsError(400, `${label} is required.`); if (result.length > max) throw new ChmsError(400, `${label} is too long.`); return result }
@@ -69,12 +81,16 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
   if (!definition) throw new ChmsError(404, 'This parish action is not implemented.')
   requireCapability(context, definition.capability)
   if (!commandId || commandId.length > 180) throw new ChmsError(400, 'A valid command identifier is required.')
-  const fingerprint = JSON.stringify(payload)
+  const fingerprint = action === 'people.import' ? importFingerprint(payload) : JSON.stringify(payload)
   const prior = source.receipts[commandId]
+  if (prior && (prior.actorId !== context.actorId || prior.action !== action || prior.fingerprint !== fingerprint)) {
+    throw new ChmsError(409, 'This command identifier was already used for another action.')
+  }
+  if (action === 'people.import' && payload.reviewOnly === true) {
+    // Recompute suggestions from today's directory. Never persist a preview.
+    return { state: source, result: definition.run(source, context, payload) }
+  }
   if (prior) {
-    if (prior.actorId !== context.actorId || prior.action !== action || prior.fingerprint !== fingerprint) {
-      throw new ChmsError(409, 'This command identifier was already used for another action.')
-    }
     // A saved response may predate a household transfer or a staff reassignment.
     // Recheck private workflow receipts against the current role projection.
     if (action.startsWith('workflows.')) {

@@ -61,10 +61,30 @@ try {
   await workflow('02 Real Excel import, duplicate review, approved merge and export',async()=>{
     await role('administrator'); await goto('/people/import'); const workbook=new ExcelJS.Workbook(), sheet=workbook.addWorksheet('Directory'); sheet.addRow(['firstName','lastName','email','householdName']); sheet.addRow(['BrowserExcel','Fictional','browser.excel@example.invalid','Browser Excel household']); const input=path.join(runtime,'directory.xlsx'); await writeFile(input,Buffer.from(await workbook.xlsx.writeBuffer()));
     await labeled('Read local CSV or Excel workbook').setInputFiles(input); await labeled('Excel worksheet').waitFor(); assert.equal(await labeled('Excel worksheet').inputValue(),'0');
-    const reviewed=await action('people.import',()=>button('Review duplicates and validation').click()); assert.equal(reviewed.review[0].status,'ready');
-    await page.getByRole('checkbox',{name:'I reviewed this batch and approve creating these people.',exact:true}).check(); const committed=await action('people.import',()=>button('Commit reviewed import').click()); imported=committed.ids[0]; persisted.push(['people',imported]);
-    await labeled('Read local CSV or Excel workbook').setInputFiles(input); await labeled('Excel worksheet').waitFor(); const duplicate=await action('people.import',()=>button('Review duplicates and validation').click()); assert.equal(duplicate.review[0].status,'duplicate');
-    await labeled('Source duplicate — removed').selectOption(imported); await labeled('Target person — retained').selectOption(newFamily); await labeled('Approval reason').fill('Browser fictional duplicate reconciliation'); await page.getByRole('checkbox',{name:'I approve merging the source into the target and rewriting references.',exact:true}).check(); const merge=await action('people.merge',()=>button('Approve and merge people').click()); assert.equal(merge.record.id,newFamily); persisted.splice(persisted.findIndex(([collection,id])=>collection==='people'&&id===imported),1);
+    const reviewed=await action('people.import',()=>button('Review 1 person').click())
+    assert.equal(reviewed.review[0].status,'ready')
+    await page.getByRole('checkbox',{name:'I reviewed these people and their new households.',exact:true}).check()
+    const committed=await action('people.import',()=>button('Add 1 person').click())
+    imported=committed.ids[0]
+    persisted.push(['people',imported])
+    await button('Import another file').click()
+    await labeled('Read local CSV or Excel workbook').setInputFiles(input)
+    await labeled('Excel worksheet').waitFor()
+    const duplicate=await action('people.import',()=>button('Review 1 person').click())
+    assert.equal(duplicate.review[0].status,'duplicate')
+    await button('Back to columns').click()
+    page.once('dialog',dialog=>dialog.accept())
+    await button('Choose another file').click()
+    await button('Compare profiles').click()
+    await labeled('Duplicate profile').fill(imported)
+    await page.locator('.bulk-person').filter({hasText:imported}).click()
+    await labeled('Profile to keep').fill(newFamily)
+    await page.locator('.bulk-person').filter({hasText:newFamily}).click()
+    await labeled('Approval reason').fill('Browser fictional duplicate reconciliation')
+    await page.getByRole('checkbox',{name:/I verified this is one person/}).check()
+    const merge=await action('people.merge',()=>button('Merge into '+newFamily).click())
+    assert.equal(merge.record.id,newFamily)
+    persisted.splice(persisted.findIndex(([collection,id])=>collection==='people'&&id===imported),1)
     await button('People').click()
     await page.locator('.family-exports summary').click()
     const file=await download(()=>button('Export filtered Excel').click(),'directory-export.xlsx'); const restored=new ExcelJS.Workbook(); await restored.xlsx.load(await readFile(file)); assert.equal(restored.worksheets[0].rowCount,303);

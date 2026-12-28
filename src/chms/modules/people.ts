@@ -1,11 +1,13 @@
+import { inspectMerge, requireApprovedPair } from './merge-review'
 import { addWelcomeTask, checkContact, checkFields, checkReview, retireWelcomeTask, updateWelcomeTask } from '../family/welcome'
 import { workflowsModule } from './workflows'
+import { reviewPeopleImport } from '../family/import-review'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text, updateRow } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 
 export const PERSON_STATUSES = ['active', 'visitor', 'catechumen', 'inactive', 'transferred', 'deceased'] as const
 export const RELATIONSHIP_KINDS = ['spouse', 'child', 'guardian', 'extended_family', 'godparent', 'godchild', 'sponsor'] as const
-export const IMPORT_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'householdName', 'householdId', 'ecclesiasticalName', 'baptismalName', 'birthDate', 'status', 'deceasedDate', 'transferParish', 'address', 'tags'] as const
+export { IMPORT_FIELDS, type ImportReview } from '../family/import'
 const owned: DomainModule['collections'] = ['people', 'households', 'relationships', 'memberships', 'corrections', 'transfers']
 const profileFields = ['firstName', 'lastName', 'email', 'phone', 'ecclesiasticalName', 'baptismalName', 'birthDate', 'address', 'photoDataUrl', 'tags', 'customFields', 'status', 'householdId', 'deceasedDate', 'transferParish', 'staffNotes', 'directoryVisible', 'directoryContactVisible', 'emailConsent', 'smsConsent']
 const correctionFields = ['firstName', 'lastName', 'email', 'phone', 'ecclesiasticalName', 'baptismalName', 'birthDate', 'address', 'photoDataUrl']
@@ -153,29 +155,23 @@ function seed(): Partial<Collections> {
   for (let n = 1; n <= 10; n++) { rel(n + 60, n + 240, 'guardian'); rel(n + 70, n + 240, 'godparent'); rel(n + 80, n + 240, 'sponsor'); rel(n, n + 60, 'extended_family') }
   return { people, households, relationships, memberships, transfers, corrections: [] }
 }
-export interface ImportReview { index: number; status: 'ready' | 'duplicate' | 'invalid'; candidateIds: string[]; normalized?: Record<string, any>; error?: string }
-function reviewImport(state: ChmsState, context: ChmsContext, payload: Record<string, any>): ImportReview[] {
-  if (!Array.isArray(payload.rows) || !payload.rows.length || payload.rows.length > 500) fail('Import between 1 and 500 rows at a time.')
-  const mapping = payload.mapping ? plain(payload.mapping, 'Column mapping') : {}
-  for (const [key, column] of Object.entries(mapping)) { if (!(IMPORT_FIELDS as readonly string[]).includes(key)) fail(`Unsupported import field: ${key}.`); if (column !== '') text(column, 'Column name', true, 160) }
-  const candidates: Record<string, any>[] = rows(state, 'people', context).map(person => ({ ...person }))
-  return payload.rows.map((input: unknown, index: number) => {
-    try {
-      const source = plain(input, `Row ${index + 1}`), mapped: Record<string, any> = {}
-      for (const key of IMPORT_FIELDS) { const column = mapping[key] ?? key; if (column !== '' && Object.hasOwn(source, column) && source[column] !== '') mapped[key] = source[column] }
-      const householdName = text(mapped.householdName, 'Household name', false, 160); delete mapped.householdName
-      const person = sanitize({ firstName: mapped.firstName, lastName: mapped.lastName, ...mapped, status: mapped.status || 'active' })
-      validateStatus(person)
-      if (person.householdId) reference(state, 'households', person.householdId, context)
-      const duplicates = candidates.filter(other => person.email && normal(person.email) === normal(other.email) || normal(person.firstName) === normal(other.firstName) && normal(person.lastName) === normal(other.lastName) && (!person.birthDate || !other.birthDate || person.birthDate === other.birthDate))
-      candidates.push({ ...person, id: `import-row-${index + 1}` })
-      return { index, status: duplicates.length ? 'duplicate' : 'ready', candidateIds: duplicates.map(row => row.id), normalized: { ...person, householdName: householdName || `${person.lastName} household` } } as ImportReview
-    } catch (error) { return { index, status: 'invalid', candidateIds: [], error: error instanceof Error ? error.message : 'Invalid row.' } as ImportReview }
+function validateImportPerson(input: Record<string, string>) {
+  const fields = sanitize({
+    ...input,
+    firstName: text(input.firstName, 'First name', true, 160),
+    lastName: text(input.lastName, 'Last name', true, 160),
+    status: input.status?.toLowerCase() || 'active',
+    tags: input.tags?.replace(/;/g, ',') || '',
   })
+  validateStatus(fields)
+  if (fields.phone && fields.phone.replace(/\D/g, '').length < 7) fail('Enter a phone number with at least seven digits.')
+  if (fields.birthDate && fields.deceasedDate && fields.birthDate > fields.deceasedDate) fail('The deceased date cannot precede the birth date.')
+  if (fields.status !== 'deceased' && fields.deceasedDate) fail('A deceased date requires deceased status.')
+  if (fields.status !== 'transferred' && fields.transferParish) fail('A destination parish requires transferred status.')
+  return fields
 }
-// Only explicit person-reference keys are rewritten; notes and unrelated IDs are never substituted.
 function rewriteReferences(value: any, sourceId: string, targetId: string, key = ''): number {
-  if (key === 'customFields') return 0
+  if (key === 'customFields' || key === 'data') return 0
   let count = 0
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
@@ -316,56 +312,58 @@ export const peopleModule: DomainModule = {
       return { message: 'Relationship ended; historical reference retained.', record }
     } },
     'people.import': { capability: 'people.manage', run(state, context, payload) {
-      scope(state, context, 'people.manage'); requireCapability(context, 'people.manage')
-      const review = reviewImport(state, context, payload)
-      const counts = { validCount: review.filter(row => row.status === 'ready').length, duplicateCount: review.filter(row => row.status === 'duplicate').length, errorCount: review.filter(row => row.status === 'invalid').length }
-      if (payload.reviewOnly === true) return { message: 'Import reviewed; no people were created.', review, ...counts }
+      scope(state, context, 'people.manage')
+      const { review, entries, counts } = reviewPeopleImport(payload, peopleProjection(state, context), validateImportPerson)
+      if (payload.reviewOnly === true) return { message: 'Import reviewed. No people were created.', review, reviewedRevision: state.revision, ...counts }
       if (counts.duplicateCount || counts.errorCount) fail('Import not committed. Resolve every invalid row and duplicate in review first.', 409)
+      const households = new Map<typeof entries[number]['home'], ChmsRow>()
       const ids: string[] = []
-      for (const item of review) {
-        const { householdName, ...fields } = item.normalized!
-        let household = fields.householdId ? reference(state, 'households', fields.householdId, context)! : undefined
-        if (!household) { const matches = rows(state, 'households', context).filter(row => normal(row.name) === normal(householdName)); if (matches.length > 1) fail('Household name is ambiguous; map an explicit householdId.'); household = matches[0] ?? addRow(state, 'households', { name: householdName, anchorPersonId: '', memberIds: [], address: fields.address ?? '', status: 'active', registrationDate: DEMO_DATE }, 'h') }
+      for (const { fields, home } of entries) {
+        let household = households.get(home)
+        if (!household) {
+          household = home.existing ? reference(state, 'households', home.existing.id, context)! : addRow(state, 'households', {
+            name: home.name, anchorPersonId: '', memberIds: [], address: home.address, status: 'active', registrationDate: DEMO_DATE,
+          }, 'h')
+          households.set(home, household)
+        }
         ids.push(insertPerson(state, context, household, fields).id)
       }
-      return { message: `${ids.length} people imported after duplicate validation.`, ids, ...counts }
+      return { message: ids.length + ' people imported after duplicate validation.', ids, ...counts }
     } },
     'people.merge': { capability: 'people.manage', run(state, context, payload) {
-      scope(state, context, 'people.manage'); requireCapability(context, 'people.manage')
-      if (!['administrator', 'priest'].includes(context.role)) fail('Only the parish administrator or priest can approve a merge.', 403)
-      const source = reference(state, 'people', payload.sourceId, context)!, target = reference(state, 'people', payload.targetId, context)!, reason = text(payload.reason, 'Merge approval reason', true, 500)
-      if (source.id === target.id) fail('Choose two different people.')
-      if (/^p00[1-9]$/.test(source.id)) fail('A core demo-role person identity cannot be removed by merging.')
-      if ((source.status === 'deceased') !== (target.status === 'deceased') || (source.status === 'transferred') !== (target.status === 'transferred')) fail('Reconcile deceased or transferred status before merging.')
-      if (source.status === 'deceased' && (!source.deceasedDate || source.deceasedDate !== target.deceasedDate))
-        fail('Reconcile the dates of repose before merging these profiles.', 409)
-      const affected = new Set([source.id, target.id])
-      if (rows(state, 'sacramentalReferences', context).some(row => row.status === 'linked' &&
-            (row.personId === source.id || row.type === 'burial' && row.personId === target.id)) ||
-          rows(state, 'worshipRequests', context).some(row => affected.has(row.departedPersonId) &&
-            !['rejected', 'cancelled', 'completed'].includes(row.status)))
-        fail('Ask the priest to reconcile the linked parish records before merging these profiles.', 409)
-      const sourceHousehold = reference(state, 'households', source.householdId, context)!, targetHousehold = reference(state, 'households', target.householdId, context)!
-      const spouses = new Set(rows(state, 'relationships', context).filter(row => row.kind === 'spouse' && row.status === 'active' && [row.fromPersonId, row.toPersonId].some(id => [source.id, target.id].includes(id))).flatMap(row => [row.fromPersonId, row.toPersonId]).filter(id => ![source.id, target.id].includes(id)))
-      if (spouses.size > 1) fail('Merge would create conflicting active spouse relationships; reconcile family records first.', 409)
+      const { review, source, target, sourceHousehold, targetHousehold } = inspectMerge(state, context, payload, confirmedAdult)
+      const reason = text(payload.reason, 'Merge approval reason', true, 500)
+      requireApprovedPair(review, Object.hasOwn(payload, 'expectedRevision') ? payload.expectedRevision : state.revision)
       if (sourceHousehold.id !== targetHousehold.id || ['deceased', 'transferred', 'inactive'].includes(target.status)) {
         retireWelcomeTask(state, context, sourceHousehold, source.id)
       }
+      const affected = new Set(rows(state, 'relationships', context).filter(row =>
+        row.fromPersonId === source.id || row.toPersonId === source.id))
       let rewritten = 0
-      for (const collection of Object.values(state.collections)) for (const row of collection) if (row.tenantId === context.tenantId) { const count = rewriteReferences(row, source.id, target.id); rewritten += count; if (count) touch(row) }
-      for (const household of rows(state, 'households', context)) {
-        household.memberIds = [...new Set((household.memberIds ?? []).filter((id: string) => id !== target.id || household.id === targetHousehold.id))]
-        if (household.anchorPersonId === target.id && household.id !== targetHousehold.id) household.anchorPersonId = household.memberIds[0] ?? ''
+      for (const collection of Object.values(state.collections)) for (const row of collection) if (row.tenantId === context.tenantId) {
+        const count = rewriteReferences(row, source.id, target.id)
+        rewritten += count
+        if (count) touch(row)
       }
-      targetHousehold.memberIds = [...new Set([...targetHousehold.memberIds, target.id])]
-      const seen = new Set<string>()
+      targetHousehold.memberIds = [...new Set(targetHousehold.memberIds)]
+      if (sourceHousehold !== targetHousehold) {
+        sourceHousehold.memberIds = sourceHousehold.memberIds.filter((id: string) => id !== target.id)
+        if (sourceHousehold.anchorPersonId === target.id) sourceHousehold.anchorPersonId = sourceHousehold.memberIds[0] ?? ''
+      }
+      // Preserve existing target relationship IDs when the same active
+      // relationship was on both profiles. Do not alter unrelated families.
+      const key = (row: ChmsRow) => [row.fromPersonId, row.toPersonId, row.kind].join('|')
+      const seen = new Set(rows(state, 'relationships', context).filter(row => !affected.has(row)).map(key))
       state.collections.relationships = state.collections.relationships.filter(row => {
-        if (row.tenantId !== context.tenantId) return true
+        if (!affected.has(row)) return true
         if (row.fromPersonId === row.toPersonId) return false
         if (['spouse', 'extended_family'].includes(row.kind) && row.fromPersonId > row.toPersonId) [row.fromPersonId, row.toPersonId] = [row.toPersonId, row.fromPersonId]
-        const key = `${row.fromPersonId}|${row.toPersonId}|${row.kind}`; if (seen.has(key)) return false; seen.add(key); return true
+        const identity = key(row)
+        if (seen.has(identity)) return false
+        seen.add(identity)
+        return true
       })
-      target.tags = [...new Set([...(target.tags ?? []), ...(source.tags ?? [])])].slice(0, 20)
+      target.tags = [...(target.tags ?? []), ...review.addedTags]
       target.history = [...(target.history ?? []), { at: DEMO_NOW, action: 'approved_merge', mergedFromId: source.id, sourceName: `${source.firstName} ${source.lastName}`, actorId: context.actorId, reason }]
       // Keep target contact fields and consent; merging never silently broadens consent.
       touch(target); touch(sourceHousehold); touch(targetHousehold)

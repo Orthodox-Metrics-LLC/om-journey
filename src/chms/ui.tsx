@@ -33,15 +33,14 @@ interface TableProps {
   label?: string
   pageView?: TablePage
   order?: ReturnType<typeof useTableOrder>
-  reviewAll?: boolean
 }
 
-export function DataTable({ columns, rows, empty = 'No matching parish records.', onSelect, label = 'Parish records', pageView, order, reviewAll }: TableProps) {
+export function DataTable({ columns, rows, empty = 'No matching parish records.', onSelect, label = 'Parish records', pageView, order }: TableProps) {
   const id = useId()
   const [compact, setCompact] = useState(false)
   const localOrder = useTableOrder(rows, columns)
   const { sort, cycle, ordered, description } = order ?? localOrder
-  const long = !pageView && !reviewAll && rows.length > 25
+  const long = !pageView && rows.length > 25
   // A different set of matches can have the same length as its predecessor.
   const localPage = useRecordPages(label, rows.length, long ? JSON.stringify(rows.map(row => row.id)) : '')
   const page = pageView ?? (long ? localPage : null)

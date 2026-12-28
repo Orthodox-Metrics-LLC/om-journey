@@ -38,6 +38,14 @@ Search by name or phone, then choose how many people to see per page. Sorting an
 
 Sunday school requests are restricted to the parish office, an eligible submitter or a specifically assigned school leader with a current assignment. Emergency and access-needs fields require a deliberate reveal. General exports exclude that private text, including on older forms. This demonstration relies on the household roster and consent declaration. It does not verify legal guardianship or detect care information typed into unrelated text fields.
 
+## Bring in a directory
+
+Open **People & Households → Import & merge**. Choose **Try a sample** or bring a fictional CSV or Excel file. Match first and last name, then check the suggested columns. From the sample, compare separate households with grouping by **Family code**. The preview shows who will share a household. A matching label never joins a family already in the directory.
+
+Check any flagged people, correct a value or skip the entry and check again. Only mapped fields and temporary group codes go to review. Saving requires an affirmative decision. A dropped reply can be retried with the same batch.
+
+As administrator or priest, **Compare profiles** uses two existing profiles. Check the highlighted differences and the household that stays. Try comparing p129 and p172. Their protected records keep those profiles separate. Changes made in a second window require a fresh comparison. A completed merge retires the old ID.
+
 ## Join in as a parishioner
 
 The parishioner role opens the personal home page. Try responding to the choir invitation, then open **Events** to see the duty in My plans. Register a family for the same liturgy. A confirmed party and a confirmed duty for the same occurrence produce one entry on the member's calendar. Cancelling the booking leaves the duty in place. The personal download skips waitlisted parties, duties awaiting a response and recurring assignments whose time is unconfirmed. Calendar files are local snapshots. Download again after changes.

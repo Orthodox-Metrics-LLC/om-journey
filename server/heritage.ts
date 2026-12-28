@@ -49,6 +49,12 @@ const sample: HeritageData = {
   ],
 }
 
+// The link itself reserves the identity, even if the placement is incomplete
+// or ambiguous and the office cannot see a grave or register entry.
+export function hasHeritageIdentity(tenantId: string, personId: string) {
+  return tenantId === sample.tenantId && sample.links.some(link => link.journeyId === personId)
+}
+
 function only<T>(values: readonly T[]) {
   return values.length === 1 ? values[0] : undefined
 }

@@ -6,10 +6,13 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import type { Plugin } from 'vite'
 import { ChmsError, type ChmsState, type DomainModule, type ChmsContext, type ChmsRole, COLLECTION_NAMES, ROLE_IDS, applyCommand, can, createState, demoContext, projectState } from '../src/chms/core'
+import { compactImportReceipts } from '../src/chms/family/import-receipts'
 import { CHMS_MODULES } from '../src/chms/registry'
 import { browserProjection, readReference } from './reference-access'
-import { readRegisterPreview } from './register-preview'
-import { checkSampleBurialLink, readRemembrance } from './heritage'
+import { confirmedAdult } from '../src/chms/modules/people'
+import { inspectMerge, requireApprovedPair, requireMergeRole } from '../src/chms/modules/merge-review'
+import { hasRegisterIdentity, readRegisterPreview } from './register-preview'
+import { checkSampleBurialLink, hasHeritageIdentity, readRemembrance } from './heritage'
 
 export interface ApiOptions { storagePath?: string; modules?: DomainModule[] }
 function validateStoredState(state: ChmsState): void {
@@ -87,6 +90,14 @@ async function body(request: IncomingMessage): Promise<any> {
   for await (const chunk of request) { const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk); bytes += buffer.length; if (bytes > 4_000_000) throw new ChmsError(413, 'The parish command exceeds the 4 MB local demo limit.'); chunks.push(buffer) }
   try { const value = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('shape'); return value } catch { throw new ChmsError(400, 'A valid JSON command object is required.') }
 }
+// Crosswalks remain server-only. Guard the source even if no ChMS grant
+// exists. A living profile can retain its existing, unchanged register links.
+function reviewMerge(state: ChmsState, context: ChmsContext, payload: Record<string, unknown>) {
+  return inspectMerge(state, context, payload, confirmedAdult, (tenant, source, target) =>
+    hasHeritageIdentity(tenant, source) || hasHeritageIdentity(tenant, target) || hasRegisterIdentity(tenant, source)
+  ).review
+}
+
 export function createChmsService(options: ApiOptions = {}) {
   const modules = options.modules ?? CHMS_MODULES
   // Each source read still runs its owners' authorization and projection
@@ -99,7 +110,11 @@ export function createChmsService(options: ApiOptions = {}) {
   let initialized: Promise<void> | null = null
   let queue: Promise<unknown> = Promise.resolve()
   const initialize = () => initialized ??= (async () => {
-    try { state = JSON.parse(await readFile(filename, 'utf8')); validateStoredState(state!) }
+    try {
+      state = JSON.parse(await readFile(filename, 'utf8'))
+      validateStoredState(state!)
+      compactImportReceipts(state!.receipts)
+    }
     catch (reason) { if ((reason as NodeJS.ErrnoException).code !== 'ENOENT') throw reason; state = createState(modules); validateStoredState(state); await atomicWrite(filename, state) }
   })()
   async function project(context: ChmsContext, owners: DomainModule[]) {
@@ -113,6 +128,14 @@ export function createChmsService(options: ApiOptions = {}) {
     const pending = queue.then(async () => {
       if (action === 'orthodox.linkReference' && !state!.receipts[commandId]) {
         checkSampleBurialLink(projectState(state!, modules, context), context, payload)
+      }
+      if (action === 'people.merge') {
+        requireMergeRole(context)
+        // Re-evaluate the actual pair inside the write queue. A replay still
+        // needs an authorized role but uses the original command receipt.
+        if (!Object.hasOwn(state!.receipts, commandId)) {
+          requireApprovedPair(reviewMerge(state!, context, payload), payload.expectedRevision)
+        }
       }
       const next = applyCommand(state!, modules, context, action, payload, commandId)
       if (next.state !== state) { validateStoredState(next.state); await atomicWrite(filename + '.backup', state!); await atomicWrite(filename, next.state); state = next.state }
@@ -157,11 +180,21 @@ export function createChmsService(options: ApiOptions = {}) {
       }
       if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
         if (!can(context, definition.capability)) return false
+        if (action === 'people.merge') return ['administrator', 'priest'].includes(context.role)
         if (['orthodox.linkReference', 'orthodox.revokeReference', 'orthodox.reviewReference'].includes(action)) return context.role === 'priest'
         if (['orthodox.reviewRequest','orthodox.connectMemorial'].includes(action)) return ['priest','administrator','secretary'].includes(context.role)
         if (action === 'orthodox.saveSettings') return ['priest','administrator'].includes(context.role)
         return true
       }).map(([action, definition]) => ({ action, capability: definition.capability, domain: module.id, demo: true }))) })
+      if (request.method === 'POST' && pathname === '/api/chms/merge-review') {
+        requireMergeRole(context)
+        const selection = await body(request)
+        if ('tenantId' in selection && selection.tenantId !== context.tenantId) throw new ChmsError(403, 'Parish scope does not match.')
+        if (Object.keys(selection).some(key => !['sourceId', 'targetId'].includes(key))) throw new ChmsError(400, 'Send only the two profile IDs.')
+        await initialize()
+        await queue
+        return respond(response, 200, reviewMerge(state!, context, selection))
+      }
       if (request.method === 'POST' && pathname === '/api/chms/command') {
         const value = await body(request)
         if (typeof value.action !== 'string' || typeof value.commandId !== 'string' || !value.payload || Array.isArray(value.payload) || typeof value.payload !== 'object') throw new ChmsError(400, 'Commands require action, payload object and commandId.')

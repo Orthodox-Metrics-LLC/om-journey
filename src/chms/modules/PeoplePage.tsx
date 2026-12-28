@@ -6,17 +6,16 @@ import { FollowUp, FollowUpList } from '../family/FollowUps'
 import ProfileConnections from '../family/ProfileConnections'
 import { profileConnections } from '../family/connections'
 import { go } from '../ui'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { lazy, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useChms } from '../api'
 import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
 import type { FieldSpec } from '../ui'
-import { exportPeople, IMPORT_FIELDS, parsePeopleCsv, PERSON_STATUSES, RELATIONSHIP_KINDS, validatePhoto } from './people'
-import type { ImportReview } from './people'
-import { exportDirectoryWorkbook, readDirectoryWorkbook, type DirectorySheet } from '../people-excel'
+import { exportPeople, PERSON_STATUSES, RELATIONSHIP_KINDS, validatePhoto } from './people'
+import { exportDirectoryWorkbook } from '../people-excel'
 import { download } from '../ui'
-import { safeCsv } from '../core'
+const ImportDesk = lazy(() => import('../family/review/ImportDesk'))
 
 const choices = (values: readonly string[]) => values.map(value => ({ value, label: value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase()) }))
 const statusChoices = choices(PERSON_STATUSES)
@@ -78,55 +77,6 @@ function PhotoForm({ person }: { person: ChmsRow }) {
 function ExcelExportButton({ people }: { people: ChmsRow[] }) {
   const [working, setWorking] = useState(false), [error, setError] = useState('')
   return <><Button tone="secondary" busy={working} onClick={async () => { setWorking(true); setError(''); try { download(`people-${DEMO_DATE}.xlsx`, await exportDirectoryWorkbook(people)) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Excel export failed.') } finally { setWorking(false) } }}>Export filtered Excel</Button>{error && <Notice tone="danger">{error}</Notice>}</>
-}
-function ImportPanel() {
-  const { command, busy, state, context } = useChms()
-  const [csv, setCsv] = useState('firstName,lastName,email,householdName\n'), [inputRows, setInputRows] = useState<Record<string, any>[]>([]), [mapping, setMapping] = useState<Record<string, string>>({}), [review, setReview] = useState<ImportReview[]>([]), [error, setError] = useState(''), [saved, setSaved] = useState('')
-  const [approval, setApproval] = useState(false)
-  const [worksheets, setWorksheets] = useState<DirectorySheet[]>([]), [worksheet, setWorksheet] = useState('0')
-  const loadRows = (parsed: Record<string, string>[]) => { setInputRows(parsed); setMapping(Object.fromEntries(IMPORT_FIELDS.map(key => [key, Object.hasOwn(parsed[0], key) ? key : '']))); const columns = Object.keys(parsed[0]); setCsv(safeCsv([columns, ...parsed.map(row => columns.map(key => row[key]))])); setError('') }
-  const columns = inputRows.length ? Object.keys(inputRows[0]) : []
-  const invalidate = () => { setReview([]); setApproval(false); setSaved('') }
-  const parse = () => { setError(''); invalidate(); try { const parsed = parsePeopleCsv(csv); if (!parsed.length) throw new Error('CSV has no data rows.'); setInputRows(parsed); setMapping(Object.fromEntries(IMPORT_FIELDS.map(key => [key, Object.hasOwn(parsed[0], key) ? key : '']))) } catch (reason) { setInputRows([]); setError(reason instanceof Error ? reason.message : 'Could not parse CSV.') } }
-  return <Panel title="Import and reconcile the directory">
-    <Notice title="Local CSV and Excel import">Read a CSV or real Excel .xlsx workbook, choose a worksheet, map columns, review every row, then explicitly commit only a clean batch. Duplicates are never auto-created or auto-merged. Files stay local. Up to 500 people; 2 MB compressed and 15 MB expanded. Formula cells are rejected; legacy .xls must be saved as .xlsx first.</Notice>
-    <div className="chms-summary-strip" aria-label="Import progress">
-      <div className="chms-summary-item"><span>1 · Read a local file</span><strong>{inputRows.length ? `${inputRows.length} rows loaded` : 'Choose CSV or Excel'}</strong><span>Or paste CSV below</span></div>
-      <div className="chms-summary-item"><span>2 · Map and review</span><strong>{review.length ? `${review.filter(row => row.status === 'ready').length} ready` : columns.length ? 'Check column mapping' : 'Awaiting rows'}</strong><span>Every row must pass validation</span></div>
-      <div className="chms-summary-item"><span>3 · Approve and commit</span><strong>{review.length ? review.some(row => row.status !== 'ready') ? 'Resolve review issues' : 'Ready for your approval' : 'No batch reviewed'}</strong><span>No automatic creation or merging</span></div>
-    </div>
-    <h3>Read directory data</h3>
-    <Field kind="file" label="Read local CSV or Excel workbook" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => { const file = (event.target as HTMLInputElement).files?.[0]; if (!file) return; event.currentTarget.value = ''; invalidate(); setInputRows([]); setWorksheets([]); setWorksheet('0'); setError(''); if (file.size > 2000000) { setError('Directory file must be at most 2 MB.'); return } void (async () => { try { if (/\.xlsx$/i.test(file.name)) { const sheets = await readDirectoryWorkbook(await file.arrayBuffer()); setWorksheets(sheets); loadRows(sheets[0].rows) } else if (/\.csv$/i.test(file.name)) setCsv(await file.text()); else throw new Error('Use .csv or .xlsx; save legacy .xls as .xlsx first.') } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not read local file.') } })() }} />
-    {worksheets.length > 0 && <Field kind="select" label="Excel worksheet" value={worksheet} options={worksheets.map((sheet, index) => ({ value: String(index), label: `${sheet.name} — ${sheet.rows.length} rows` }))} onChange={event => { setWorksheet(event.target.value); invalidate(); loadRows(worksheets[Number(event.target.value)].rows) }} />}
-    <Field kind="textarea" label="CSV with header row" value={csv} rows={7} onChange={event => { setCsv(event.target.value); setInputRows([]); setWorksheets([]); invalidate() }} help="Comma-separated UTF-8 data; quoted commas and newlines are supported. Up to 500 people per batch." />
-    <Actions><Button tone="secondary" onClick={parse} disabled={busy}>Parse and map columns</Button><DownloadButton filename="people-import-template.csv" content={'firstName,lastName,email,phone,householdName,ecclesiasticalName,baptismalName,birthDate,status,address,tags\r\nFictional,Newfamily,fictional.new@example.invalid,202-555-0199,Newfamily household,Anna,Anna,1990-01-01,active,Demo address,Visitor\r\n'}>Download CSV template</DownloadButton></Actions>
-    {columns.length > 0 && <><h3>Column mapping — {inputRows.length} rows</h3><div className="chms-form-grid">{IMPORT_FIELDS.map(key => <Field key={key} kind="select" label={key} value={mapping[key] ?? ''} options={[{ value: '', label: 'Not mapped' }, ...columns.map(column => ({ value: column, label: column }))]} onChange={event => { setMapping({ ...mapping, [key]: event.target.value }); invalidate() }} />)}</div>
-      <Button busy={busy} onClick={async () => { setError(''); setSaved(''); try { const result = await command('people.import', { rows: inputRows, mapping, reviewOnly: true }); setReview(result.review); setApproval(false); setSaved(result.message) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Review failed.') } }}>Review duplicates and validation</Button></>}
-    {review.length > 0 && <>
-      <h3>Review: {review.filter(row => row.status === 'ready').length} ready, {review.filter(row => row.status === 'duplicate').length} duplicates, {review.filter(row => row.status === 'invalid').length} invalid</h3>
-      <DataTable reviewAll rows={review.map(item => ({ ...item, id: `review-${item.index}`, tenantId: context.tenantId, createdAt: '', updatedAt: '', rowNumber: item.index + 1, name: item.normalized ? `${item.normalized.firstName} ${item.normalized.lastName}` : 'Invalid row', candidates: item.candidateIds.map(id => nameOf(state.collections.people.find(person => person.id === id)) === '—' ? id : `${nameOf(state.collections.people.find(person => person.id === id))} (${id})`).join(', ') }))} columns={[{ key: 'rowNumber', label: 'Row' }, { key: 'name', label: 'Person' }, { key: 'status', label: 'Review' }, { key: 'candidates', label: 'Possible duplicate records' }, { key: 'error', label: 'Validation error' }]} />
-      {review.some(item => item.status !== 'ready') ? <Notice tone="warning">Edit the CSV to resolve invalid or duplicate rows and run review again. Use the staff-approved merge form below for two existing records; no duplicate is silently skipped.</Notice> : <form onSubmit={async event => { event.preventDefault(); if (!approval) return; setError(''); try { const result = await command('people.import', { rows: inputRows, mapping, reviewOnly: false }); setSaved(result.message); setReview([]); setInputRows([]); setApproval(false) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Import failed.') } }}><label><input type="checkbox" checked={approval} onChange={event => setApproval(event.target.checked)} /> I reviewed this batch and approve creating these people.</label><Actions><Button type="submit" busy={busy} disabled={!approval}>Commit reviewed import</Button></Actions></form>}
-    </>}
-    {error && <Notice tone="danger">{error}</Notice>}{saved && <Notice tone="success">{saved}</Notice>}
-  </Panel>
-}
-function MergePanel() {
-  const { state, command, context, busy } = useChms()
-  const [sourceId, setSource] = useState(''), [targetId, setTarget] = useState(''), [reason, setReason] = useState(''), [approved, setApproved] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState('')
-  if (!['administrator', 'priest'].includes(context.role)) return <Notice>Only an administrator or priest can approve a record merge. Other staff can perform CSV duplicate review.</Notice>
-  const options = [{ value: '', label: 'Choose a person' }, ...state.collections.people.map(person => ({ value: person.id, label: `${nameOf(person)} (${person.id})` }))]
-  return <Panel title="Approve a duplicate-person merge"><Notice tone="warning">The source person is removed, target identity/contact/consent are retained, and person references across all local ChMS collections are rewritten. Original operations and external OM Records are not modified. Review both profiles before approving.</Notice>
-    <p className="chms-intro">Choose the duplicate first, then the profile whose identity, contact details and consent should remain.</p>
-    <form className="chms-form" onSubmit={async event => { event.preventDefault(); setError(''); setSaved(''); if (!approved) return; try { const result = await command('people.merge', { sourceId, targetId, reason }); setSaved(result.message); setSource(''); setTarget(''); setApproved(false); setReason('') } catch (error) { setError(error instanceof Error ? error.message : 'Merge failed.') } }}>
-      <div className="chms-form-grid"><Field kind="select" label="Source duplicate — removed" required value={sourceId} options={options} onChange={event => { setSource(event.target.value); setApproved(false) }} /><Field kind="select" label="Target person — retained" required value={targetId} options={options} onChange={event => { setTarget(event.target.value); setApproved(false) }} /><Field kind="textarea" label="Approval reason" required value={reason} onChange={event => setReason(event.target.value)} /></div>
-      {(sourceId || targetId) && <div className="chms-summary-strip" aria-label="Selected merge records">{[{ id: sourceId, label: 'Source · removed' }, { id: targetId, label: 'Target · retained' }].map(item => {
-        const person = state.collections.people.find(row => row.id === item.id)
-        return <div className="chms-summary-item" key={item.label}><span>{item.label}</span><strong>{person ? nameOf(person) : 'Choose a person'}</strong>{person && <><span>{person.id} · {person.status}</span><span>{person.email || person.phone || 'No contact details recorded'}</span><span>Directory opt-in: {person.directoryVisible ? 'Yes' : 'No'} · Email consent: {person.emailConsent ? 'Yes' : 'No'} · SMS consent: {person.smsConsent ? 'Yes' : 'No'}</span></>}</div>
-      })}</div>}
-      <label><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} /> I approve merging the source into the target and rewriting references.</label>
-      {error && <Notice tone="danger">{error}</Notice>}{saved && <Notice tone="success">{saved}</Notice>}
-      <Actions><Button tone="danger" type="submit" busy={busy} disabled={!approved || !sourceId || !targetId || sourceId === targetId}>Approve and merge people</Button></Actions>
-    </form></Panel>
 }
 function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => void }) {
   const { state, context, command, role } = useChms()
@@ -255,7 +205,11 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
         primaryAction={staff ? <Button onClick={() => go('/people/welcome')}>Register a family</Button> : <Button onClick={event => openPerson(context.personId, event.currentTarget)}>My family profile</Button>} />
       <div className="chms-section-tabs" role="group" aria-label="People workspace sections">
         {sections.map(item => <Button key={item.id} tone="quiet" aria-pressed={view === item.id}
-          onClick={() => setView(item.id)}>
+          onClick={() => {
+            if (view === item.id) return
+            if (view === 'import' || item.id === 'import') go(item.id === 'people' ? '/people' : '/people/' + item.id)
+            else setView(item.id)
+          }}>
           {item.label}{'count' in item && item.count ? <span className="chms-count">{item.count}</span> : null}
         </Button>)}
       </div>
@@ -266,7 +220,7 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
       </>} />}
       {view === 'households' && <HouseholdDirectory select={openPerson} />}
       {view === 'follow-ups' && staff && <FollowUpList />}
-      {view === 'import' && staff && <><ImportPanel /><MergePanel /></>}
+      {view === 'import' && staff && <ImportDesk/>}
       {view === 'corrections' && staff && <CorrectionReview />}
       {!staff && !['people', 'households'].includes(view) && <Notice tone="warning">This workspace requires parish staff permissions.</Notice>}
     </div>
