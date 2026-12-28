@@ -86,10 +86,10 @@ export function NewDeposit({onSave,onCancel}:EntryProps) {
   </Panel>
 }
 
-export default function GiftEntry({initial,onSave,onCancel,open}:{initial?:ChmsRow;open:()=>void} & EntryProps) {
+export default function GiftEntry({initial,onlineDemo,onSave,onCancel,open}:{initial?:ChmsRow;onlineDemo?:boolean;open:()=>void} & EntryProps) {
   const {state:{collections}} = useChms()
   const {busy,mark,commit,error} = useCashier(onSave)
-  const [batchId,setBatch] = useState(initial && openForGifts(initial) ? initial.id : '')
+  const [batchId,setBatch] = useState(initial && openForGifts(initial) ? initial.id : onlineDemo ? 'online' : '')
   const [onlineDate,setDate] = useState(DEMO_DATE)
   const [identity,setIdentity] = useState<typeof types[number]>('Person')
   const [party,setParty] = useState('')
@@ -137,7 +137,7 @@ export default function GiftEntry({initial,onSave,onCancel,open}:{initial?:ChmsR
         batchId:batch?.id || '',eventId:batch?.eventId || eventId,memorialName:memorialName.trim(),memo:memo.trim()})
     }} onChange={event => {mark(); if (!(event.target instanceof HTMLInputElement && event.target.type === 'checkbox')) confirm(false)}}>
       <fieldset className="cashier-fields" disabled={busy}>
-        <Field label="Cash/check batch" kind="select" required value={batchId}
+        <Field label="Gift source" kind="select" required value={batchId}
           options={[choice('','Choose a source'),...batches.map(row => choice(row.id,row.name+' · '+row.method+' · '+batchDate(row.date))),choice('online','Online simulation')]}
           onChange={e => { setBatch(e.target.value); setCampaign(''); setEvent('') }}/>
         {batch ? <div className="cashier-source"><span>{batchDate(date)} · {method}</span><strong>{collections.events.find(row => row.id === batch.eventId)?.title || batch.name}</strong></div>

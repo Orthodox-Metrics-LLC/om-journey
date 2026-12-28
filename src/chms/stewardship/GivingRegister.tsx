@@ -22,9 +22,14 @@ export default function GivingRegister({period,month,open,inDetail}:RegisterProp
   const [query,search] = useState('')
   const [status,filter] = useState('')
   const [fund,designate] = useState('')
+  const [breakdown,showBreakdown] = useState(false)
   const [table,viewTable] = useState(false)
   const origin = useRef<{source:HTMLButtonElement; scroll:number} | null>(null)
   const register = useRef<HTMLDivElement>(null)
+  function start(path:string, source:HTMLButtonElement) {
+    origin.current = {source, scroll:window.scrollY}
+    go(path+(path.includes('?') ? '&' : '?')+'from=giving')
+  }
   function inspect(row:ChmsRow, source:HTMLButtonElement) {
     origin.current = {source, scroll:window.scrollY}
     open(row.id)
@@ -76,19 +81,24 @@ export default function GivingRegister({period,month,open,inDetail}:RegisterProp
   return <div ref={register}>
     <div className="giving-top">
       <PeriodPicker period={period} onMonth={change} name="Activity month"/>
-      {manage && <StartDeposit/>}
+      {manage && <StartDeposit start={start}/>}
     </div>
     {manage && unfinished.length > 0 && <button type="button" className="giving-remaining" onClick={() => go(deposits)}>
       {unfinished.length} {unfinished.length === 1 ? 'deposit needs' : 'deposits need'} attention across all months <b>Review deposits →</b>
     </button>}
-    <div className="giving-photo" aria-label="Monthly giving">
+    <div className="giving-photo" role="group" aria-label="Monthly giving">
       <div>
         <span>{can(context,'giving.read') ? 'Parish giving' : 'Household giving'} · {dayText(period+'-01',{month:'long',year:'numeric'})}</span>
         <strong>{usd(received)}</strong>
         <p>{gifts.length} {gifts.length === 1 ? 'gift' : 'gifts'} · {usd(posted)} posted</p>
         {posted !== received && <button type="button" onClick={() => {clear();filter('recorded')}}>{usd(received-posted)} to post →</button>}
       </div>
-      {amounts.length > 0 && <div className="giving-splits" role="group" aria-label="Filter by fund">
+      {amounts.length > 0 && <button type="button" className="giving-breakdown" aria-expanded={breakdown}
+        aria-controls="giving-splits" onClick={() => showBreakdown(!breakdown)}>
+        <span aria-hidden="true">{amounts.map(group => <i key={group.id} style={{flexGrow:group.amount}}/>)}</span>
+        {breakdown ? 'Hide funds' : fund ? '1 fund selected' : 'By fund'} <b aria-hidden="true">{breakdown ? '−' : '+'}</b>
+      </button>}
+      {amounts.length > 0 && <div className="giving-splits" id="giving-splits" role="group" aria-label="Filter by fund">
         {amounts.map(group => <button key={group.id} type="button" aria-pressed={fund===group.id}
           onClick={() => {designate(group.id === fund ? '' : group.id)}}>
           <span>{group.name}</span><b>{usd(group.amount)}</b>
@@ -96,18 +106,28 @@ export default function GivingRegister({period,month,open,inDetail}:RegisterProp
         </button>)}
       </div>}
     </div>
-    <Panel className="giving-register" title="Contribution register" action={<div className="cashier-buttons">
-      <Button size="sm" tone="quiet" aria-pressed={table} onClick={() => viewTable(!table)}>{table ? 'List view' : 'Table view'}</Button>
-      <Button size="sm" tone="secondary" disabled={!found.length} onClick={exportCsv} title="Download all matching gifts as CSV">Export view</Button>
+    <Panel className="giving-register" title="Gift register" action={<div className="cashier-buttons">
+      <Button size="sm" tone="quiet" aria-label={table ? 'List view' : 'Table view'} title={table ? 'List view' : 'Table view'} onClick={() => viewTable(!table)}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7">
+          {table ? <path d="M8 6h13M8 12h13M8 18h13M3 6h2M3 12h2M3 18h2"/> : <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/></>}
+        </svg>
+        <span>{table ? 'List view' : 'Table view'}</span>
+      </Button>
+      <Button size="sm" tone="secondary" disabled={!found.length} onClick={exportCsv} title="Download all matching gifts as CSV" aria-label="Export view">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7">
+          <path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/>
+        </svg>
+        <span>Export view</span>
+      </Button>
     </div>}>
       <div className="giving-search">
-        <Field label="Find a gift" type="search" autoComplete="off" value={query} onChange={e => search(e.target.value)} placeholder="Donor, receipt or method"/>
-        <Field label="Contribution status" kind="select" value={status} options={[choice('','All statuses'),choice('recorded','Recorded'),choice('posted','Posted'),choice('void','Void')]} onChange={e => filter(e.target.value)}/>
+        <Field label="Find a gift" type="search" autoComplete="off" value={query} onChange={e => search(e.target.value)} placeholder="Name, ID"/>
+        <Field label="Contribution status" kind="select" value={status} options={[choice('','All'),choice('recorded','Recorded'),choice('posted','Posted'),choice('void','Void')]} onChange={e => filter(e.target.value)}/>
       </div>
-      <div className="giving-hits">
+      {filtered && <div className="giving-hits">
         <small role="status">{found.length} {found.length === 1 ? 'match' : 'matches'} · {usd(selectedTotal)} excluding voids{fund ? ' · '+funds.get(fund) : ''}</small>
-        {filtered && <Button size="sm" tone="quiet" onClick={clear}>Clear filters</Button>}
-      </div>
+        <Button size="sm" tone="quiet" onClick={clear}>Clear filters</Button>
+      </div>}
       {table ? <DataTable label="Contribution register" rows={found} onSelect={inspect} columns={columns} order={order} pageView={page}/> : <>
         {order.description && <button type="button" className="chms-text-button" onClick={() => {
           order.reset()

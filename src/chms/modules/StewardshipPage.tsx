@@ -45,8 +45,12 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   const batch = gift?.batchId ? state.collections.givingBatches.find(row => row.id === gift.batchId) : undefined
   const mayPost = !gift?.batchId || !!batch && depositProgress(batch,contributions).balanced
   const hasGiving = givingRead || givingSelf
+  const fromGiving = givingManage && params.get('from') === 'giving' &&
+    (route === deposits+'/new' || route === '/stewardship/give')
+  const depositDesk = <DepositDesk path={route} onPeriod={setPeriod} online={params.get('online') === '1'}
+    cancel={fromGiving ? () => go('/stewardship/giving') : undefined}/>
   const tab = !hasGiving || section === 'finance' || params.get('tab') === 'finance' || params.has('request') ? 'finance'
-    : givingManage && ['deposits','give'].includes(section) ? 'deposits'
+    : givingManage && !fromGiving && ['deposits','give'].includes(section) ? 'deposits'
     : section === 'funds' ? 'funds' : section === 'statements' || (!section && !giftId && !givingRead) ? 'statements'
     : 'giving'
   const setTab = (next:string) => go('/stewardship/'+next)
@@ -63,9 +67,10 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   const selfDonors = givingManage ? donorFields : [{ key: 'personId', label: 'Person donor', collection: 'people', defaultValue: context.personId, required: true } satisfies FieldSpec]
 
   const givingContent = <>
-    <div hidden={!!giftId}>
-      <GivingRegister inDetail={!!giftId} period={period} month={setPeriod} open={setGiftId}/>
+    <div hidden={!!giftId || fromGiving}>
+      <GivingRegister inDetail={!!giftId || fromGiving} period={period} month={setPeriod} open={setGiftId}/>
     </div>
+    {fromGiving && depositDesk}
     {giftId && !gift && <Notice>Receipt unavailable. <Button tone="quiet" onClick={() => setGiftId('')}>Return to giving</Button></Notice>}
       {gift && <Panel title={`Contribution ${gift.receiptNumber}`} action={<StatusBadge value={gift.status} />}>
         <div className="chms-breadcrumb"><span>Contribution register</span><span aria-hidden="true"> / </span><span>{gift.receiptNumber}</span></div>
@@ -125,7 +130,7 @@ export default function StewardshipPage({ path }: { path?: string } = {}) {
   const financeContent = <FinanceDesk period={period} onPeriod={setPeriod} path={route} request={params.get('request') || ''}/>
   const sections = [
     ...(hasGiving ? [{id:'giving',label:'Giving',content:givingContent}] : []),
-    ...(givingManage ? [{id:'deposits',label:'Deposits',content:<DepositDesk path={route} onPeriod={setPeriod}/>}]:[]),
+    ...(givingManage ? [{id:'deposits',label:'Deposits',content:depositDesk}]:[]),
     ...(hasGiving ? [{id:'statements',label:'Statements',content:statements},{id:'funds',label:'Funds & plans',content:designations}] : []),
     {id:'finance',label:'Finance',content:financeContent},
   ]

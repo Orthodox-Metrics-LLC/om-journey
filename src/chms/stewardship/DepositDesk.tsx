@@ -10,10 +10,21 @@ export const deposits = '/stewardship/deposits'
 const deposit = (id:string) => deposits+'/'+encodeURIComponent(id)
 const gift = (id?:string) => id ? deposit(id)+'/give' : '/stewardship/give'
 
-export function StartDeposit() {
+export function StartDeposit({start}:{start?:(path:string,source:HTMLButtonElement)=>void}) {
+  const {state:{collections}} = useChms()
+  const hasBatch = collections.givingBatches.some(openForGifts)
+  const open = (path:string,source:HTMLButtonElement) => start ? start(path,source) : go(path)
+  const add = <Button tone={hasBatch ? 'secondary' : 'primary'} onClick={e => open(deposits+'/new',e.currentTarget)}>
+    Open a cash or check batch
+  </Button>
   return <div className="cashier-buttons">
-    <Button onClick={() => go(gift())}>Record a contribution</Button>
-    <Button tone="secondary" onClick={() => go(deposits+'/new')}>Open a cash or check batch</Button>
+    {hasBatch ? <>
+      <Button onClick={e => open(gift(),e.currentTarget)}>Record a contribution</Button>
+      {add}
+    </> : <>
+      {add}
+      <Button tone="secondary" onClick={e => open(gift()+'?online=1',e.currentTarget)}>Online demo</Button>
+    </>}
   </div>
 }
 
@@ -121,15 +132,16 @@ function Batch({batch}:{batch:ChmsRow}) {
   </div>
 }
 
-export default function DepositDesk({path,onPeriod}:{path:string;onPeriod:(month:string)=>void}) {
+type DeskProps = {path:string; onPeriod:(month:string)=>void; online?:boolean; cancel?:()=>void}
+export default function DepositDesk({path,onPeriod,online,cancel}:DeskProps) {
   const {state} = useChms()
   const id = path.split('/')[3]
   const batch = state.collections.givingBatches.find(row => row.id === id)
   const back = () => go(batch ? deposit(batch.id) : deposits)
   const opened = (record:ChmsRow) => {onPeriod(record.date.slice(0,7)); go(deposit(record.id))}
   const added = (record:ChmsRow) => {onPeriod(record.date.slice(0,7)); go(record.batchId ? deposit(record.batchId) : '/stewardship/receipts/'+record.id)}
-  if (id === 'new') return <NewDeposit onSave={opened} onCancel={back}/>
+  if (id === 'new') return <NewDeposit onSave={opened} onCancel={cancel || back}/>
   if (id && !batch) return <Notice tone="warning">Deposit unavailable. <Button tone="quiet" onClick={back}>All deposits</Button></Notice>
-  if (path.endsWith('/give') && (!batch || openForGifts(batch))) return <GiftEntry key={path} initial={batch} onCancel={back} onSave={added} open={() => go(deposits+'/new')}/>
+  if (path.endsWith('/give') && (!batch || openForGifts(batch))) return <GiftEntry key={path} initial={batch} onlineDemo={online} onCancel={cancel || back} onSave={added} open={() => go(deposits+'/new')}/>
   return batch ? <Batch key={batch.id} batch={batch}/> : <List/>
 }
