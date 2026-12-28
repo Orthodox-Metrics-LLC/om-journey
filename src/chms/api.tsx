@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Button, Notice } from '../components/omj'
-import { type ChmsState, type ChmsContext, type ChmsRole, type CommandResult, ChmsError, DEMO_TENANT, demoContext, ROLE_IDS } from './core'
+import ParishOpening, { type OpeningIssue } from './ParishOpening'
+import { type ChmsState, type ChmsContext, type ChmsRole, type CommandResult, ChmsError, COLLECTION_NAMES, DEMO_TENANT, demoContext, ROLE_IDS } from './core'
 import { ServiceHandoff } from './member/CertificateHandoff'
 import { notifyReferenceChange } from './reference-channel'
 
@@ -66,6 +66,8 @@ function affectsAccess(action: string, payload: Record<string, unknown>) {
 function RoleProvider({ role, updateRole, children }: {
   role: ChmsRole; updateRole: (next: ChmsRole) => void; children: React.ReactNode
 }) {
+  const [issue,report] = useState<OpeningIssue>()
+  const opening = useRef<AbortController | null>(null)
   const [projection, show] = useState<Projection>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -83,7 +85,9 @@ function RoleProvider({ role, updateRole, children }: {
     const expected = demoContext(role)
     if (context?.role !== role || context.tenantId !== expected.tenantId || context.actorId !== expected.actorId ||
         context.personId !== expected.personId || context.householdId !== expected.householdId ||
-        state?.tenantId !== expected.tenantId || !Number.isSafeInteger(state.revision) || state.revision < 0) {
+        state?.tenantId !== expected.tenantId || !Number.isSafeInteger(state.revision) || state.revision < 0 ||
+        state.schemaVersion !== 1 || !state.settings || !Array.isArray(state.audit) ||
+        COLLECTION_NAMES.some(name => !Array.isArray(state.collections?.[name]))) {
       throw new Error('Unable to verify this parish view. Please try again.')
     }
     const previous = latest.current
@@ -101,25 +105,54 @@ function RoleProvider({ role, updateRole, children }: {
   }, [role])
 
   const load = useCallback(async () => {
-    const signal = lifetime.current?.signal
+    const lifetimeSignal = lifetime.current?.signal
+    const initial = !latest.current
+    if (initial && opening.current && !opening.current.signal.aborted) return
     const attempt = ++sequence.current
+    const first = initial ? new AbortController() : undefined
+    const stop = () => first?.abort()
+    let timer:number | undefined
+    if (first) {
+      opening.current = first
+      report(undefined)
+      lifetimeSignal?.addEventListener('abort',stop,{once:true})
+      timer = window.setTimeout(stop,20000)
+    }
+    let problem:OpeningIssue = 'unavailable'
     try {
       const response = await fetch('/api/chms/state', {
-        headers: { 'X-OM-Demo-Role': role, 'X-OM-Tenant': DEMO_TENANT }, cache: 'no-store', signal,
+        headers: { 'X-OM-Demo-Role': role, 'X-OM-Tenant': DEMO_TENANT }, cache: 'no-store',
+        signal:first?.signal ?? lifetimeSignal,
       })
+      if (response.status === 401 || response.status === 403) problem = 'unverified'
+      else if (response.headers.get('Content-Type')?.includes('text/html')) problem = 'address'
+      if (initial && (!response.ok || problem === 'address')) throw new Error('Parish service unavailable.')
       const data = await response.json()
-      if (signal?.aborted) return
+      if (lifetimeSignal?.aborted) return
+      if (first?.signal.aborted) throw new Error('Parish service timed out.')
       if (!response.ok) throw new Error(data.error ?? 'Local ChMS API could not be loaded.')
-      const initial = !latest.current
+      problem = 'unverified'
       if (publish(data)) {
         if (initial) firstRead.current = {path:window.location.pathname === '/' ? '/parish' : window.location.pathname,at:performance.now()}
         viewTag.current = response.headers.get('ETag') ?? ''
         if (attempt === sequence.current) setError('')
       }
     } catch (reason) {
-      if (signal?.aborted || attempt !== sequence.current) return
+      if (lifetimeSignal?.aborted || attempt !== sequence.current) return
+      if (initial) {
+        // A gateway can return arbitrary HTML or internal details. Only show
+        // a known recovery message before a parish role has been verified.
+        report(!navigator.onLine ? 'offline' : first?.signal.aborted ? 'timeout' : problem)
+        return
+      }
       setError(reason instanceof Error ? reason.message : 'Local ChMS API could not be loaded.')
       throw reason
+    } finally {
+      if (first) {
+        if (opening.current === first) opening.current = null
+        lifetimeSignal?.removeEventListener('abort',stop)
+        window.clearTimeout(timer)
+      }
     }
   }, [publish, role])
 
@@ -197,14 +230,7 @@ function RoleProvider({ role, updateRole, children }: {
     sessionStorage.setItem('omj-chms-demo-role', next)
     updateRole(next)
   }
-  if (!projection) return <div className="loading-screen">
-    <span className="brand-mark">OM</span>
-    <p>Opening the fictional parish ChMS…</p>
-    {error && <>
-      <Notice tone="danger" title="Local ChMS API needs attention">{error}</Notice>
-      <Button onClick={() => { void load().catch(() => {}) }}>Retry</Button>
-    </>}
-  </div>
+  if (!projection) return <ParishOpening issue={issue} retry={load}/>
   return <ApiContext.Provider value={{
     ...projection, role, busy, error, notice, command, refresh: load, checkWork, setRole,
     clearNotice: () => { setNotice(''); setError('') },

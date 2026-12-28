@@ -44,6 +44,7 @@ import {
 } from './auth/role-policy.ts'
 import { DEMO_PROFILES } from './auth/demo-access.seed.ts'
 import './app.css'
+import ParishOpening from './chms/ParishOpening'
 import { ChmsProvider, useChms } from './chms/api'
 import { currentMemberDestination, memberNavigation } from './chms/member/navigation'
 import { CHMS_NAVIGATION, ChmsIcon, ChmsPage, ChmsRoleMenu, ThemeToggle, chmsNavAllowed, isChmsPath, operationsAllowed } from './chms/ChmsApp'
@@ -1889,6 +1890,6 @@ export default function App() {
       refresh,
     }
   }, [repository, revision, principalId, interaction, path, refresh])
-  if (!context) return <div className="loading-screen"><span className="brand-mark">OM</span>{startupError ? <><Notice tone="danger" title="Demo storage needs attention">{startupError}</Notice><Button onClick={start}>Retry</Button></> : <p>Preparing St. Mark Parish…</p>}</div>
+  if (!context) return <ParishOpening issue={startupError ? 'storage' : undefined} retry={start}/>
   return <DemoContext.Provider value={context}><ChmsProvider><Shell path={path} /></ChmsProvider></DemoContext.Provider>
 }
