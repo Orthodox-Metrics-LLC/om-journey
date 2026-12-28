@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { referenceChannel } from '../reference-channel'
 import { useChms } from '../api'
+import { go } from '../ui'
+import { useCertificateStart } from '../member/CertificateHandoff'
+import { canRequestCopy } from './certificate'
 import { businessDate, DEMO_DATE, type ChmsRow } from '../core'
 import { reviewableLink, type RegisterPreview } from './register'
 
@@ -11,6 +14,7 @@ type Check = {
   preview?:RegisterPreview
   externalId?:string
   pending?:boolean
+  copy?:boolean
   error?:string
 }
 
@@ -27,9 +31,11 @@ function validPreview(preview: RegisterPreview, row: ChmsRow, request: ChmsRow) 
 
 export function useReferenceAccess() {
   const { role, context, state, refresh } = useChms()
+  const startCertificate = useCertificateStart()
   const [check, setCheck] = useState<Check>()
   const controller = useRef<AbortController | null>(null)
-  const scope = [role,context.actorId,context.tenantId,state.revision].join('/')
+  const scopeAt = (revision: number) => [role,context.actorId,context.tenantId,revision].join('/')
+  const scope = scopeAt(state.revision)
   const selected = check?.scope === scope && role === context.role ? check : undefined
   const hide = useCallback(() => {
     controller.current?.abort()
@@ -42,6 +48,7 @@ export function useReferenceAccess() {
       hide()
       if (document.visibilityState === 'visible') void refresh().catch(() => {})
     }
+    const cancelPending = () => { if (controller.current) hide() }
     let channel: BroadcastChannel | undefined
     try {
       channel = new BroadcastChannel(referenceChannel)
@@ -50,6 +57,8 @@ export function useReferenceAccess() {
     window.addEventListener('blur',hide)
     window.addEventListener('pagehide',hide)
     window.addEventListener('beforeprint',hide)
+    window.addEventListener('omj:before-route', cancelPending)
+    window.addEventListener('popstate', cancelPending)
     document.addEventListener('visibilitychange',onReturn)
     return () => {
       controller.current?.abort()
@@ -57,6 +66,8 @@ export function useReferenceAccess() {
       window.removeEventListener('blur',hide)
       window.removeEventListener('pagehide',hide)
       window.removeEventListener('beforeprint',hide)
+      window.removeEventListener('omj:before-route', cancelPending)
+      window.removeEventListener('popstate', cancelPending)
       document.removeEventListener('visibilitychange',onReturn)
     }
   }, [hide,refresh,scope])
@@ -67,19 +78,22 @@ export function useReferenceAccess() {
     return () => window.clearTimeout(timer)
   },[selected,hide])
 
-  const reveal = async (row: ChmsRow, review?:ChmsRow) => {
+  const mayRequestCopy = (row: ChmsRow) => canRequestCopy(state, context, row)
+  const verify = async (row: ChmsRow, review?:ChmsRow, copy = false) => {
     hide()
     if (role !== context.role || document.visibilityState !== 'visible' ||
         row.status !== 'linked' || row.tenantId !== context.tenantId ||
+        copy && !mayRequestCopy(row) ||
         review && (role !== 'priest' || !reviewableLink(row, review))) return
     const request = new AbortController()
     controller.current = request
     const id = row.id
-    const target = {id,scope,requestId:review?.id}
+    const target = {id,scope,requestId:review?.id,copy}
     setCheck({...target,pending:true})
     const timer = window.setTimeout(() => request.abort(),10_000)
     try {
-      const response = await fetch(review ? '/api/chms/register-preview' : '/api/chms/reference', {
+      const endpoint = copy ? '/api/chms/reference/certificate' : review ? '/api/chms/register-preview' : '/api/chms/reference'
+      const response = await fetch(endpoint, {
         headers:{'X-OM-Demo-Role':role,'X-OM-Tenant':context.tenantId,'X-OM-Reference':id,
           ...(review ? {'X-OM-Request':review.id,'X-OM-Person':row.personId} : {})},
         cache:'no-store',signal:request.signal,
@@ -87,9 +101,23 @@ export function useReferenceAccess() {
       if (!response.ok) throw new Error()
       const data = await response.json()
       if (data.demo !== true || data.role !== role || data.tenantId !== context.tenantId ||
-          data.id !== id || data.personId !== row.personId || data.type !== row.type ||
+          data.personId !== row.personId ||
           !Number.isSafeInteger(data.revision) || data.revision < state.revision) throw new Error()
       if (request.signal.aborted || controller.current !== request || document.visibilityState !== 'visible') return
+      if (copy) {
+        if (data.type !== 'certificate') throw new Error()
+        if (data.revision !== state.revision) {
+          // The person or household may have changed since this card loaded.
+          // Only a card that remains authorized can show the retry prompt.
+          setCheck({ ...target, scope:scopeAt(data.revision), error:'The parish details changed. Check the name and try again.' })
+          void refresh().catch(() => {})
+          return
+        }
+        hide()
+        go('/my-parish/requests/service', () => startCertificate(row.personId))
+        return
+      }
+      if (data.id !== id || data.type !== row.type) throw new Error()
       if (review) {
         if (data.revision !== state.revision || !validPreview(data, row, review)) throw new Error()
         setCheck({...target, preview:{card:data.card, previous:data.previous, requestId:review.id}})
@@ -98,12 +126,17 @@ export function useReferenceAccess() {
         setCheck({...target,externalId:data.externalId})
       }
     } catch {
-      if (controller.current === request) setCheck({...target,error:'Could not verify access. Refresh or try again.'})
+      if (controller.current === request) {
+        setCheck({...target,error:'Could not verify access. Refresh or try again.'})
+        if (copy) void refresh().catch(() => {})
+      }
     } finally {
       window.clearTimeout(timer)
       if (controller.current === request) controller.current = null
     }
   }
 
-  return { selected, hide, reveal }
+  const reveal = (row: ChmsRow, review?: ChmsRow) => verify(row, review)
+  const requestCopy = (row: ChmsRow) => verify(row, undefined, true)
+  return { selected, hide, reveal, mayRequestCopy, requestCopy }
 }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
+import { useCertificateApplicant } from './CertificateHandoff'
+import { certificateApplicant } from '../heritage/certificate'
 import { DEMO_DATE } from '../core'
 import { comingSunday, human } from '../home/day'
 import { dayText, shiftDay } from '../modules/event-calendar'
@@ -44,7 +46,7 @@ const services: Record<ParishService, { action: string; guidance: string; exampl
   },
   certificate: {
     action: 'Ask the office for a church record',
-    guidance: 'Choose the family member and a preferred follow-up date. The office will review the request before any certificate can be issued.',
+    guidance: 'Choose who needs a certificate and when the office should follow up. This demo sends a request for review only. No certificate is issued.',
     example: 'A copy of a baptismal certificate…',
   },
 }
@@ -62,8 +64,10 @@ export default function ServiceRequest() {
     const duplicate = applicants.some(person => person.id !== row.id && nameOf(person) === name)
     return { value: row.id, label: name + (duplicate ? ' · ' + row.id : '') }
   })
-  const [type, choose] = useState<ParishService>()
-  const [personId, person] = useState(context.personId)
+  const initial = useCertificateApplicant()
+  const start = initial && certificateApplicant(state, context, initial) ? initial : ''
+  const [type, choose] = useState<ParishService | undefined>(start ? 'certificate' : undefined)
+  const [personId, person] = useState(start || context.personId)
   const [date, changeDate] = useState('')
   const [names, changeNames] = useState('')
   const [notes, changeNotes] = useState('')
@@ -194,7 +198,8 @@ export default function ServiceRequest() {
         </>}
         <Field label="Request details" kind="textarea" className="chms-field-wide" maxLength={2000} value={notes}
           placeholder={service.example} onChange={e => changeNotes(e.target.value)}
-          help="Use fictional details only. Leave out confidential pastoral information."/>
+          help={type === 'certificate' ? 'Tell the office which certificate you need. Use fictional details and leave out record numbers.'
+            : 'Use fictional details only. Leave out confidential pastoral information.'}/>
       </div>
       {existing && <Notice tone="warning">Your family already has a {human(type).toLowerCase()} request for this date. <Link href={familyRequest(existing.id)}>View existing request</Link></Notice>}
       {error && <Notice tone="danger">{error}</Notice>}

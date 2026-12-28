@@ -1,5 +1,6 @@
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
+import { currentReferenceSubject } from '../heritage/certificate'
 import { eligibleApplicant, memorialOnDate } from '../heritage/remembrance'
 import { currentReviews, recordFamily, requireReviewLink, supportsRecords } from '../heritage/register'
 
@@ -29,13 +30,14 @@ function scope(state: ChmsState, context: ChmsContext, capability: string) {
 function priest(context: ChmsContext) { if (context.role !== 'priest') fail('Only the priest may make an ecclesiastical decision or authorize an OM Records reference. Administrator wildcard and automated assistants do not confer clergy authority.', 403) }
 function keys(payload: Record<string, any>, allowed: string[]) { for (const key of Object.keys(payload)) if (!allowed.includes(key)) fail(`Unsupported Orthodox field: ${key}.`) }
 function queue(context: ChmsContext): boolean { return queueRoles.includes(context.role) && can(context, 'worship.read') }
-function familyIds(state: ChmsState, context: ChmsContext): Set<string> {
+function familyIds(state: ChmsState, context: ChmsContext, forReferences = false): Set<string> {
   const household = rows(state,'households',context).find(row => row.id === context.householdId && row.status === 'active')
   if (!household) return new Set()
   // Older parish data has only the person-side association. When a roster
   // exists, both sides must agree, even for an individual's own account.
   const members = rows(state,'people',context).filter(person =>
     person.householdId === household.id && person.status !== 'transferred' &&
+    (!forReferences || currentReferenceSubject(person)) &&
     (household.memberIds === undefined || Array.isArray(household.memberIds) && household.memberIds.includes(person.id)))
   if (!members.some(person => person.id === context.personId && person.status !== 'deceased')) return new Set()
   return new Set(members.map(person => person.id))
@@ -116,14 +118,15 @@ function historyFields(entry: Record<string, any>) {
 }
 function sharedWithHousehold(row: ChmsRow, context: ChmsContext) {
   // A link created before household binding is visible only to its subject and the priest.
-  return !row.requestId && row.status === 'linked' && row.visibleToFamily === true && row.authorizedRole === 'priest' &&
+  return !row.requestId && row.type !== 'burial' && row.recordType !== 'burial' &&
+    row.status === 'linked' && row.visibleToFamily === true && row.authorizedRole === 'priest' &&
     !!row.authorizedBy && !!row.authorizedAt && !!row.authorizationReason &&
     (row.authorizedHouseholdId === context.householdId || !row.authorizedHouseholdId && row.personId === context.personId)
 }
 export function orthodoxProjection(state: ChmsState, context: ChmsContext): Partial<Collections> {
   if (state.tenantId !== context.tenantId) fail('Parish scope does not match.', 403)
   if (!can(context, 'worship.read')) return { worshipRequests: [], sacramentalReferences: [], councilMembers: [] }
-  const family = familyIds(state, context)
+  const family = familyIds(state, context, true)
   // Moving a person never transfers their prior family's requests to a new household.
   const ownRequest = householdAccess(state, context)
   const requests = rows(state, 'worshipRequests', context)
@@ -291,7 +294,8 @@ export const orthodoxModule: DomainModule = {
       if (typeof payload.visibleToFamily !== 'boolean') fail('Family visibility must be explicitly true or false.')
       if (payload.visibleToFamily) {
         const household = reference(state, 'households', person.householdId, context)!
-        if (household.status !== 'active' || person.status === 'transferred' ||
+        if (payload.type === 'burial') fail('Burial references stay with the priest.', 409)
+        if (household.status !== 'active' || !currentReferenceSubject(person) ||
             ('householdId' in payload && payload.householdId !== household.id) ||
             !Array.isArray(household.memberIds) || !household.memberIds.includes(person.id)) {
           fail('Review the current household roster before sharing this reference.', 409)
@@ -378,7 +382,7 @@ export const orthodoxModule: DomainModule = {
       const record = findRow(state, collection, text(payload.id, 'Record', true), context)
       const person = validPerson(state, context, record.personId)
       const isFamily = collection === 'worshipRequests' ? householdAccess(state,context)(record) :
-        familyIds(state,context).has(person.id) && sharedWithHousehold(record,context)
+        familyIds(state,context,true).has(person.id) && sharedWithHousehold(record,context)
       if (collection === 'worshipRequests' && !queue(context) && !isFamily || collection === 'sacramentalReferences' && context.role !== 'priest' && !(record.status === 'linked' && record.visibleToFamily === true && isFamily)) fail('This notification is outside your permitted scope.', 403)
       const notificationId = text(payload.notificationId, 'Notification', true, 180)
       if (!visibleNotifications(record, context, isFamily).some((notice: any) => notice.id === notificationId)) fail('This notification is unavailable to your role.', 404)

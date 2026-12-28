@@ -8,7 +8,7 @@ import type { Plugin } from 'vite'
 import { ChmsError, type ChmsState, type DomainModule, type ChmsContext, type ChmsRole, COLLECTION_NAMES, ROLE_IDS, applyCommand, can, createState, demoContext, projectState } from '../src/chms/core'
 import { compactImportReceipts } from '../src/chms/family/import-receipts'
 import { CHMS_MODULES } from '../src/chms/registry'
-import { browserProjection, readReference } from './reference-access'
+import { browserProjection, readCertificateStart, readReference } from './reference-access'
 import { confirmedAdult } from '../src/chms/modules/people'
 import { inspectMerge, requireApprovedPair, requireMergeRole } from '../src/chms/modules/merge-review'
 import { hasRegisterIdentity, readRegisterPreview } from './register-preview'
@@ -168,6 +168,9 @@ export function createChmsService(options: ApiOptions = {}) {
       if (request.method === 'GET' && pathname === '/api/chms/state') return respond(response, 200, { context, state: browserProjection(await snapshot(context)) })
       if (request.method === 'GET' && pathname === '/api/chms/reference') {
         return respond(response, 200, readReference(await project(context, references), context, request.headers['x-om-reference']))
+      }
+      if (request.method === 'GET' && pathname === '/api/chms/reference/certificate') {
+        return respond(response, 200, readCertificateStart(await project(context, clergy), context, request.headers['x-om-reference']))
       }
       if (request.method === 'GET' && pathname === '/api/chms/register-preview') {
         if (context.role !== 'priest') throw new ChmsError(403, 'Only the priest can review references in this demonstration parish.')

@@ -22,7 +22,7 @@ const aliases: Record<string, string> = {
   '/my-parish/events': 'calendar bookings registration schedule',
   '/my-parish/requests': 'contacts questions office replies',
   '/my-parish/inbox': 'messages announcements',
-  '/orthodox/references': 'om records sacraments baptism references',
+  '/orthodox/references': 'om records sacraments references',
   '/orthodox/calendar': 'faith worship liturgical feasts',
   '/my-parish/requests/service': services,
   '/my-parish/giving': gifts,

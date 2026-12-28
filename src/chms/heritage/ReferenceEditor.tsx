@@ -3,6 +3,7 @@ import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import type { ChmsRow } from '../core'
 import { human } from '../home/day'
+import { currentReferenceSubject } from './certificate'
 import { REFERENCE_TYPES } from '../modules/orthodox'
 import { Button, Field, nameOf } from '../ui'
 
@@ -32,7 +33,7 @@ export default function ReferenceEditor({person,removing,close}:Props) {
   const subject = c.people.find(row => row.id === subjectId)
   const household = c.households.find(row => subject && row.id === subject.householdId)
   const canShare = household?.status === 'active' && Array.isArray(household.memberIds) &&
-    household.memberIds.includes(subjectId) && subject?.status !== 'transferred'
+    household.memberIds.includes(subjectId) && currentReferenceSubject(subject) && type !== 'burial'
   const roster = new Map(c.households.map(home => [home.id,home.name]))
   const choices = person ? [person] : c.people.filter(row =>
     normalize([nameOf(row),row.ecclesiasticalName,row.baptismalName,roster.get(row.householdId)].filter(Boolean).join(' ')).includes(normalize(query)))
@@ -91,7 +92,7 @@ export default function ReferenceEditor({person,removing,close}:Props) {
           onChange={event => { select(event.target.value); share(false) }}/>
         <Field label="Reference type" kind="select" required value={type} disabled={busy}
           options={[{value:'',label:'Choose a register'},...REFERENCE_TYPES.map(value => ({value,label:human(value)}))]}
-          onChange={event => setType(event.target.value)}/>
+          onChange={event => { setType(event.target.value); if (event.target.value === 'burial') share(false) }}/>
         <div className="reference-key">
           <Field label="Fictional identifier" maxLength={120} required autoComplete="off" value={identifier} disabled={busy}
             error={problem} onChange={event => setId(event.target.value)}/>
@@ -101,7 +102,8 @@ export default function ReferenceEditor({person,removing,close}:Props) {
           value={shared ? 'household' : 'private'} options={[{value:'private',label:'Priest only'},
             {value:'household',label:'Share with this household'}]}
           help={shared && canShare ? 'Shared with ' + household?.name + '. Household members can reveal the identifier.' :
-            subject && !canShare ? 'Household sharing requires a verified active roster.' : 'The link stays private unless you choose to share it.'}
+            type === 'burial' ? 'Burial references stay with the priest.' :
+            subject && !canShare ? 'Household sharing requires a current member on an active roster.' : 'The link stays private unless you choose to share it.'}
           onChange={event => share(event.target.value === 'household')}/>
       </>}
       <Field label={removing ? 'Revocation reason' : 'Priest authorization reason'} kind="textarea" rows={2} maxLength={1000}
