@@ -3,6 +3,8 @@ import ProfileOverview, { ContactShortcuts } from '../family/ProfileOverview'
 import { householdHints, profileContacts } from '../family/profile-details'
 import FamilyWelcome, { Monogram } from '../family/FamilyWelcome'
 import Directory, { HouseholdDirectory } from '../family/Directory'
+import MemberDirectory from '../family/MemberDirectory'
+import { MemberResource } from '../member/MemberResource'
 import { useFollowUpEditor } from '../family/useFollowUpEditor'
 import { FollowUp, FollowUpList } from '../family/FollowUps'
 import ProfileConnections from '../family/ProfileConnections'
@@ -237,6 +239,19 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
   function closePerson() {
     if (fromWelcome && origin.current && history.state?.omjRouteIndex === origin.current.index + 1) history.back()
     else go(directoryPath || '/people')
+  }
+  if (context.role === 'parishioner') {
+    const family = view === 'households'
+    return <div className="family-workspace">
+      {selected && <PersonDetail key={selected.id + context.role} person={selected} onClose={closePerson} fromWelcome={false}/>}
+      <div hidden={Boolean(selected)}>
+        {(!selected || directoryPath) && <MemberResource title={family ? 'My household' : 'Parish directory'}>
+          {requestedId && !selected && <Notice tone="warning">This profile is unavailable. Try another name.</Notice>}
+          {!['people','households'].includes(view) && <Notice>This workspace requires parish staff permissions.</Notice>}
+          <MemberDirectory household={family} select={openPerson} switchList={() => go(family ? '/people' : '/people/households')}/>
+        </MemberResource>}
+      </div>
+    </div>
   }
   const summary = staff ? `${people.length} people in ${households.length} households` : context.role === 'treasurer'
     ? 'Your family, donor contacts and members who opted into the directory.'

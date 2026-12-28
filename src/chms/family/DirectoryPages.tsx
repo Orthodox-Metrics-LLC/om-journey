@@ -2,6 +2,7 @@ import { useRecordPages } from '../RecordPages'
 
 const settings = {
   People: { singular: 'person' },
+  Parishioners: { singular: 'person', fixedSize: 24 },
   Households: { singular: 'household', fixedSize: 12 },
   Matches: { singular: 'match', fixedSize: 8 }
 }

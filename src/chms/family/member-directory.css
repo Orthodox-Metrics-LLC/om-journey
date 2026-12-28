@@ -1,0 +1,90 @@
+.member-area .mdr {
+  container-type:inline-size;
+  min-width:0;
+  padding:clamp(14px,2.2vw,24px);
+  overflow-wrap:anywhere;
+}
+.mdr button { cursor:pointer; }
+.mdr-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; }
+.mdr .omj-field { min-width:0; margin:0; }
+.mdr .family-search-input { position:relative; }
+.mdr .family-search-input input { font-size:16px; min-height:46px; }
+.mdr-toggle, .mdr-intro button {
+  display:inline-flex; justify-content:center; align-items:center; gap:7px; min-height:44px;
+  color:var(--parish-link); font-weight:600; font-size:13px;
+}
+.mdr-toggle { min-width:46px; min-height:46px; border:1px solid var(--family-border); border-radius:10px; padding:8px 14px; }
+.mdr-toggle:is(:hover,[aria-expanded=true]) { background:var(--family-subtle); border-color:var(--parish-link); }
+.mdr-intro button { gap:2px; }
+.mdr-intro button:hover, .mdr li button:hover strong { color:var(--parish-link); text-decoration:underline; text-underline-offset:3px; }
+.mdr-options {
+  grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+  background:var(--family-subtle); border-radius:12px; padding:16px;
+}
+.mdr-options .omj-field__control { font-size:15px; }
+.mdr-download {
+  grid-column:1/-1; display:flex; align-items:center; gap:8px 18px; justify-content:space-between;
+  flex-wrap:wrap; border-top:1px solid var(--family-border); padding-top:12px;
+}
+.mdr-download > div { display:flex; flex-wrap:wrap; gap:8px; }
+.mdr-download > small:empty { display:none; }
+.mdr-download > small[role=status] { flex-basis:100%; }
+.mdr-summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 20px; align-items:center; padding:6px 0; }
+.mdr-summary .record-pages { border:none; padding:0; }
+.mdr-summary .mdr-intro { gap:14px; }
+.mdr-intro { display:flex; align-items:center; justify-content:space-between; gap:4px 10px; flex-wrap:wrap; }
+.mdr :is(small,p) { color:var(--family-muted); line-height:1.5; font-size:13px; }
+.mdr > p { margin:6px 0 16px; }
+.mdr > .record-pages { border-top:1px solid var(--family-border); padding:8px 0; }
+.mdr .record-page-count { flex:0 1 auto; }
+.mdr > ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:32px; }
+.mdr li { display:flex; border-top:1px solid var(--family-border); min-width:0; }
+.mdr li:only-child { grid-column:1/-1; }
+.mdr li button {
+  width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; text-align:left; gap:12px;
+  padding:14px 8px; min-height:78px; color:var(--family-ink); border-radius:10px; scroll-margin-block:96px 24px;
+}
+.mdr li button:is(:hover,:focus-visible) { background:var(--family-subtle); }
+.mdr li button > svg { color:var(--family-muted); }
+.mdr-person { display:grid; min-width:0; }
+.mdr-identity { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-size:15px; line-height:1.4; }
+.mdr-identity strong { font-weight:600; }
+.mdr-identity > span { color:var(--parish-link); background:var(--family-active); padding:2px 7px; font-size:11px; font-weight:600; border-radius:6px; }
+.mdr-details { color:var(--family-muted); font-size:13px; line-height:1.5; }
+.mdr-details > span { display:block; margin-top:2px; }
+.mdr-details .mdr-contact { display:flex; flex-wrap:wrap; gap:2px 16px; margin-top:5px; color:var(--family-ink); user-select:text; }
+.mdr-contact > span { display:inline-flex; gap:5px; align-items:center; min-width:0; }
+.member-area .mdr-contact svg { width:15px; height:15px; fill:none; stroke:var(--family-muted); stroke-width:1.7; }
+.mdr button:focus-visible { outline:2px solid var(--omj-color-semantic-focus-ring); outline-offset:2px; }
+@container (max-width:760px) {
+  .mdr > ol { grid-template-columns:minmax(0,1fr); }
+  .mdr .record-pages :is(button,select) { min-height:44px; }
+  .mdr .mdr-download .omj-button { min-height:44px; }
+}
+@container (max-width:535px) {
+  .mdr-toggle { padding:8px; }
+  .mdr-toggle span { display:none; }
+  .mdr .mdr-options { grid-template-columns:minmax(0,1fr); padding:12px; }
+  .mdr .mdr-download > div { width:100%; }
+  .mdr .mdr-download .omj-button { flex:1 1 auto; }
+  .mdr-options .omj-field__control { font-size:16px; }
+  .mdr li button { position:relative; grid-template-columns:auto minmax(0,1fr); padding-inline:0; gap:8px; align-items:start; }
+  .mdr li button > svg { position:absolute; right:0; top:15px; }
+  .mdr li .mdr-identity { padding-right:22px; }
+  .mdr-summary { gap:4px 10px; }
+  .mdr-summary .record-page-steps button, .mdr-summary .mdr-intro small { display:none; }
+  .mdr-summary .record-pages { flex:none; }
+  .mdr-summary .record-page-steps select { min-width:56px; }
+  .mdr .family-monogram { width:34px; height:34px; font-size:11px; }
+  .mdr .mdr-intro small { font-size:12px; }
+}
+@container (max-width:335px) {
+  .mdr .mdr-tools { gap:6px; }
+  .mdr .mdr-intro { gap:2px; }
+  .mdr .mdr-intro button, .mdr .mdr-details { font-size:12px; }
+  .member-area .mdr-contact svg { display:none; }
+  .mdr .mdr-identity { font-size:14px; }
+  .mdr .record-pages { gap:4px; }
+  .mdr .record-pages :is(select,button) { padding-inline:3px; }
+}
+@media print { .member-area .mdr { display:none !important; } }
