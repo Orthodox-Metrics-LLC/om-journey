@@ -28,6 +28,18 @@ The Sunday plan separates the service schedule, team coverage and unconfirmed re
 
 From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible.
 
+## Fill a vacancy and prepare the bulletin
+
+In **Ministries & Volunteers**, open a waiting assignment. Record the volunteer’s decline and return to **Need cover**. The new volunteer receives a separate pending assignment. Verify the replacement before treating the duty as filled. When creating a rota, check the proposed dates and resolve any conflicts before saving.
+
+In **Communications**, start a bulletin and insert a public date from the calendar. Review the text in **Phone preview**. For a team-only message, use **Compose**, choose the ministry audience and preview eligibility before saving. The role and consent checks run on the server. Simulation requires a separate confirmation. Reusing a campaign starts a fresh draft with no inherited schedule.
+
+## Work through the parish request queue
+
+Use **Orthodox Faith & Worship** to find the next request by name, service or workflow step. The list preserves your filters when you return from a detail page. Export includes matching requests and omits review notes. Direct links still require access to the request.
+
+For a certificate example, open `/orthodox/wr-demo-007` as the priest. Explicitly choose the person named on the record. Check existing authorized references before linking a new one. Use a generated fictional ID, supply the type and reason, then verify the person and identifier. This link remains private to the priest. Choose **Manage or revoke references** to remove access. Linking leaves the request open for its own decision.
+
 ## Prepare a memorial visit
 
 As a priest, open the fictional example at `/remembrance/p043` in the running app. Review the proposed OM Records funeral reference. Only clergy can authorize this link. Compare a case that has no matched grave. ChMS must never guess a burial site. Select a suggested remembrance date, check the calendar and submit a memorial request. Clergy decide the actual service date. Print the visit sheet only for staff who need the included grave locations.
