@@ -1,14 +1,12 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import ReferenceDesk from '../heritage/ReferenceDesk'
-import RequestRecords from '../heritage/RequestRecords'
+import StaffReview from '../worship/StaffReview'
 import { RequestQueue } from '../worship/RequestQueue'
 import FamilyReply from '../member/FamilyReply'
-import ConnectMemorial from '../heritage/ConnectMemorial'
 import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
-import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
-import type { FieldSpec } from '../ui'
+import { ActionForm, Actions, Button, DataTable, DownloadButton, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import { calendarRows, CALENDAR_DISCLAIMER, COUNCIL_POSITIONS, exportCalendar, exportCouncil, REQUEST_TYPES } from './orthodox'
 
 const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase())
@@ -21,40 +19,19 @@ const dateLabel = (value?: string) => {
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
 }
 
-function ReviewRequest({ request, compose }: { request: ChmsRow; compose: Ref<() => void> }) {
-  const { context, command } = useChms()
-  const clergy = context.role === 'priest'
-  const pending = ['submitted', 'triaged', 'information_requested'].includes(request.status)
-  const allowed = pending ? ['triage', 'request_information', ...(clergy ? ['approve', 'reject'] : [])] : clergy && request.status === 'approved' ? ['schedule'] : clergy && request.status === 'scheduled' ? ['complete'] : []
-  const [decision, setDecision] = useState(allowed[0] ?? '')
-  const editor = useRef<HTMLDivElement>(null)
-  useImperativeHandle(compose, () => () => {
-    if (!clergy || !pending) return
-    // Draft a new question without passing private register details or notes.
-    const inputs = editor.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
-    if (decision !== 'request_information' && inputs && Array.from(inputs).some(input => input.value) &&
-        !window.confirm('Your private review is saved. Discard the unfinished processing decision to draft a question?')) {
-      Array.from(inputs).find(input => input.value)?.focus()
-      return
-    }
-    setDecision('request_information')
-    requestAnimationFrame(() => editor.current?.querySelector('textarea')?.focus())
-  }, [clergy, pending, decision])
-  const fields: FieldSpec[] = [
-    ...(decision === 'request_information' ? [{key:'question', label:'Question for the family', required:true, kind:'textarea' as const,
-      help:'The household can reply from My Parish. Leave out private notes and register details.'}] : []),
-    { key: 'notes', label: clergy && !['triage','request_information'].includes(decision) ? 'Review reason — clergy decision notes remain priest-only' : 'Administrative triage notes — visible to queue staff, not the household', required: true, kind: 'textarea' },
-    ...(['approve', 'schedule'].includes(decision) ? [{ key: 'scheduleDate', label: decision === 'schedule' ? 'Confirmed date — required' : 'Confirmed date — optional; leave empty for approval only', type: 'date', required: decision === 'schedule' }] : []),
-  ]
-  if (!allowed.length) return <Notice>This request is {label(request.status).toLowerCase()}.{!clergy && !closed.includes(request.status) ? ' The priest will handle the next step.' : ''}</Notice>
-  const submitLabel = !clergy ? 'Save administrative triage' :
-    decision === 'request_information' ? 'Post question in My Parish' : 'Save priest decision'
-  return <div ref={editor}>
-    <p className="chms-intro">{decision === 'request_information' ? 'Only the question goes to the household. Queue staff can read both fields.' :
-      clergy ? 'Add a date when approving to confirm the service in one step.' : 'Review the details for the priest or send a question to the household.'}</p>
-    <Field label="Processing decision" kind="select" value={decision} options={choices(allowed)} onChange={event => setDecision(event.target.value)} />
-    <ActionForm key={`${request.id}-${request.status}-${decision}`} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(decision === 'request_information' ? {question:values.question} : {}), ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={submitLabel} />
-  </div>
+function RequestHistory({ request }: { request: ChmsRow }) {
+  return <Panel title="Request history">
+    <ol className="worship-history">
+      {(request.history ?? []).slice().reverse().map((entry:ChmsRow,index:number) => <li key={index}>
+        <span aria-hidden="true"/>
+        <div><b>{label(entry.decision)}</b>
+          <small>{dateLabel(entry.at.slice(0,10))} · {label(entry.to)}</small>
+          {entry.notes && <p>{entry.notes}</p>}
+        </div>
+      </li>)}
+    </ol>
+    {!request.history?.length && <p>No actions recorded.</p>}
+  </Panel>
 }
 
 function CouncilEditor({ record, onSaved }: { record?: ChmsRow; onSaved: () => void }) {
@@ -79,14 +56,19 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const selectedId = view === 'requests' && current !== 'requests' ? current : ''
   const [councilId, setCouncilId] = useState(''), [error, setError] = useState('')
   const requestDetail = useRef<HTMLElement>(null)
-  const compose = useRef<(() => void) | null>(null)
   useEffect(() => { setCouncilId(''); setError('') }, [path, context.role])
   useEffect(() => {
-    if (view === 'requests' && selectedId) {
-      requestDetail.current?.focus({ preventScroll: true })
-      requestDetail.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
-    }
-  }, [selectedId, view])
+    const detail = requestDetail.current
+    if (view !== 'requests' || !selectedId || !detail) return
+    detail.focus({ preventScroll:true })
+    detail.scrollIntoView({ block:'start' })
+    // Keep the focused detail in view after the shell restores the route scroll.
+    if (!queue || !window.matchMedia('(max-width:720px)').matches) return
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === detail) detail.scrollIntoView({ block:'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selectedId, view, queue])
   const people = state.collections.people
   const family = people.filter(person => person.id === context.personId || person.householdId === context.householdId && person.projection === 'family')
   const applicants = (queue ? people : family).filter(person => !['deceased', 'transferred'].includes(person.status))
@@ -155,43 +137,31 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
     {view === 'requests' && <>
       {selectedId && !selected && <Notice title="Request unavailable"><Link href="/orthodox">Return to requests</Link></Notice>}
       {selected && <section ref={requestDetail} className="worship-detail" tabIndex={-1} aria-label={`Request detail ${selected.id}`}>
-        <Panel title={label(selected.type)} action={<StatusBadge value={selected.status}/>}>
-          <div className="worship-bar">
-            <div className="worship-subject">
-              <Link href={'/people/'+selected.personId}><PersonName id={selected.personId}/></Link>
-              <small>{selected.id}</small>
+        {queue ? <StaffReview key={selected.id} request={selected} close={() => changeView('requests')}>
+          <RequestHistory request={selected}/>
+        </StaffReview> : <>
+          <Panel title={label(selected.type)} action={<StatusBadge value={selected.status}/>}>
+            <div className="worship-bar">
+              <div className="worship-subject">
+                <Link href={'/people/'+selected.personId}><PersonName id={selected.personId}/></Link>
+                <small>{selected.id}</small>
+              </div>
+              <Button tone="quiet" onClick={() => changeView('requests')}>Close request detail</Button>
             </div>
-            <Button tone="quiet" onClick={() => changeView('requests')}>Close request detail</Button>
-          </div>
-          <div className="worship-dates" aria-label="Request dates">
-            <div><small>Requested date</small><strong>{dateLabel(selected.requestedDate)}</strong></div>
-            <div className={selected.scheduleDate ? 'worship-confirmed' : ''}><small>Confirmed date</small><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong></div>
-          </div>
-          <dl className="chms-definitions">
-            <dt>Names</dt><dd>{(selected.names ?? []).join('; ') || 'None supplied'}</dd>
-            <dt>Applicant notes</dt><dd>{selected.notes || 'None supplied'}</dd>
-          </dl>
-        </Panel>
-        {selected.correspondence?.length > 0 && <Panel title="Family conversation">
-          <FamilyReply key={selected.id} request={selected}/>
-        </Panel>}
-        {clergy && <RequestRecords key={'register-' + selected.id} request={selected} draftQuestion={() => compose.current?.()}/>}
-        {queue && selected.type === 'memorial' && <ConnectMemorial key={'memorial-' + selected.id} request={selected}/>}
-        <div className={queue ? 'chms-grid' : undefined}>
-          {queue && <Panel title={clergy ? 'Priest review' : 'Administrative triage'}><ReviewRequest key={`${selected.id}-${selected.status}-${context.role}`} request={selected} compose={compose} /></Panel>}
-          <Panel title="Request history">
-            <ol className="worship-history">
-              {(selected.history ?? []).slice().reverse().map((entry:ChmsRow,index:number) => <li key={index}>
-                <span aria-hidden="true"/>
-                <div><b>{label(entry.decision)}</b>
-                  <small>{dateLabel(entry.at.slice(0,10))} · {label(entry.to)}</small>
-                  {entry.notes && <p>{entry.notes}</p>}
-                </div>
-              </li>)}
-            </ol>
-            {!selected.history?.length && <p>No actions recorded.</p>}
+            <div className="worship-dates" aria-label="Request dates">
+              <div><small>Requested date</small><strong>{dateLabel(selected.requestedDate)}</strong></div>
+              <div className={selected.scheduleDate ? 'worship-confirmed' : ''}><small>Confirmed date</small><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong></div>
+            </div>
+            <dl className="chms-definitions">
+              <dt>Names</dt><dd>{(selected.names ?? []).join('; ') || 'None supplied'}</dd>
+              <dt>Applicant notes</dt><dd>{selected.notes || 'None supplied'}</dd>
+            </dl>
           </Panel>
-        </div>
+          {selected.correspondence?.length > 0 && <Panel title="Family conversation">
+            <FamilyReply key={selected.id} request={selected}/>
+          </Panel>}
+          <RequestHistory request={selected}/>
+        </>}
         {!closed.includes(selected.status) && (clergy || family.some(person => person.id === selected.personId)) && <details className="worship-withdraw"><summary>Withdraw request</summary><Panel title="Withdrawal">
           <p className="chms-inline-note">Cancellation closes this request and retains its history. It does not change an external appointment.</p>
           <ActionForm key={selected.id} title="Withdraw this request" action="orthodox.cancelRequest" initialValues={{ id: selected.id }} fields={[{ key: 'notes', label: 'Cancellation reason', required: true, kind: 'textarea' }]} submitLabel="Cancel request, retain history" />
