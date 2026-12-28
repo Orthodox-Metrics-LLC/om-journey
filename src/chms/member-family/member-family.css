@@ -180,3 +180,16 @@ html:has(.mf-editor[open]) { overflow: hidden; }
 .mf-card-link svg:first-child { color:var(--mf-gold); }
 .mf-card-link svg:last-child { margin-left:auto; }
 .mf-card-link:hover span { text-decoration:underline; text-underline-offset:4px; }
+.mf-response { max-width:720px; margin-inline:auto; }
+.mf-response .member-back { display:flex; flex-wrap:wrap; justify-content:space-between; }
+.mf-response .mf-history h2:focus-visible { outline:2px solid var(--mf-link); outline-offset:4px; border-radius:4px; }
+.mf-history summary { flex-wrap:wrap; }
+.mf-history .mf-ticket .mf-actions { margin-top:14px; }
+@media print { .mf-history { display:none !important; } }
+
+.mf-office-reply { padding-bottom:16px; margin-bottom:16px; border-bottom:1px solid var(--mf-line); }
+.mf-office-reply p { white-space:pre-wrap; color:var(--mf-text); font-size:15px; }
+@container (max-width:396px) {
+  .mf-history summary > span:first-child { flex-basis:100%; }
+  .mf-history summary svg { margin-left:auto; }
+}

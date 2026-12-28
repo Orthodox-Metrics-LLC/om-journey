@@ -1,3 +1,5 @@
+import { checkProfileVersion, correctionFields, correctionOrigin, correctionView, NO_CORRECTION, personalCorrection,
+  profileVersion, recordProfileChanges, retireCorrections, reviewableCorrection } from './correction-scope'
 import { affectsPreferences, preferenceVersion, PREFERENCES_CHANGED } from './preference-version'
 import { currentPerson, listedMember } from './member-scope'
 import { inspectMerge, requireApprovedPair } from './merge-review'
@@ -12,7 +14,6 @@ export const RELATIONSHIP_KINDS = ['spouse', 'child', 'guardian', 'extended_fami
 export { IMPORT_FIELDS, type ImportReview } from '../family/import'
 const owned: DomainModule['collections'] = ['people', 'households', 'relationships', 'memberships', 'corrections', 'transfers']
 const profileFields = ['firstName', 'lastName', 'email', 'phone', 'ecclesiasticalName', 'baptismalName', 'birthDate', 'address', 'photoDataUrl', 'tags', 'customFields', 'status', 'householdId', 'deceasedDate', 'transferParish', 'staffNotes', 'directoryVisible', 'directoryContactVisible', 'emailConsent', 'smsConsent']
-const correctionFields = ['firstName', 'lastName', 'email', 'phone', 'ecclesiasticalName', 'baptismalName', 'birthDate', 'address', 'photoDataUrl']
 function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
 function scope(state: ChmsState, context: ChmsContext, capability: string) { if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403); requireCapability(context, capability) }
 function own(state: ChmsState, context: ChmsContext, person: ChmsRow, personal = false) {
@@ -123,6 +124,7 @@ function save(state: ChmsState, context: ChmsContext, id: unknown, fields: Recor
   }
   const priorStatus = person.status
   if (affectsPreferences(person, normalized)) normalized.preferenceVersion = preferenceVersion(person) + 1
+  recordProfileChanges(state,person,normalized)
   updateRow(state, 'people', person.id, normalized, context)
   if (priorStatus !== person.status) history(state, context, person, priorStatus, reason)
   if (person.status === 'deceased' && priorStatus !== 'deceased') for (const relation of rows(state, 'relationships', context)) if (relation.kind === 'spouse' && relation.status === 'active' && [relation.fromPersonId, relation.toPersonId].includes(person.id)) { relation.status = 'inactive'; relation.endedDate = person.deceasedDate; relation.endReason = reason; touch(relation) }
@@ -202,7 +204,9 @@ function rewriteReferences(value: any, sourceId: string, targetId: string, key =
 function pick(row: ChmsRow, keys: string[]): ChmsRow { return Object.fromEntries(['id', 'tenantId', 'createdAt', 'updatedAt', ...keys].filter(key => Object.hasOwn(row, key)).map(key => [key, structuredClone(row[key])])) as ChmsRow }
 export function peopleProjection(state: ChmsState, context: ChmsContext): Partial<Collections> {
   if (state.tenantId !== context.tenantId) fail('Parish scope does not match.', 403)
-  if (can(context, 'people.read')) return Object.fromEntries(owned.map(name => [name, structuredClone(rows(state, name, context))])) as Partial<Collections>
+  const corrections = rows(state,'corrections',context).flatMap(row => correctionView(state,context,row) ?? [])
+  if (can(context, 'people.read')) return Object.fromEntries(owned.map(name =>
+    [name, name === 'corrections' ? corrections : structuredClone(rows(state,name,context))])) as Partial<Collections>
   const actor = rows(state, 'people', context).find(person => person.id === context.personId)
   const home = rows(state, 'households', context).find(row => row.id === context.householdId)
   const familyId = currentPerson(actor) && listedMember(actor, home) && (home?.status === undefined || home.status === 'active') ? context.householdId : ''
@@ -213,7 +217,7 @@ export function peopleProjection(state: ChmsState, context: ChmsContext): Partia
   const donors = new Set<string>()
   if (context.role === 'treasurer') for (const name of ['contributions', 'pledges', 'recurringGifts'] as const) for (const row of rows(state, name, context)) if (row.personId) donors.add(row.personId)
   const people = rows(state, 'people', context).flatMap(person => {
-    if (family.has(person.id)) return [{ ...pick(person, [...profileFields.filter(key => key !== 'staffNotes'), 'preferenceVersion']), projection: 'family' }]
+    if (family.has(person.id)) return [{ ...pick(person, [...profileFields.filter(key => key !== 'staffNotes'), 'preferenceVersion', 'profileVersion']), projection: 'family' }]
     if (donors.has(person.id) || context.role === 'treasurer' && confirmedAdult(person) && ['active', 'visitor', 'catechumen'].includes(person.status)) return [{ ...pick(person, ['firstName', 'lastName', 'email', 'phone', 'householdId']), projection: 'donor_contact' }]
     if (can(context, 'people.directory') && person.directoryVisible === true && confirmedAdult(person) && person.status === 'active') return [{ ...pick(person, ['firstName', 'lastName', 'ecclesiasticalName', ...(person.directoryContactVisible === true ? ['email', 'phone'] : [])]), projection: 'directory' }]
     return []
@@ -227,7 +231,7 @@ export function peopleProjection(state: ChmsState, context: ChmsContext): Partia
   })
   // A new household does not inherit the previous home's membership or transfer history.
   const familyHistory = (row: ChmsRow) => family.has(row.personId) && row.householdId === familyId
-  return { people, households, relationships: rows(state, 'relationships', context).filter(row => family.has(row.fromPersonId) && family.has(row.toPersonId)).map(row => pick(row, ['fromPersonId', 'toPersonId', 'kind', 'status'])), memberships: rows(state, 'memberships', context).filter(familyHistory).map(row => pick(row, ['personId', 'householdId', 'status', 'previousStatus', 'effectiveDate'])), transfers: rows(state, 'transfers', context).filter(familyHistory).map(row => pick(row, ['personId', 'householdId', 'direction', 'parish', 'effectiveDate', 'status'])), corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && row.householdId === familyId && family.has(row.personId)).map(row => pick(row, ['personId', 'changes', 'reason', 'status', 'requestedBy', 'reviewReason', 'reviewedAt'])) }
+  return { people, households, relationships: rows(state, 'relationships', context).filter(row => family.has(row.fromPersonId) && family.has(row.toPersonId)).map(row => pick(row, ['fromPersonId', 'toPersonId', 'kind', 'status'])), memberships: rows(state, 'memberships', context).filter(familyHistory).map(row => pick(row, ['personId', 'householdId', 'status', 'previousStatus', 'effectiveDate'])), transfers: rows(state, 'transfers', context).filter(familyHistory).map(row => pick(row, ['personId', 'householdId', 'direction', 'parish', 'effectiveDate', 'status'])), corrections }
 }
 export function exportPeople(people: ChmsRow[]): string {
   const keys = ['id', 'firstName', 'lastName', 'ecclesiasticalName', 'email', 'phone', 'householdId', 'status', 'birthDate', 'address', 'tags', 'directoryVisible', 'emailConsent', 'smsConsent']
@@ -344,7 +348,8 @@ export const peopleModule: DomainModule = {
     } },
     'people.savePerson': { capability: 'people.manage', run(state, context, payload) {
       scope(state, context, 'people.manage'); requireCapability(context, 'people.manage')
-      const { id, reason: reasonValue, expectedPreferenceVersion, ...fields } = payload
+      const { id, reason: reasonValue, expectedPreferenceVersion, expectedProfileVersion, ...fields } = payload
+      if (Object.hasOwn(payload,'expectedProfileVersion')) checkProfileVersion(reference(state,'people',id,context)!,payload)
       if (Object.hasOwn(payload, 'expectedPreferenceVersion')) {
         checkPreferenceVersion(reference(state, 'people', id, context)!, expectedPreferenceVersion)
       }
@@ -394,6 +399,7 @@ export const peopleModule: DomainModule = {
       }
       const affected = new Set(rows(state, 'relationships', context).filter(row =>
         row.fromPersonId === source.id || row.toPersonId === source.id))
+      retireCorrections(state,source.id)
       let rewritten = 0
       for (const collection of Object.values(state.collections)) for (const row of collection) if (row.tenantId === context.tenantId) {
         const count = rewriteReferences(row, source.id, target.id)
@@ -428,28 +434,67 @@ export const peopleModule: DomainModule = {
     } },
     'people.requestCorrection': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context, 'portal.self')
-      const person = reference(state, 'people', payload.personId, context)!; own(state, context, person)
+      const person = reference(state,'people',payload.personId,context)!
+      const origin = correctionOrigin(state,context,person,payload.scope === 'family')
+      checkProfileVersion(person,payload)
       const changes = sanitize(plain(payload.changes, 'Requested changes'), correctionFields)
       if (!Object.keys(changes).length) fail('Provide at least one correction.')
       const reason = text(payload.reason, 'Correction reason', true, 500)
-      const before = Object.fromEntries(Object.keys(changes).map(key => [key, person[key] ?? '']))
-      const record = addRow(state, 'corrections', { personId: person.id, householdId: person.householdId, changes, before, reason, status: 'pending', requestedBy: context.actorId }, 'cor')
-      return { message: 'Correction requested for staff review; profile has not changed.', record: pick(record, ['personId', 'changes', 'reason', 'status', 'requestedBy']) }
+      const before = Object.fromEntries(Object.keys(changes).map(key => [key,person[key] ?? '']))
+      const record = addRow(state,'corrections',{...origin, changes, before, reason, status:'pending',profileVersion:profileVersion(person)},'cor')
+      return {message:'Correction sent to the parish office for review.',record:pick(record,['personId','changes','reason','status','requestedBy'])}
+    }, replay(state,context,payload,previous) {
+      scope(state,context,'portal.self')
+      const row = reference(state,'corrections',previous.record?.id,context)!
+      const view = correctionView(state,context,row)
+      if (!view || view.restricted || view.requestedBy !== context.actorId || view.requesterPersonId !== context.personId ||
+          view.personId !== payload.personId || !view.personal && (!view.officeOnly || payload.scope === 'family')) fail(NO_CORRECTION,403)
+      return {message:'Correction already submitted.',record:pick(view,['personId','changes','reason','status','requestedBy'])}
     } },
     'people.reviewCorrection': { capability: 'people.manage', run(state, context, payload) {
-      scope(state, context, 'people.manage'); requireCapability(context, 'people.manage')
-      const record = reference(state, 'corrections', payload.id, context)!
-      if (record.status !== 'pending') fail('This correction has already been reviewed.', 409)
-      if (!['approve', 'reject'].includes(payload.decision)) fail('Choose approve or reject.')
-      const reason = text(payload.reason, 'Review reason', true, 500)
-      if (record.requestedBy === context.actorId) fail('A different staff reviewer must decide this correction.', 403)
-      const person = reference(state, 'people', record.personId, context)!
-      if (payload.decision === 'approve') {
-        for (const [key, value] of Object.entries(record.before)) if ((person[key] ?? '') !== value) fail('Profile changed since the request. Reject and request a fresh correction.', 409)
-        save(state, context, person.id, sanitize(record.changes, correctionFields), reason)
+      scope(state,context,'people.manage')
+      const row = reference(state,'corrections',payload.id,context)!
+      const view = reviewableCorrection(state,context,row)
+      if (row.status !== 'pending') fail('This correction has already been reviewed.',409)
+      if (!['approve','reject'].includes(payload.decision)) fail('Choose approve or reject.')
+      const approve = payload.decision === 'approve'
+      if (view.restricted && (approve || payload.closeRestricted !== true) || !view.restricted && payload.closeRestricted === true)
+        fail('The household changed. Reopen this correction to check the available options.',409)
+      const reason = view.restricted ? 'Closed after a change in access.' : text(payload.reason,'Review reason',true,500)
+      if (!view.restricted) {
+        const person = reference(state,'people',row.personId,context)!
+        checkProfileVersion(person,payload)
+        if (approve) {
+          if (view.stale) fail('The profile changed since this request. Ask for a fresh correction.',409)
+          save(state,context,person.id,sanitize(row.changes,correctionFields),reason)
+        }
       }
-      updateRow(state, 'corrections', record.id, { status: payload.decision === 'approve' ? 'approved' : 'rejected', reviewedBy: context.actorId, reviewedAt: DEMO_NOW, reviewReason: reason }, context)
-      return { message: `Correction ${record.status}.`, record, ids: [record.id, record.personId] }
+      updateRow(state,'corrections',row.id,{status:approve ? 'approved' : 'rejected',reviewedBy:context.actorId,
+        reviewerPersonId:context.personId,reviewedAt:DEMO_NOW,reviewReason:reason,responseUnread:!view.restricted && !view.officeOnly},context)
+      const record = reviewableCorrection(state,context,row)
+      return {message:record.restricted ? 'Correction closed.' : 'Correction ' + record.status + '.',record,
+        ids:record.restricted ? [record.id] : [record.id,record.personId]}
+    }, replay(state,context,payload) {
+      scope(state,context,'people.manage')
+      const row = reference(state,'corrections',payload.id,context)!
+      const record = reviewableCorrection(state,context,row)
+      if (row.reviewedBy !== context.actorId || row.reviewerPersonId !== undefined && row.reviewerPersonId !== context.personId ||
+          row.status !== (payload.decision === 'approve' ? 'approved' : 'rejected') ||
+          record.restricted && payload.closeRestricted !== true) fail(NO_CORRECTION,403)
+      return {message:'This correction was already reviewed.',record,ids:record.restricted ? [record.id] : [record.id,record.personId]}
+    } },
+    'people.readCorrection': { capability:'portal.self', run(state,context,payload) {
+      scope(state,context,'portal.self')
+      const row = reference(state,'corrections',payload.id,context)!
+      const view = personalCorrection(state,context,row)
+      if (!view.reviewedAt || !['approved','rejected'].includes(view.status)) fail(NO_CORRECTION,403)
+      updateRow(state,'corrections',row.id,{responseUnread:false},context)
+      return {message:'Update marked as read.',ids:[row.id]}
+    }, replay(state,context,payload) {
+      scope(state,context,'portal.self')
+      const row = personalCorrection(state,context,reference(state,'corrections',payload.id,context)!)
+      if (row.responseUnread !== false || !row.reviewedAt) fail(NO_CORRECTION,403)
+      return {message:'Update marked as read.',ids:[row.id]}
     } },
     'people.preferences': {
       capability: 'portal.self',

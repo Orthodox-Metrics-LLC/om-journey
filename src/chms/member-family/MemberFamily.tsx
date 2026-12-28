@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useChms } from '../api'
-import type { ChmsRow } from '../core'
+import { ChmsError, type ChmsRow } from '../core'
+import { useCorrectionCheck } from '../family/useCorrectionCheck'
 import { ChmsIcon } from '../ChmsApp'
 import { portalSummary } from '../modules/portal'
 import { Button, Link, nameOf, StatusBadge } from '../ui'
@@ -24,31 +25,79 @@ function memberNote(person: ChmsRow, self: string, relationships: ChmsRow[]) {
   return [person.status === 'deceased' ? 'Deceased' : role, person.birthDate && 'Born ' + person.birthDate.slice(0, 4)].filter(Boolean).join(' · ') || 'Family member'
 }
 
-function History({ people, requests }: { people: ChmsRow[]; requests: ChmsRow[] }) {
+function ReadDecision({request,recheck}:{request:ChmsRow;recheck:()=>void}) {
+  const {command,clearNotice,busy} = useChms()
+  const [error,setError] = useState('')
+  const [marked,finish] = useState(false)
+  const message = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (marked) message.current?.focus() },[marked])
+  async function markRead() {
+    setError('')
+    try {
+      await command('people.readCorrection',{id:request.id})
+      clearNotice()
+      finish(true)
+    } catch (cause) {
+      if (cause instanceof ChmsError && [403,404,409].includes(cause.status)) recheck()
+      else setError('We couldn’t mark this update as read. Try again.')
+    }
+  }
+  if (!request.responseUnread) return marked ? <p tabIndex={-1} ref={message} role="status">Update marked as read.</p> : null
+  return <div className="mf-actions">
+    <Button tone="secondary" busy={busy} onClick={() => void markRead()}>Mark update read</Button>
+    {error && <p role="alert">{error}</p>}
+  </div>
+}
+
+function History({people,requests,target}:{people:ChmsRow[];requests:ChmsRow[];target?:string}) {
+  const {status,recheck} = useCorrectionCheck()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focused = useRef('')
+  const selected = target ? requests.find(row => encodeURIComponent(row.id) === target) : undefined
+  useEffect(() => {
+    if (!target || status !== 'ready') return
+    const key = target + (selected ? 'open' : 'missing')
+    if (focused.current === key) return
+    const frame = requestAnimationFrame(() => {
+      focused.current = key
+      heading.current?.focus({preventScroll:true})
+      heading.current?.scrollIntoView({block:'center'})
+    })
+    return () => cancelAnimationFrame(frame)
+  },[status,target,selected])
+  if (status !== 'ready') return <section className="mf-panel mf-history" role="status">
+    {status === 'checking' ? 'Checking correction history…' :
+      <><p>We couldn’t verify your correction history.</p><Button tone="secondary" onClick={recheck}>Check again</Button></>}
+  </section>
+  if (target && !selected) return <section className="mf-panel mf-history"><h2 tabIndex={-1} ref={heading}>This correction is unavailable.</h2></section>
   const pending = requests.filter(row => row.status === 'pending').length
-  const ordered = [...requests].reverse().sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.createdAt.localeCompare(a.createdAt))
+  const ordered = selected ? [selected] : [...requests].reverse().sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.createdAt.localeCompare(a.createdAt))
   return <section className="mf-panel mf-history" aria-label="Family correction requests">
-    <div className="mf-heading"><h2>Correction requests</h2>{!!pending && <span className="mf-pending">{pending} pending</span>}</div>
+    <div className="mf-heading"><h2 tabIndex={-1} ref={heading}>{selected ? 'Profile correction' : 'Correction requests'}</h2>{!selected && !!pending && <span className="mf-pending">{pending} pending</span>}</div>
     {!requests.length && <p>You haven’t requested any changes for your family yet.</p>}
     {ordered.map(row => {
       const member = people.find(person => person.id === row.personId)
       if (!member) return null
       const proposed = fields.filter(field => Object.hasOwn(row.changes || {}, field.key))
-      return <details key={row.id}>
+      return <details key={row.id} open={!!selected || undefined}>
         <summary>
           <span><strong>{nameOf(member)}</strong>
-            <small>{[member.birthDate && 'Born ' + member.birthDate.slice(0, 4), dateLabel(row.createdAt)].filter(Boolean).join(' · ')}</small>
+            <small>{[member.birthDate && 'Born ' + member.birthDate.slice(0, 4), dateLabel(row.createdAt), row.id.replace(/^cor0*(\d+)$/,'Request #$1')].filter(Boolean).join(' · ')}</small>
           </span>
-          <StatusBadge value={row.status} />
+          {!selected && row.responseUnread && <span className="mf-pending">New</span>}<StatusBadge value={row.status} />
           <ChmsIcon name="next" />
         </summary>
         <div className="mf-ticket">
+          {row.reviewReason && <div className="mf-office-reply">
+            <h3>Office response{row.reviewedAt ? ' · ' + dateLabel(row.reviewedAt) : ''}</h3>
+            <p>{row.reviewReason}</p>
+            <ReadDecision request={row} recheck={recheck}/>
+          </div>}
           <h3>Requested changes</h3>
           <dl className="mf-facts">
             {proposed.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{detailLabel(field.key, row.changes[field.key]) || 'Remove value'}</dd></div>)}
             {Object.hasOwn(row.changes || {}, 'photoDataUrl') && <div><dt>Photo</dt><dd>{row.changes.photoDataUrl ? 'Update photo' : 'Remove photo'}</dd></div>}
             <div><dt>Your reason</dt><dd>{row.reason}</dd></div>
-            {row.reviewReason && <div><dt>Office response{row.reviewedAt ? ' · ' + dateLabel(row.reviewedAt) : ''}</dt><dd>{row.reviewReason}</dd></div>}
           </dl>
           {row.status === 'pending' && <p>The office will review these changes before updating the profile.</p>}
         </div>
@@ -57,13 +106,13 @@ function History({ people, requests }: { people: ChmsRow[]; requests: ChmsRow[] 
   </section>
 }
 
-export default function MemberFamily() {
+export default function MemberFamily({path = ''}:{path?:string}) {
   const { context, state, busy } = useChms()
   const { household, family, corrections } = portalSummary(state, context)
   const [selected, select] = useState(context.personId)
   const [editor, setEditor] = useState<{ mode: EditorMode; memberId: string } | null>(null)
   const [success, setSuccess] = useState('')
-  const [privacyClosed, setPrivacyClosed] = useState(false)
+  const [closedEditor, setClosedEditor] = useState<EditorMode | null>(null)
   const profile = useRef<HTMLElement>(null)
   const profileId = useId()
   const receipt = useRef<HTMLParagraphElement>(null)
@@ -76,16 +125,16 @@ export default function MemberFamily() {
   const note = memberNote(person, context.personId, state.collections.relationships)
   const departed = person.status === 'deceased'
   useEffect(() => {
-    if (editor?.mode !== 'privacy' || (editor.memberId === person.id && !departed)) return
+    if (!editor || (editor.memberId === person.id && (editor.mode !== 'privacy' || !departed))) return
     setEditor(null)
     select(person.id)
-    setPrivacyClosed(true)
+    setClosedEditor(editor.mode)
     profile.current?.focus()
   }, [editor, person.id, departed])
   const pending = corrections.filter(row => row.personId === person.id && row.status === 'pending')
   const directory = directoryStatus(person, person.directoryVisible === true)
   function choose(memberId: string) {
-    setPrivacyClosed(false)
+    setClosedEditor(null)
     setSuccess('')
     select(memberId)
     // Keep the selected profile within reach even for a long roster on a phone.
@@ -95,10 +144,15 @@ export default function MemberFamily() {
     }
   }
   function open(mode: EditorMode) {
-    setPrivacyClosed(false)
+    setClosedEditor(null)
     setSuccess('')
     setEditor({ mode, memberId: person.id })
   }
+  const target = path.match(/^\/my-parish\/family\/corrections\/(.+)$/)?.[1]
+  if (target) return <div className="member-family mf-response">
+    <div className="member-back"><Link href="/my-parish/family">← My family</Link><Link href="/my-parish/requests">All requests</Link></div>
+    <History key={target} target={target} people={people} requests={corrections}/>
+  </div>
   return <div className="member-family">
     <div className="mf-layout">
       <section className="mf-panel mf-roster">
@@ -130,7 +184,7 @@ export default function MemberFamily() {
           <Button tone={departed ? 'secondary' : 'primary'} onClick={() => open('correction')} disabled={busy} aria-haspopup="dialog" icon={<ChmsIcon name="forms"/>}>Request a correction</Button>
           {!departed && <Button tone="secondary" onClick={() => open('privacy')} disabled={busy} aria-haspopup="dialog">Privacy settings</Button>}
         </div>
-        {privacyClosed && <p role="alert" className="mf-pending">Privacy settings closed because that profile is no longer available for changes.</p>}
+        {closedEditor && <p role="alert" className="mf-pending">{closedEditor === 'privacy' ? 'Privacy settings' : 'Correction editor'} closed because that profile is no longer available for changes.</p>}
         <div role="status">{success && person.id === selected && <p className="mf-saved" tabIndex={-1} ref={receipt}><ChmsIcon name="check"/>{success}</p>}</div>
         {!success && pending.length > 0 && <p className="mf-pending">
           {pending.length === 1 ? '1 correction is' : pending.length + ' corrections are'} awaiting review. The details below are still on file.

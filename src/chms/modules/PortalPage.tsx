@@ -32,7 +32,7 @@ export default function PortalPage({ path = '' }: { path?: string }) {
     <div id="portal-section-content">
       {section === 'home' && <MemberHome/>}
       {section === 'events' && (sunday ? <MemberSunday/> : <MemberCalendar/>)}
-      {section === 'family' && (prayer ? <PrayerCard/> : <MemberFamily/>)}
+      {section === 'family' && (prayer ? <PrayerCard/> : <MemberFamily path={path}/>)}
       {section === 'giving' && <MemberGiving/>}
       {section === 'serve' && <MemberServe/>}
       {section === 'requests' && <MemberRequests path={path}/>}

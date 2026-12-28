@@ -2,7 +2,8 @@ import { usePreferences } from './PreferenceForm'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
-import { DEMO_DATE, type ChmsRow } from '../core'
+import { profileVersion } from '../modules/correction-scope'
+import { ChmsError, DEMO_DATE, type ChmsRow } from '../core'
 import { Button, nameOf } from '../ui'
 import { changesFor, correctionPayload, currentMember, detailLabel, directoryEffect, directoryStatus, fields, preferences, sections, type Draft, type Settings } from './details'
 
@@ -81,12 +82,12 @@ function Review({ changes, reason }: { changes: ReturnType<typeof changesFor>; r
 }
 
 export default function Editor({ mode, member, memberNote, pending, close }: Props) {
-  const { state, context, command, busy } = useChms()
+  const { state, context, command, busy, refresh } = useChms()
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const title = useId()
   // Keep the original record for a stable before/after view through refreshes.
-  const [person] = useState(member)
+  const [person,resetPerson] = useState(member)
   const prefs = usePreferences(member, 'family')
   const [draft, setDraft] = useState<Draft>({})
   const [reason, setReason] = useState('')
@@ -96,6 +97,7 @@ export default function Editor({ mode, member, memberNote, pending, close }: Pro
   const inFlight = useRef(false)
   const attempt = useRef<{ input: string; id: string } | null>(null)
   const privacy = mode === 'privacy'
+  const stale = !privacy && profileVersion(person) !== profileVersion(member)
   const changes = changesFor(person, draft)
   const sending = privacy ? prefs.saving : sendingCorrection
   const dirty = privacy ? prefs.dirty : changes.length > 0 || reason.trim() !== ''
@@ -110,7 +112,7 @@ export default function Editor({ mode, member, memberNote, pending, close }: Pro
   useLayoutEffect(() => {
     heading.current?.focus()
     dialog.current?.scrollTo(0, 0)
-  }, [review])
+  }, [review,stale])
   useEffect(() => {
     if (!dirty && !sending) return
     function beforeRoute(event: Event) {
@@ -130,7 +132,7 @@ export default function Editor({ mode, member, memberNote, pending, close }: Pro
   }
 
   async function submit() {
-    if (busy || inFlight.current || !dirty || duplicate) return
+    if (busy || inFlight.current || !dirty || duplicate || stale) return
     if (privacy) {
       if (await prefs.submit()) close('Privacy preferences saved for ' + nameOf(member) + '.')
       return
@@ -138,7 +140,7 @@ export default function Editor({ mode, member, memberNote, pending, close }: Pro
     setError('')
     try {
       const current = currentMember(state, context, person.id)
-      const payload = correctionPayload(person, draft, reason, current)
+      const payload = {...correctionPayload(person, draft, reason, current), scope:'family', expectedProfileVersion:profileVersion(person)}
       if (!review) { setReview(true); return }
       inFlight.current = true
       setSending(true)
@@ -148,6 +150,7 @@ export default function Editor({ mode, member, memberNote, pending, close }: Pro
       await command('people.requestCorrection', payload, attempt.current.id)
       close('Correction sent to the parish office for review.')
     } catch (cause) {
+      if (cause instanceof ChmsError && [403,404,409].includes(cause.status)) await refresh().catch(() => {})
       setError(cause instanceof Error ? cause.message : 'We couldn’t confirm the update. Your draft is still here.')
     } finally {
       inFlight.current = false
@@ -159,24 +162,31 @@ export default function Editor({ mode, member, memberNote, pending, close }: Pro
     <form autoComplete="off" onSubmit={event => { event.preventDefault(); void submit() }} aria-busy={sending}>
       <header>
         <div><h2 id={title} tabIndex={-1} ref={heading}>{privacy ? 'Privacy settings' : review ? 'Review changes' : 'Request a correction'}</h2>
-          <p>{nameOf(privacy ? member : person)} · {memberNote}</p>
+          <p>{nameOf(privacy || stale ? member : person)} · {memberNote}</p>
         </div>
         <button type="button" className="mf-close" onClick={cancel} disabled={sending} aria-label="Close editor">×</button>
       </header>
       <fieldset disabled={sending} onChange={() => setError('')}>
-        {privacy ? prefs.review ?? <>{prefs.notice}<PrivacyOptions person={member} settings={prefs.settings} onChange={prefs.change}/></> :
+        {stale ? <p role="alert">The parish profile changed. Check your edits against the latest details before sending.</p> :
+          privacy ? prefs.review ?? <>{prefs.notice}<PrivacyOptions person={member} settings={prefs.settings} onChange={prefs.change}/></> :
           review ? <Review changes={changes} reason={reason}/> :
           <CorrectionForm person={person} draft={draft} reason={reason} onChange={setDraft} onReason={setReason}/>}
-        {listingChange && <p className="mf-pending">{listingChange}</p>}
+        {!stale && listingChange && <p className="mf-pending">{listingChange}</p>}
       </fieldset>
       <footer>
-        {(privacy ? prefs.error : error) && <p className="mf-problem" role="alert">{privacy ? prefs.error : error}</p>}
+        {!stale && (privacy ? prefs.error : error) && <p className="mf-problem" role="alert">{privacy ? prefs.error : error}</p>}
         {duplicate && <p className="mf-pending" role="status">These changes are already awaiting review.</p>}
         <div className="mf-actions">
           <Button tone="quiet" disabled={sending} onClick={review ? () => { setReview(false); setError('') } : cancel}>
             {review ? 'Back to editing' : 'Cancel'}
           </Button>
-          {(!privacy || !prefs.blocked) && <Button type="submit" disabled={busy || duplicate || (privacy ? !dirty : !changes.length)} busy={sending}>
+          {stale && <Button onClick={() => {
+            setDraft(Object.fromEntries(changes.map(change => [change.key,change.after])))
+            resetPerson(member)
+            setReview(false)
+            setError('')
+          }}>Review latest details</Button>}
+          {!stale && (!privacy || !prefs.blocked) && <Button type="submit" disabled={busy || duplicate || (privacy ? !dirty : !changes.length)} busy={sending}>
             {sending ? (privacy ? 'Saving…' : 'Submitting…') : privacy ? 'Save privacy preferences' : review ? 'Submit correction for review' : 'Review changes'}
           </Button>}
         </div>

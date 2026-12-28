@@ -73,8 +73,11 @@ export function portalSummary(state: ChmsState, context: ChmsContext, date = DEM
     person, household, family, contributions, annualGifts, annualTotalCents: exactTotal(annualGifts), upcoming, registrations, volunteers, assignments,
     pendingAssignments: assignments.filter(row => row.status === 'pending' && assignmentStart(row, events).slice(0, 10) >= today),
     applications: rows(state, 'ministryApplications', context).filter(row => row.personId === person.id),
-    // The people service verifies the household before removing its ID from a member's correction.
-    corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && familyIds.has(row.personId) && (row.householdId === undefined || row.householdId === household.id)),
+    // Only the people service may mark a correction personal. Staff can
+    // see other households in the office queue, never in My Parish.
+    corrections: rows(state,'corrections',context).filter(row => row.personal === true && !row.restricted &&
+      row.requestedBy === context.actorId && row.requesterPersonId === context.personId && familyIds.has(row.personId) &&
+      (row.householdId === undefined || row.householdId === household.id)),
     requests: rows(state, 'worshipRequests', context).filter(familyRequest),
     submissions: rows(state, 'submissions', context).filter(row => familyRequest(row) && (row.requesterPersonId === person.id || row.requesterPersonId === undefined && row.personId === person.id) && (row.requesterActorId === undefined || row.requesterActorId === context.actorId)),
     notifications: rows(state, 'notifications', context).filter(row => row.personId === person.id),

@@ -183,9 +183,12 @@ test('My Parish keeps prior household requests out of the new home for members a
       requesterPersonId: viewer.personId, formType: 'new-member', status: 'submitted',
     }
     for (const key of ['worshipRequests', 'corrections', 'submissions'] as const) {
-      state.collections[key].push(makeRow('previous', record), makeRow('current', { ...record, householdId: viewer.householdId }))
+      state.collections[key].push(makeRow('previous', record))
+      if (key !== 'corrections') state.collections[key].push(makeRow('current', { ...record, householdId: viewer.householdId }))
     }
     const moved = run(state, 'people.savePerson', { id: 'p011', householdId: viewer.householdId }).state
+    // The new household must submit its own request after the move.
+    moved.collections.corrections.push(makeRow('current',{...record,householdId:viewer.householdId}))
     const projected = projectState(moved, services, viewer)
     // Staff have access in their work queues. The personal view is still scoped to the current household.
     for (const key of ['worshipRequests', 'corrections', 'submissions'] as const) {

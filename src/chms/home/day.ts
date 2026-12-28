@@ -11,6 +11,7 @@ const requestTypes = {
   service: ['service', 'services'],
   form: ['form', 'forms'],
   question: ['question', 'questions'],
+  correction: ['profile correction', 'profile corrections'],
   expense: ['expense', 'expenses'],
   application: ['application', 'applications'],
 } as const
@@ -82,6 +83,14 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
         href: '/orthodox/' + row.id, icon: serviceIcon(row.type), category: 'Requests', requestType: 'service',
         title: row.type === 'memorial' ? 'Memorial service' : human(row.type), action, urgent:action === 'Review reply',
         date: row.scheduleDate || row.requestedDate, detail: people.get(row.personId) || 'Faith & worship',
+      })
+    }
+    for (const row of c.corrections) {
+      if (row.tenantId !== context.tenantId || row.status !== 'pending' || !row.reviewer || !can(context,'people.manage')) continue
+      tasks.push({
+        href:'/people/corrections/' + encodeURIComponent(row.id), category:'Requests', requestType:'correction', icon:'people',
+        title:'Profile correction', detail:row.id.replace(/^cor0*(\d+)$/,'Request #$1'), action:'Review',
+        date:dateInTimeZone(row.createdAt,state.settings.timezone),
       })
     }
     for (const household of c.households) {

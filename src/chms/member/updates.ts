@@ -9,7 +9,11 @@ export function unreadUpdates(run?:ChmsRow):ChmsRow[] {
 export function requestUpdates(state:ChmsState,context:ChmsContext,summary:PortalSummary) {
   if (state.tenantId !== context.tenantId) return []
   const runs = new Map(state.collections.workflowRuns.map(run => [run.id,run]))
-  return summary.submissions.slice().reverse().flatMap(row => {
+  const corrections = summary.corrections.slice().reverse().filter(row => row.responseUnread === true &&
+    row.personal && row.requestedBy === context.actorId && row.requesterPersonId === context.personId &&
+    row.tenantId === context.tenantId && row.reviewedAt && ['approved','rejected'].includes(row.status))
+    .map(row => ({id:row.id, at:String(row.reviewedAt), sent:row.createdAt, correction:true, officeReply:false}))
+  const forms = summary.submissions.slice().reverse().flatMap(row => {
     const run = runs.get(row.workflowRunId)
     if (!run || run.tenantId !== context.tenantId || row.tenantId !== context.tenantId ||
       row.requesterPersonId !== context.personId || run.requesterPersonId !== context.personId ||
@@ -17,10 +21,11 @@ export function requestUpdates(state:ChmsState,context:ChmsContext,summary:Porta
       row.householdId !== context.householdId) return []
     const last = unreadUpdates(run).at(-1)
     return last ? [{
-      id:row.id, at:String(last.at || row.updatedAt), sent:row.createdAt,
+      id:row.id, at:String(last.at || row.updatedAt), sent:row.createdAt, correction:false,
       officeReply:row.formType === 'office-inquiry' && last.event === 'completed' && row.reviewDecision === 'answer',
     }] : []
-  }).sort((a,b) => b.at.localeCompare(a.at))
+  })
+  return [...corrections,...forms].sort((a,b) => b.at.localeCompare(a.at))
 }
 
 export type Update = ReturnType<typeof requestUpdates>[number]

@@ -194,6 +194,11 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
       if (!can(context, 'giving.self') || !entry.recordIds.length || entry.recordIds.some(id => !givingIds.has(id))) return []
       return [{ ...entry, summary: 'Giving activity updated.' }]
     }
+    if (['people.requestCorrection','people.reviewCorrection','people.readCorrection'].includes(entry.action)) {
+      const request = result.collections.corrections.find(row => row.id === entry.recordIds[0])
+      if (!request) return []
+      if (request.restricted) return [{...entry,recordIds:[request.id],summary:'Correction history updated.'}]
+    }
     // A former family member may still appear as a directory or donor contact.
     // That is insufficient to expose their private preference activity.
     if (entry.action === 'people.preferences' && !can(context, 'people.read') &&
