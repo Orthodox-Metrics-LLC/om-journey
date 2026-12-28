@@ -16,6 +16,7 @@ interface CalendarPosition {
 interface Selection extends CalendarPosition {
   eventId?: string
   assignmentId?: string
+  serviceId?: string
 }
 interface ReturnPoint extends Selection {
   token: string
@@ -37,7 +38,9 @@ const marker = (token:string, parentToken?:string) =>
   history.replaceState({...history.state, memberEventOrigin:token, memberSundayOrigin:parentToken},'')
 const valid = (point:ReturnPoint | undefined, token = history.state?.memberEventOrigin) =>
   point && point.token === token && Date.now() - point.at < 30 * 60_000 ? point : undefined
-function target({eventId,assignmentId,planned,agenda,churchDate}:Selection) {
+const familyService = (id:string) => '/my-parish/requests/family/'+encodeURIComponent(id)
+function target({eventId,assignmentId,planned,agenda,churchDate,serviceId}:Selection) {
+  if (serviceId) return 'service:' + serviceId
   if (assignmentId) return 'duty:' + assignmentId
   if (agenda) return agenda + ':' + eventId
   if (churchDate) return 'church:' + churchDate + ':' + eventId
@@ -80,6 +83,17 @@ export function MemberEventLink({eventId,assignment,children,className,...positi
     }}>{children}</a>
 }
 
+export function FamilyServiceLink({serviceId,children,...filters}:CalendarPosition & { serviceId:string; children:ReactNode }) {
+  const {refresh} = useChms()
+  const href = familyService(serviceId)
+  return <a className="member-duty-link" href={href} data-member-event={target({serviceId})}
+    onClick={event => {
+      if (!plainClick(event)) return
+      event.preventDefault()
+      visit(refresh,href,{...filters,serviceId})
+    }}>{children}</a>
+}
+
 // Both the plan's own links and the shared member navigation can retrace
 // the trip. A direct visit or a different destination remains a normal link.
 export function MemberNavigationLink({href,position,...props}:AnchorHTMLAttributes<HTMLAnchorElement> & {
@@ -90,6 +104,10 @@ export function MemberNavigationLink({href,position,...props}:AnchorHTMLAttribut
     if (!plainClick(event)) return
     event.preventDefault()
     if (href === sunday) return visit(refresh,href,position ?? {})
+    const service = href === '/my-parish/events' && valid(origins.get(refresh))
+    if (service && service.serviceId && service.path === href && location.pathname === familyService(service.serviceId)) {
+      return returnTo(service)
+    }
     const origin = location.pathname === sunday && valid(plans.get(refresh),history.state?.memberSundayOrigin)
     if (origin && (origin.path === href || origin.path === '/parish' && href === '/my-parish')) returnTo(origin)
     else go(href)
@@ -131,7 +149,7 @@ export function useEventReturn() {
     const frame = requestAnimationFrame(() => {
       const scope = position.agenda ? '.ev-calendar' : church(position.path) ? '.church-dates' : '.member-area'
       const anchors = document.querySelectorAll<HTMLAnchorElement>(scope+' [data-member-event]')
-      let anchor = position.eventId ? Array.from(anchors).find(node => node.dataset.memberEvent === target(position))
+      let anchor = position.eventId || position.serviceId ? Array.from(anchors).find(node => node.dataset.memberEvent === target(position))
         : document.querySelector<HTMLAnchorElement>('.member-plan-sunday')
       // A phone layout can hide the chevron used in landscape. Its event
       // title remains the closest equivalent when the screen rotates.

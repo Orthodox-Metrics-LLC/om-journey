@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useChms } from '../api'
 import { can, type ChmsRow } from '../core'
 import { Grid, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
+import { MemberNavigationLink } from './EventBreadcrumb'
 import ServiceRequest from './ServiceRequest'
 import { portalSummary } from '../modules/portal'
 import { formatParishDate } from '../../domain/dates'
@@ -46,7 +47,7 @@ function FamilyRequest({ row, applicant, selected }: { row:ChmsRow; applicant:st
       {notices.slice(0,-1).map(note => <p key={note.id}>{note.message}</p>)}
     </details>}
     <div className="member-request-links">
-      {row.status === 'scheduled' && <Link href="/my-parish/events">View my plans →</Link>}
+      {row.status === 'scheduled' && <MemberNavigationLink href="/my-parish/events">View my plans →</MemberNavigationLink>}
       {!requestClosed(row) && <Link href={'/my-parish/requests/withdraw/'+encodeURIComponent(row.id)}>Withdraw request</Link>}
     </div>
   </details>

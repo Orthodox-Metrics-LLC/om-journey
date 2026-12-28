@@ -6,7 +6,7 @@ import { EventBreadcrumb } from '../member/EventBreadcrumb'
 import FamilyEvent from '../member/FamilyEvent'
 import { can, DEMO_NOW, type ChmsRow } from '../core'
 import { Button, DownloadButton, go, Link, Notice, PageHeader, Panel, StatusBadge, usd } from '../ui'
-import EventCalendar, { defaultCalendar } from './EventCalendar'
+import EventCalendar, { defaultCalendar, type CalendarFilters } from './EventCalendar'
 import { EventInvitations, EventPreparation, NewEvent } from './EventPreparation'
 import { EventRoster, RegistrationEditor, RegistrationForm } from './EventRoster'
 import { useEventRegistration } from './useRegistration'
@@ -179,10 +179,30 @@ function DatedEvent({path, day}:{path:string; day:string}) {
   return <NewEvent key={day} day={day}/>
 }
 
+// Carry only a parish civil day. A family's services, search and selected
+// person never belong in the URL or in an event draft.
+function arrivingCalendar(zone:string, path:string):CalendarFilters {
+  const initial = defaultCalendar(zone)
+  const day = path.startsWith('/events/new/') ? path.slice('/events/new/'.length)
+    : path === '/events' && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('day') : ''
+  if (!day || day < '0002-01-01' || day > '9998-12-31') return initial
+  try { assertBusinessDate(day); return { ...initial, day, view:'day' } }
+  catch { return initial }
+}
+
 export default function EventsPage({ path = '/events' }: { path?: string }) {
   const { state, context } = useChms()
-  const [filters, setFilters] = useState(() => defaultCalendar(state.settings.timezone))
+  const [filters, setFilters] = useState(() => arrivingCalendar(state.settings.timezone,path))
   const [, id, section] = path.split('/').filter(Boolean)
+  const update = (next:CalendarFilters) => {
+    const url = new URL(location.href)
+    if (url.searchParams.has('day')) {
+      if (next.view === 'day') url.searchParams.set('day',next.day)
+      else url.searchParams.delete('day')
+      history.replaceState(history.state,'',url)
+    }
+    setFilters(next)
+  }
   const event = state.collections.events.find(e => e.id === id)
   return <div className="ev-page">
     {id === 'new' && can(context, 'events.manage') ?
@@ -190,7 +210,7 @@ export default function EventsPage({ path = '/events' }: { path?: string }) {
       event ? <EventDetails key={context.actorId + ':' + event.id} event={event} section={section} /> :
         <>
           {id && <Notice tone="warning">That event is unavailable for your parish role or invitation.</Notice>}
-          <EventCalendar key={id} filters={filters} onChange={setFilters} />
+          <EventCalendar key={id} filters={filters} onChange={update} />
         </>}
   </div>
 }

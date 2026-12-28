@@ -77,14 +77,14 @@ function Attention({ view: { active, expanded }, update }: HomeView) {
 }
 
 function Agenda({ view: { chosen }, update }: HomeView) {
-  const { state } = useChms()
+  const { state, context } = useChms()
   const timezone = state.settings.timezone
   const choose = (day: string) => update({ chosen: day })
   const events = upcomingEvents(state).map(event => ({ event, ...eventSpan(event, timezone) }))
   const dates = Array.from({ length: 7 }, (_, i) => shiftDay(DEMO_DATE, i))
   const onDay = (date: string) => events.filter(row => date >= row.first && date <= row.last)
   const display = chosen ? onDay(chosen) : events
-  return <Panel title="Coming up" className="parish-agenda" action={<Link href="/events">Calendar <ChmsIcon name="arrow"/></Link>}>
+  return <Panel title="Coming up" className="parish-agenda" action={<Link href={chosen ? '/events?day='+chosen : '/events'}>Calendar <ChmsIcon name="arrow"/></Link>}>
     <div className="parish-days" role="group" aria-label="Filter upcoming events by parish date">
       {dates.map(date => {
         const count = onDay(date).length
@@ -102,7 +102,10 @@ function Agenda({ view: { chosen }, update }: HomeView) {
         <span><strong>{event.title}</strong><small>{parishEventTime(event, timezone).label}</small></span>
         <ChmsIcon name="next"/>
       </Link>)}
-      {!display.length && <div className="parish-quiet">No upcoming events {chosen ? 'on this day.' : 'in your calendar.'}</div>}
+      {!display.length && <div className="parish-quiet">No upcoming events {chosen ? 'on this day.' : 'in your calendar.'}
+        {chosen && can(context,'events.manage') &&
+          <Link href={'/events/new/'+chosen}>Plan an event for {dayText(chosen,{month:'short',day:'numeric'})} →</Link>}
+      </div>}
     </div>
   </Panel>
 }

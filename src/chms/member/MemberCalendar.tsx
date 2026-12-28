@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useChms } from '../api'
-import { Button, Field, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
+import { Button, Field, nameOf, Notice, Panel, StatusBadge } from '../ui'
 import { ChmsError, type ChmsRow, DEMO_NOW, usd } from '../core'
 import { portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine } from './member-week'
@@ -9,7 +9,7 @@ import { personalCoverUpdate } from '../ministries/service'
 import { scheduledServices } from './request-history'
 import './requests.css'
 import { MemberEvent, SundayPlanLink } from './MemberHome'
-import { MemberEventLink, useEventReturn } from './EventBreadcrumb'
+import { FamilyServiceLink, MemberEventLink, useEventReturn } from './EventBreadcrumb'
 import { bookingGroups } from './bookings'
 import { ChmsIcon } from '../ChmsApp'
 import { RegistrationForm } from '../modules/EventRoster'
@@ -148,10 +148,10 @@ export default function MemberCalendar() {
         {!!services.length && <section className="mr-services" aria-label="Private family services">
           <h3>Family services</h3>
           <small>Private to your family here. These dates stay out of calendar downloads.</small>
-          {services.map(row => <Link key={row.id} className="member-duty-link" href={'/my-parish/requests/family/' + encodeURIComponent(row.id)}>
+          {services.map(row => <FamilyServiceLink key={row.id} serviceId={row.id} query={query} mine={mine}>
             <strong>{human(row.type)} <span aria-hidden="true">→</span></strong>
             <small>{dayText(row.scheduleDate, {dateStyle:'full'})}</small>
-          </Link>)}
+          </FamilyServiceLink>)}
         </section>}
         {duties.map(({row,event}) => {
           const update = personalCoverUpdate(row)
