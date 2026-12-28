@@ -72,8 +72,28 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
       })
     }
   }
+  const runs = new Map(c.workflowRuns.map(row => [row.id,row]))
   for (const row of c.submissions) {
     if (!['submitted', 'assigned', 'in_review', 'approved'].includes(row.status) || !workflowCanManage(context, row)) continue
+    if (row.formType === 'office-inquiry') {
+      // Several questions can come from one household in the same minute.
+      // A stable reference distinguishes them without quoting the message.
+      const run = runs.get(row.workflowRunId)
+      const latest = run?.submissionId === row.id && run.tenantId === context.tenantId ? run.history?.at(-1) : undefined
+      const corrected = latest?.event === 'note_added' && latest.visibility === 'requester' &&
+        !!row.requesterActorId && latest.actorId === row.requesterActorId && latest.actorId !== context.actorId
+      const when = (corrected && latest.at) || row.createdAt
+      const day = when && Number.isFinite(Date.parse(when)) ? dateInTimeZone(when,state.settings.timezone) : undefined
+      const ref = row.id.replace(/^sub0*(\d+)$/, '#$1')
+      const from = people.get(row.requesterPersonId) || ROLE_LABELS[row.assigneeRole as ChmsRole] || 'Parish office'
+      tasks.push({
+        href:'/forms/' + encodeURIComponent(row.id), category:'Requests', icon:'message',
+        title:row.formTitle || 'Office question', detail:from + ' · ' + ref, date:day,
+        action:corrected ? 'Review update' : row.status === 'approved' ? 'Finish' : row.status === 'in_review' ? 'Continue' : 'Reply',
+        urgent:corrected,
+      })
+      continue
+    }
     tasks.push({
       href: '/forms/' + row.id, category: 'Requests', icon: 'forms', title: row.formTitle || 'Parish request',
       detail: ROLE_LABELS[row.assigneeRole as ChmsRole] || 'Parish office',

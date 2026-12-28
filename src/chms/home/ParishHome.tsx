@@ -8,6 +8,7 @@ import { assignmentPath, comingSunday, sundayBriefing, isOffice, parishEventTime
 import { openDesks } from './search'
 import { parishScope, useParishReturn } from './useParishReturn'
 import ParishLandscape from './ParishLandscape'
+import { RefreshWork } from './WorkUpdates'
 
 function SundayBriefing() {
   const { state, context } = useChms()
@@ -45,7 +46,7 @@ function Attention({ view: { active, expanded }, update }: HomeView) {
   if (isOffice(context)) categories.push('Welcome')
   const selection = active || tasks.find(task => task.urgent)?.category || categories.find(category => tasks.some(task => task.category === category)) || categories[0]
   const visible = tasks.filter(task => task.category === selection)
-  return <Panel title="Needs your attention" className="parish-attention">
+  return <Panel title="Needs your attention" className="parish-attention" action={<RefreshWork/>}>
     <div className="parish-tabs" role="group" aria-label="Work to review">
       {categories.map(category => <button key={category} type="button" aria-pressed={selection === category} onClick={() => update({ active: category, expanded: false })}>
         {category} <span>{tasks.filter(row => row.category === category).length}</span>

@@ -13,6 +13,7 @@ export interface ChmsApi {
   notice: string
   command: (action: string, payload: Record<string, any>, commandId?: string) => Promise<CommandResult>
   refresh: () => Promise<void>
+  checkWork: (signal:AbortSignal, entering?:boolean) => Promise<'current' | 'changed' | 'superseded'>
   setRole: (role: ChmsRole) => void
   clearNotice: () => void
 }
@@ -68,6 +69,8 @@ function RoleProvider({ role, updateRole, children }: {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const revision = useRef(-1)
+  const viewTag = useRef('')
+  const firstRead = useRef<{ path:string; at:number } | null>(null)
   const sequence = useRef(0)
   const pending = useRef(0)
   const lifetime = useRef<AbortController | null>(null)
@@ -82,6 +85,7 @@ function RoleProvider({ role, updateRole, children }: {
       throw new Error('Unable to verify this parish view. Please try again.')
     }
     if (state.revision < revision.current) return false
+    viewTag.current = ''
     revision.current = state.revision
     show({ state, context })
     return true
@@ -97,7 +101,12 @@ function RoleProvider({ role, updateRole, children }: {
       const data = await response.json()
       if (signal?.aborted) return
       if (!response.ok) throw new Error(data.error ?? 'Local ChMS API could not be loaded.')
-      if (publish(data) && attempt === sequence.current) setError('')
+      const initial = revision.current < 0
+      if (publish(data)) {
+        if (initial) firstRead.current = {path:window.location.pathname === '/' ? '/parish' : window.location.pathname,at:performance.now()}
+        viewTag.current = response.headers.get('ETag') ?? ''
+        if (attempt === sequence.current) setError('')
+      }
     } catch (reason) {
       if (signal?.aborted || attempt !== sequence.current) return
       setError(reason instanceof Error ? reason.message : 'Local ChMS API could not be loaded.')
@@ -111,6 +120,32 @@ function RoleProvider({ role, updateRole, children }: {
     void load().catch(() => {})
     return () => controller.abort()
   }, [load])
+
+  // A quiet queue check must never acknowledge, mask or overwrite an
+  // in-flight command, manual refresh, receipt or error from the operator.
+  const checkWork = useCallback<ChmsApi['checkWork']>(async (signal, entering) => {
+    const boot = firstRead.current
+    firstRead.current = null
+    if (entering && boot?.path === window.location.pathname && performance.now()-boot.at < 2000) return 'current'
+    const version = sequence.current
+    const active = () => !signal.aborted && !lifetime.current?.signal.aborted &&
+      !pending.current && version === sequence.current
+    if (!active()) return 'superseded'
+    const tag = viewTag.current
+    const response = await fetch('/api/chms/state', {
+      headers:{'X-OM-Demo-Role':role, 'X-OM-Tenant':DEMO_TENANT, ...(tag && {'If-None-Match':tag})},
+      cache:'no-store', signal,
+    })
+    if (!active()) return 'superseded'
+    if (response.status === 304 && tag && response.headers.get('ETag') === tag) return 'current'
+    if (!response.ok) throw new Error('Queue check unavailable.')
+    const data = await response.json()
+    if (!active()) return 'superseded'
+    const before = revision.current
+    if (!publish(data)) throw new Error('The parish returned an older view.')
+    viewTag.current = response.headers.get('ETag') ?? ''
+    return before === revision.current ? 'current' : 'changed'
+  }, [publish,role])
 
   const command: ChmsApi['command'] = async (action, payload, commandId = requestId()) => {
     if (lifetime.current?.signal.aborted) throw new Error('This parish view is no longer active.')
@@ -154,7 +189,7 @@ function RoleProvider({ role, updateRole, children }: {
     </>}
   </div>
   return <ApiContext.Provider value={{
-    ...projection, role, busy, error, notice, command, refresh: load, setRole,
+    ...projection, role, busy, error, notice, command, refresh: load, checkWork, setRole,
     clearNotice: () => { setNotice(''); setError('') },
   }}><CertificateHandoff>{children}</CertificateHandoff></ApiContext.Provider>
 }

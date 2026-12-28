@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdir, readFile, open, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import type { Plugin } from 'vite'
@@ -100,6 +101,9 @@ function reviewMerge(state: ChmsState, context: ChmsContext, payload: Record<str
 
 export function createChmsService(options: ApiOptions = {}) {
   const modules = options.modules ?? CHMS_MODULES
+  // A validator belongs to this demo store lifetime and one role projection.
+  // A restarted service or identity switch always requires a new projection.
+  const instance = randomUUID()
   // Each source read still runs its owners' authorization and projection
   // against the current parish. Other modules can contain thousands of gifts.
   const references = modules.filter(owner => owner.collections.includes('sacramentalReferences'))
@@ -165,7 +169,22 @@ export function createChmsService(options: ApiOptions = {}) {
       if (origin && new URL(origin).host !== request.headers.host) throw new ChmsError(403, 'Cross-origin parish commands are not allowed.')
       const context = contextFor(request)
       if (request.method === 'GET' && pathname === '/api/chms/health') return respond(response, 200, { status: 'ok', demo: true, authentication: 'FICTIONAL ROLE PREVIEW — NOT PRODUCTION AUTHENTICATION', storage: 'Local atomic JSON', tenant: context.tenantId })
-      if (request.method === 'GET' && pathname === '/api/chms/state') return respond(response, 200, { context, state: browserProjection(await snapshot(context)) })
+      if (request.method === 'GET' && pathname === '/api/chms/state') {
+        await initialize()
+        await queue
+        const current = state!
+        const tag = `W/"${instance}.${context.tenantId}.${context.role}.${current.revision}"`
+        response.setHeader('ETag', tag)
+        response.setHeader('Vary','X-OM-Demo-Role, X-OM-Tenant')
+        if (request.headers['if-none-match'] === tag) {
+          response.statusCode = 304
+          response.setHeader('Cache-Control','no-store')
+          response.appendHeader('Vary','Accept-Encoding')
+          response.end()
+          return
+        }
+        return respond(response, 200, { context, state: browserProjection(projectState(current, modules, context)) })
+      }
       if (request.method === 'GET' && pathname === '/api/chms/reference') {
         return respond(response, 200, readReference(await project(context, references), context, request.headers['x-om-reference']))
       }

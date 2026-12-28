@@ -348,3 +348,19 @@
   .parish-shell .mobile-menu[aria-expanded="true"] span:nth-child(2) { visibility: hidden; }
   .parish-shell .mobile-menu[aria-expanded="true"] span:last-child { transform: translateY(-6px) rotate(-45deg); }
 }
+.parish-attention .parish-refresh {
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--muted);
+  min-width: 42px;
+  min-height: 42px;
+  margin: -5px 0;
+  border-radius: 50%;
+}
+.parish-attention .parish-refresh:hover { color: var(--parish-active); background: var(--subtle); }
+.parish-attention .parish-refresh:disabled { opacity: .65; cursor: wait; }
+@media (prefers-reduced-motion: no-preference) {
+  .parish-refresh[aria-busy=true] svg { animation: parish-refreshing 1s linear infinite; }
+  @keyframes parish-refreshing { to { transform: rotate(360deg); } }
+}

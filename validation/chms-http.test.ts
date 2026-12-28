@@ -233,3 +233,44 @@ test('scoped reads match the full authorized projection for every role and skip 
     await rm(folder, { recursive: true, force: true })
   }
 })
+
+test('Queue checks only reuse a verified projection for the same role, store and revision', async () => {
+  const f = await fixture()
+  try {
+    const url = f.base + '/api/chms/state'
+    const first = await fetch(url)
+    const original = await first.json()
+    const tag = first.headers.get('etag')
+    assert.ok(tag)
+    const headers = {'If-None-Match':tag}
+    const same = await fetch(url,{headers})
+    assert.equal(same.status,304)
+    assert.equal(await same.text(),'')
+    assert.equal(same.headers.get('etag'),tag)
+    assert.match(same.headers.get('vary')!,/X-OM-Demo-Role/i)
+    assert.match(same.headers.get('cache-control')!,/no-store/i)
+    const office = await fetch(url,{headers:{...headers,'X-OM-Demo-Role':'secretary'}})
+    assert.equal(office.status,200)
+    assert.notEqual(office.headers.get('etag'),tag)
+    assert.equal((await office.json()).context.role,'secretary')
+    for (const [key,value,status] of [['X-OM-Demo-Role','invalid',401],['X-OM-Tenant','other',403]] as const) {
+      const denied = await fetch(url,{headers:{...headers,[key]:value}})
+      assert.equal(denied.status,status)
+      assert.equal(denied.headers.has('etag'),false)
+    }
+    const other = await fixture()
+    try {
+      const distinct = await fetch(other.base + '/api/chms/state',{headers})
+      assert.equal(distinct.status,200)
+      assert.notEqual(distinct.headers.get('etag'),tag)
+    } finally { await other.dispose() }
+    const save = await f.command('test.own',{personId:'p009',firstName:'Irene'},'office-save','parishioner')
+    assert.equal(save.status,200)
+    const updated = await fetch(url,{headers})
+    assert.equal(updated.status,200)
+    assert.notEqual(updated.headers.get('etag'),tag)
+    const fresh = await updated.json()
+    assert.ok(fresh.state.revision > original.state.revision)
+    assert.deepEqual(fresh.state.collections.people.map((row:{firstName:string}) => row.firstName),['Irene'])
+  } finally { await f.dispose() }
+})

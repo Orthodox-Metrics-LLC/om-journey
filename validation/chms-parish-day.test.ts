@@ -190,3 +190,30 @@ test('each review task opens its actual application, even when two people apply 
   assert.notEqual(applications[0].detail,applications[1].detail)
   assert.ok(!parishTasks(state,demoContext('parishioner')).some(item => item.key?.startsWith('application-')))
 })
+
+test('office questions have distinct private-safe labels and a newer family correction comes first', () => {
+  const {state,context} = view('secretary')
+  const requests = state.collections.submissions
+  const base = requests[0]
+  const row = {
+    ...base, id:'sub0012', formTitle:'Office question', formType:'office-inquiry', workflowRunId:'dummy-run',
+    data:{question:'Private message'}, assigneeRole:'secretary', requesterActorId:'family', requesterPersonId:'p009',
+    createdAt:'2026-11-04T04:45:00Z', status:'submitted',
+  }
+  requests.push(row,{...row,id:'sub0013',workflowRunId:'other-run'})
+  const questions = parishTasks(state,context).filter(task => task.title === 'Office question')
+  assert.equal(questions.length,2)
+  assert.equal(questions[0].date,'2026-11-03')
+  assert.match(questions[0].detail,/Iris009 · #12$/)
+  assert.match(questions[1].detail,/Iris009 · #13$/)
+  assert.doesNotMatch(JSON.stringify(questions),/Private message/)
+  const entry = {event:'note_added',visibility:'requester',actorId:'family',at:'2026-11-04T12:20:00Z',notes:'Correction text'}
+  state.collections.workflowRuns.push({...row,id:'dummy-run',submissionId:'sub0012',history:[entry]})
+  const top = parishTasks(state,context)[0]
+  assert.equal(top.href,'/forms/sub0012')
+  assert.equal(top.date,'2026-11-04')
+  assert.equal(top.action,'Review update')
+  assert.doesNotMatch(JSON.stringify(top),/Correction text/)
+  entry.actorId = context.actorId
+  assert.ok(!parishTasks(state,context).some(task => task.action === 'Review update'))
+})

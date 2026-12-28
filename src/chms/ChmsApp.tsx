@@ -1,4 +1,5 @@
 import ParishHome from './home/ParishHome'
+import { WorkUpdates } from './home/WorkUpdates'
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useChms } from './api'
 import { can, ChmsRole, ROLE_IDS, ROLE_LABELS } from './core'
@@ -88,10 +89,12 @@ export function ChmsPage({ path }: { path: string }) {
   if (!chmsNavAllowed(base, context)) return <Notice tone="danger" title="This workspace is not available">Your role has no access to this parish workspace. <Link href="/my-parish">Open My Parish</Link></Notice>
   const pages: Record<string, React.ReactNode> = { '/parish': <ChmsDashboard path={path} />, '/people': <PeoplePage path={path} />, '/stewardship': <StewardshipPage path={path} />, '/ministries': <MinistriesPage path={path} />, '/events': <EventsPage path={path} />, '/communications': <CommunicationsPage path={path} />, '/orthodox': <OrthodoxPage path={path} />, '/remembrance': <HeritagePage path={path} />, '/forms': <WorkflowsPage path={path} />, '/my-parish': <PortalPage path={path} />, '/connections': <IntegrationPage /> }
   return <div className="chms-page">{error && <Notice tone="danger" onDismiss={clearNotice}>{error}</Notice>}{notice && <Notice tone="success" onDismiss={clearNotice}>{notice}</Notice>}
+    <WorkUpdates path={path}>
     <WorkspaceBoundary key={base} path={path}>
       <Suspense fallback={<div className="chms-route-loading" role="status">Opening {CHMS_NAVIGATION.find(row => row.path === base)?.label || 'your page'}…</div>}>
         {pages[base]}
       </Suspense>
     </WorkspaceBoundary>
+    </WorkUpdates>
   </div>
 }
