@@ -4,7 +4,11 @@ The original OM Journey React operations app is expanded in place with a connect
 
 [Parish life guide](docs/parish-life.md) covers the new home screen, family welcome, calendar, Sunday service plan and Remembrance. Open the app at `/` for the parish workspace or `/overview` for operations.
 
-**My products** opens [OM Journey on Orthodox Metrics](https://orthodoxmetrics.com/om-journey/products) in the same tab. Select it in navigation or use the workspace search. Sign in on the HTTPS account page with your existing Orthodox Metrics account. Your parish and access come from that account. The local role selector controls fictional data only. The link sends no local records, search terms, role headers or return URL.
+Choose **My products** from navigation or workspace search. The [Journey product page](https://apps.orthodoxplatform.com/my-products) opens in the same tab. The LAN preview links to the canonical HTTPS host. Journey loads the account page separately from demo data, roles and APIs.
+
+**Connect parish account** starts the shared parish sign-in in a new tab. **Use an existing portal session** uses a current portal login instead. Cemetery may still prompt for sign-in if there is no shared browser session. The portal checks the current parish and purchased products on every launch. Journey stores the limited summary in memory for five minutes. **Clear this view** removes it without signing out of other products.
+
+After a build, run `node validation/parish-products-browser.mjs` to check the account window, permissions and session handling using fictional responses and isolated Chromium. Run `node validation/products-browser.mjs` for navigation, role previews and draft protection.
 
 **[Start the local preview](RUN_LOCAL.md#preview-the-parish-workspace)** in a separate checkout of `main`. Once Vite is running, open [Parish home](http://127.0.0.1:5188/parish) or [Operations](http://127.0.0.1:5188/overview). The setup guide also covers the machine-specific LAN example, both data stores and validation.
 

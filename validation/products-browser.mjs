@@ -1,5 +1,5 @@
-// The product handoff must leave the local demo without transmitting its state.
-// Intercept every off-site request, including popups, before loading the app.
+// Exercise both the LAN and canonical origins without reaching a live service.
+// A separate document stands in for Journey's account page in both cases.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,7 +11,8 @@ const runtime = await mkdtemp(join(tmpdir(), 'journey-products-'))
 process.env.OM_CHMS_STORAGE_PATH = join(runtime, 'state.json')
 const port = Number(process.env.OM_PRODUCTS_TEST_PORT || 5468)
 const origin = 'http://127.0.0.1:' + port
-const target = 'https://orthodoxmetrics.com/om-journey/products'
+const journey = 'https://apps.orthodoxplatform.com'
+const target = journey + '/my-products'
 let server, browser
 try {
   server = await createServer({ cacheDir: join(runtime, 'vite'), server: { host: '127.0.0.1', port, strictPort: true, hmr: false } })
@@ -20,9 +21,23 @@ try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' }) })
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const requests = [], errors = []
+  // Vite injects a development socket on the page origin even with HMR off.
+  // Acknowledge it in the browser instead of connecting to the hosted origin.
+  await context.routeWebSocket('**/*', socket => socket.send(JSON.stringify({ type: 'connected' })))
   await context.route('**/*', async route => {
     const request = route.request()
-    if (new URL(request.url()).origin === origin) return route.continue()
+    const url = new URL(request.url())
+    if (url.origin === origin) return route.continue()
+    if (url.origin === journey && !url.pathname.startsWith('/my-products') &&
+        (!url.pathname.startsWith('/api/') || url.pathname.startsWith('/api/chms/'))) {
+      // Serve the exact same demo assets and fictional API at the simulated
+      // HTTPS origin. Never follow a redirect out of the local test server.
+      const response = await route.fetch({
+        url: origin + url.pathname + url.search, maxRedirects: 0,
+        headers: { ...request.headers(), host: new URL(origin).host, origin },
+      })
+      return route.fulfill({ response })
+    }
     requests.push(request)
     if (request.url() !== target || !request.isNavigationRequest()) return route.abort()
     return route.fulfill({ contentType: 'text/html', body: '<h1>Account stand-in</h1>' })
@@ -38,7 +53,7 @@ try {
   const search = page.getByLabel('Search workspaces', { exact: true })
   const verify = async entry => {
     await entry.waitFor()
-    assert.equal(await entry.getAttribute('href'), target)
+    assert.equal(await entry.getAttribute('href'), new URL(page.url()).origin === journey ? '/my-products' : target)
     assert.equal(await entry.getAttribute('referrerpolicy'), 'no-referrer')
     assert.match(await entry.innerText(), /Orthodox Metrics account/)
     assert.ok(await entry.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height >= 44))
@@ -48,6 +63,7 @@ try {
     const count = requests.length
     await action()
     await page.waitForURL(target)
+    await page.getByRole('heading', { name: 'Account stand-in' }).waitFor()
     assert.equal(context.pages().length, 1)
     assert.equal(await page.evaluate(() => document.referrer), '')
     assert.equal(requests.length, count + 1)
@@ -119,8 +135,21 @@ try {
   assert.equal(requests.length, 2)
   page.once('dialog', dialog => dialog.accept())
   await launch(() => nav.press('Enter'))
+
+  await page.goto(journey + '/parish?draft=fictional#queue')
+  await verify(nav)
+  await role.selectOption('parishioner')
+  await page.locator('.member-area').waitFor()
+  await verify(nav)
+  await page.keyboard.press('Control+k')
+  await search.fill('My products')
+  await verify(result)
+  assert.equal(requests.length, 3, 'the role picker and search never request the account page')
+  await launch(() => search.press('Enter'))
+  await page.goto(journey + '/parish')
+  await launch(() => nav.click())
   assert.deepEqual(errors, [])
-  console.log('PASS My products in navigation and search for all roles, mobile, keyboard, draft protection and private same-tab handoff')
+  console.log('PASS My products on LAN and simulated hosted Journey, full same-tab navigation, all roles, keyboard, drafts and no demo data')
 } finally {
   await browser?.close()
   await server?.close()

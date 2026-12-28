@@ -59,10 +59,28 @@ try {
   // Simulate a stale tab requesting an unavailable asset after an update.
   const interrupted = await browser.newPage()
   await interrupted.goto(base + '/parish')
-  await interrupted.route('**/assets/Sunday-*.js',route => route.abort('failed'),{times:1})
+  // Both the module preload and the import can request the same asset.
+  // Keep it missing until the user reloads, even when Chromium retries it.
+  const missing = '**/assets/Sunday-*.js'
+  await interrupted.route(missing, route => route.abort('failed'))
   await interrupted.getByRole('button',{name:'Prepare for Sunday'}).click()
-  await interrupted.getByRole('button',{name:'Reload this page'}).click()
+  const reload = interrupted.getByRole('button',{name:'Reload this page'})
+  await reload.waitFor()
+  await interrupted.unroute(missing)
+  await reload.click()
   await interrupted.locator('.parish-sunday h1').waitFor()
+  const accounts = await browser.newPage()
+  const products = '**/assets/ProductsApp-*.js'
+  await accounts.route(products, route => route.abort('failed'))
+  await accounts.goto(base + '/my-products')
+  const retry = accounts.getByRole('button', {name:'Reload this page'})
+  await retry.waitFor()
+  await accounts.unroute(products)
+  await retry.click()
+  await accounts.getByRole('heading', {name: 'My products', exact:true}).waitFor()
+  assert.equal(await accounts.getByRole('link', {name:/Continue to Journey/}).getAttribute('href'),
+    'https://apps.orthodoxplatform.com/my-products')
+  assert.equal(await accounts.getByRole('button', {name:/Connect parish account/}).count(), 0)
   console.log('PASS Compiled office and member navigation, deep links, deferred sections and recovery after a failed asset request')
 } finally {
   await browser?.close()

@@ -9,10 +9,11 @@ import { familySearch } from '../chms/family/welcome'
 
 export interface WorkspaceDestination { path: string; label: string; group: string; icon?: ReactNode }
 
-// The hosted account resolves identity and product access. Both entry points
-// use the same plain link, independent of the demo role, parish and URL.
+// Load Journey's account page in a fresh document, outside the demo router.
+// Only the canonical HTTPS origin serves it locally.
+const journeyOrigin = 'https://apps.orthodoxplatform.com'
 const products = {
-  path: 'https://orthodoxmetrics.com/om-journey/products',
+  path: '/my-products',
   label: 'My products',
   group: 'Orthodox Metrics account',
   terms: 'om apps purchases purchased subscriptions login sign log in',
@@ -20,8 +21,9 @@ const products = {
 
 export function MyProductsLink({ ref }: { ref?: Ref<HTMLAnchorElement> }) {
   const hint = useId()
-  return <a className="workspace-products" ref={ref} href={products.path} rel="noreferrer" referrerPolicy="no-referrer"
-    aria-label={products.label} aria-describedby={hint} title="Leave the demo to open your Orthodox Metrics account">
+  const href = window.location.origin === journeyOrigin ? products.path : journeyOrigin + products.path
+  return <a className="workspace-products" ref={ref} href={href} rel="noreferrer" referrerPolicy="no-referrer"
+    aria-label={products.label} aria-describedby={hint} title="Open My products in OM Journey with your Orthodox Metrics account">
     <span className="side-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
