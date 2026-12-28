@@ -60,13 +60,18 @@ export function taskHelp(context:ChmsContext, text:string, desk?:{id:string;titl
     if (isOffice(context)) {
       add('people.read','/remembrance','candle','Find a grave',
         'Choose a departed person and check the confirmed OM Cemetery location.', 'burial plot visit sheet map section buried someone')
+      const requests = 'parish office pending submitted request replies'
       add('worship.read','/orthodox','cross','Review service requests',
-        'Open a request to see the latest family reply before deciding.', 'memorial certificate baptism marriage clergy')
+        'Read the family reply and check the next step for a memorial, certificate or other service.', requests + ' baptism marriage clergy')
+      add('forms.manage','/forms','forms','Review forms and requests',
+        'Open a form submission or office question to read the latest family reply.', requests + ' contact inquiries questions from members')
     }
     if (context.role === 'priest') add('worship.clergy','/orthodox/references','book','Review OM Records links',
       'Check the person named on a reference before sharing or revoking it.', 'revoke register sacramental sharing manage audit')
+    const sunday = can(context,'ministries.manage') ? 'your team’s coverage' :
+      isOffice(context) ? 'confirmed services' : 'your own duties'
     add('portal.self','/parish/sunday','calendar','Prepare for Sunday',
-      'Check the schedule and coverage before printing the service plan.', 'print duties weekend')
+      'Check the schedule and ' + sunday + ' before printing the service plan.', 'print duties weekend')
     if (canPrepareWeek(context)) add('communications.manage',weekPath(),'message','Prepare the bulletin',
       'Check the week’s public events and preview the handout.', 'create print publish weekly')
     add('ministries.manage','/ministries','ministries','Find volunteer cover',

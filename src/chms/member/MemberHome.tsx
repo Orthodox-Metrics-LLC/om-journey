@@ -14,6 +14,7 @@ import { eventInProgress, portalAssignmentPayload, portalSummary } from '../modu
 import { currentDuties, dutyLine, familyBookingLabel, memberInbox, weekendEvents } from './member-week'
 import { MemberEventLink, MemberNavigationLink, useEventReturn } from './EventBreadcrumb'
 import { requestUpdates } from './updates'
+import { welcomeHint } from './welcome-forms'
 import { RequestUpdates } from './RequestUpdates'
 import './member.css'
 import './weekend.css'
@@ -248,7 +249,9 @@ export function MemberHome() {
         </Panel>
         <Link className="member-summary member-help" href="/my-parish/requests">
           <span className="member-emblem"><ChmsIcon name="cross"/></span>
-          <div><strong>How can the parish help?</strong><small>Request a service, send a question or check on a reply.</small></div>
+          <div><strong>How can the parish help?</strong><small>{welcomeHint(state,context)
+            ? 'New here? Find welcome forms, request a service or ask the office.'
+            : 'Request a service, send a question or check on a reply.'}</small></div>
           <ChmsIcon name="next"/>
         </Link>
       </div>

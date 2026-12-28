@@ -2,12 +2,13 @@ import { can, type ChmsContext, type ChmsState } from '../core'
 import { questionText, taskHelp, trackingRequest } from './task-help'
 import { activityTerms } from '../ministries/activities'
 import { directoryHints } from '../family/directory-hints'
+import { welcomeAction, type WelcomeForm } from '../member/welcome-forms'
 import { familySearch } from '../family/welcome'
 import { checkInOpen, eventSpan } from '../modules/event-calendar'
 import { serviceIcon, type ParishService } from '../worship/service-icons'
 import { human, isOffice, personLabel, shortDate, upcomingEvents } from './day'
 
-type Result = { label: string; group: string; path: string; symbol: string; terms?: string }
+type Result = { label: string; group: string; path: string; symbol: string; terms?: string; intake?: WelcomeForm }
 
 export function openDesks(state: ChmsState, context: ChmsContext, day = '') {
   if (state.tenantId !== context.tenantId || !can(context, 'events.manage')) return []
@@ -88,13 +89,13 @@ function officeShortcut(query: string): (Result & { capability: string }) | unde
   if (/^(?:review )?(?:profile |member |contact )?corrections?$/.test(request)) {
     return { capability: 'people.manage', path: '/people/corrections', label: 'Profile corrections', group: 'Review requested changes', symbol: 'people' }
   }
-  if (/^(?:family directory|households?|find (?:family|household))$/.test(request)) {
+  if (/^(?:family directory|households?|(?:find|look up|search for) (?:existing )?(?:family|household))$/.test(request)) {
     return { capability: 'people.directory', path: '/people/households', label: 'Households', group: 'Find a family', symbol: 'family' }
   }
   if (/^(?:change|update|edit) (?:address|email|phone|contact details)$/.test(request)) {
     return { capability: 'people.manage', path: '/people', label: 'Find a person', group: 'Open a profile to edit contact details', symbol: 'people' }
   }
-  if (/^(?:(?:parish |member |people )?directory|address book|contacts?|person|find (?:person|member|parishioner))$/.test(request)) {
+  if (/^(?:(?:parish |member |people )?directory|address book|contacts?|person|(?:find|look up|search for) (?:existing )?(?:person|member|parishioner))$/.test(request)) {
     return { capability: 'people.directory', path: '/people', label: 'People & Households', group: 'Search the directory', symbol: 'people' }
   }
   if (/^(?:email|(?:new|compose|draft|write) (?:email|message))$/.test(request)) {
@@ -114,15 +115,20 @@ export function workspaceActions(state: ChmsState, context: ChmsContext, query: 
   if (state.tenantId !== context.tenantId || familySearch(query).length < 2) return []
   const question = questionText(query)
   const tracking = context.role === 'parishioner' && trackingRequest(query)
-  if (question !== undefined || tracking) {
+  const welcome = context.role === 'parishioner' && !tracking
+    ? welcomeAction(state,context,question ?? familySearch(query).replace(/[.?!…]+$/u,'').trim()) : undefined
+  if (welcome && question !== '') return [welcome]
+  const shortcut = context.role === 'parishioner' ? undefined : officeShortcut(question ?? query)
+  // Keep an explicit directory lookup ahead of the looser "welcome a family" task.
+  if ((question !== undefined || tracking) && shortcut?.capability !== 'people.directory') {
     // If more than one desk is active, let the operator choose the event.
     const desks = openDesks(state,context)
     const current = desks.length === 1 ? {id:desks[0].id,title:desks[0].title} : undefined
     const topics = taskHelp(context,question ?? '',current,tracking)
+    if (welcome) return [...topics,welcome]
     if (topics.length || !question || context.role === 'parishioner') return topics
   }
   if (context.role === 'parishioner') return []
-  const shortcut = officeShortcut(question ?? query)
   if (shortcut) {
     const { capability, ...destination } = shortcut
     return can(context, capability) ? [destination] : []

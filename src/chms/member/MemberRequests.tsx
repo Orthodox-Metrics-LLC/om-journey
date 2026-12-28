@@ -11,6 +11,7 @@ import MemberForms from './MemberForms'
 import { privateIntake } from '../intake/privacy'
 import { dateForForm, dateForService } from './request-history'
 import { requestUpdates } from './updates'
+import { welcomeHint } from './welcome-forms'
 import { RequestUpdates } from './RequestUpdates'
 import './requests.css'
 import { human } from '../home/day'
@@ -111,7 +112,7 @@ export default function MemberRequests({path}:{path:string}) {
   return <>
     <RequestUpdates updates={requestUpdates(state,context,summary)}/>
     <div className="member-options">
-      {[['service','cross','Request a service','Memorials, blessings, meetings and certificates'],['contact','message','Contact the parish','Ask the office a question'],['forms','forms','Parish forms','Preparation forms, parish activities and more']].filter(([key]) => key !== 'service' || serviceAllowed).map(([key,icon,title,hint]) =>
+      {[['service','cross','Request a service','Memorials, blessings, meetings and certificates'],['contact','message','Contact the parish','Ask the office a question'],['forms','forms','Parish forms',welcomeHint(state,context) || 'Preparation forms, parish activities and more']].filter(([key]) => key !== 'service' || serviceAllowed).map(([key,icon,title,hint]) =>
         <Link key={key} className="member-summary member-help" href={'/my-parish/requests/'+key}><span className="member-emblem"><ChmsIcon name={icon}/></span>
           <div><strong>{title}</strong><small>{hint}</small></div><ChmsIcon name="next"/></Link>)}
     </div>

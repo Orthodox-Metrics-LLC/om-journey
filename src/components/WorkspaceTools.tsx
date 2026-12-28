@@ -70,8 +70,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const normalized = familySearch(query)
   const guided = questionText(normalized) !== undefined
   const request = open && normalized ? memberRequest(state, context, normalized) : undefined
-  const actions: WorkspaceDestination[] = open && !request ? workspaceActions(state, context, query)
-    .map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
+  const suggestions = open && !request ? workspaceActions(state, context, query) : []
+  const actions: WorkspaceDestination[] = suggestions.map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> }))
   function browseTasks() {
     if (!guided) beforeHelp.current = query
     update(guided ? beforeHelp.current : 'How do I ')
@@ -158,8 +158,10 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     if (open) dialog.current?.querySelector('.workspace-search-results')?.scrollTo(0, 0)
   }, [open, query])
   function choose(path: string) {
-    const prepare = request && request.path === path && path !== location.pathname
-      ? () => start({kind:'service', service:request.service}) : undefined
+    const form = suggestions.find(item => item.path === path)?.intake
+    const prepare = path === location.pathname ? undefined : form
+      ? () => start({kind:'intake',form})
+      : request && request.path === path ? () => start({kind:'service',service:request.service}) : undefined
     if (!onNavigate(path,prepare)) return
     navigating.current = true
     setOpen(false)

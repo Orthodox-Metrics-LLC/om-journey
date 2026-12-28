@@ -153,6 +153,50 @@ test('How do I gives a role-specific next step without returning record or house
   }
 })
 
+test('directory questions distinguish a lookup from registering a new household', () => {
+  const {paths} = view('secretary')
+  for (const query of ['How do I find a member?', 'Where can I look up a parishioner?', 'Help me search for an existing person']) {
+    assert.deepEqual(paths(query), ['/people'], query)
+  }
+  for (const query of ['How do I find a family?', 'Where can I look up a household?']) {
+    assert.deepEqual(paths(query), ['/people/households'], query)
+  }
+  for (const query of ['How do I register a member?', 'How do I welcome a new family?', 'I need to add a household']) {
+    assert.deepEqual(paths(query), ['/people/welcome'], query)
+  }
+  assert.deepEqual(view('maintenance').paths('How do I find a member?'), [])
+  assert.deepEqual(view('parishioner').paths('How do I register a member?'), [])
+})
+
+test('office request questions offer both queues until the kind of request is known', () => {
+  for (const role of ['secretary','administrator','priest'] as const) {
+    const {paths} = view(role)
+    for (const query of ['Where are the requests?', 'How do I review an office request?', 'How do I review a family reply?']) {
+      assert.deepEqual(paths(query), ['/orthodox','/forms'], role + ' ' + query)
+    }
+    assert.deepEqual(paths('Where are office questions?'), ['/forms'])
+    assert.deepEqual(paths('How do I review form submissions?'), ['/forms'])
+    assert.deepEqual(paths('Where are the memorial requests?'), ['/orthodox'])
+    assert.deepEqual(paths('How do I review a service request?'), ['/orthodox'])
+  }
+  for (const role of ['operations','treasurer','ministry_leader','council','maintenance'] as const) {
+    assert.deepEqual(view(role).paths('Where are the requests?'), [], role)
+  }
+  assert.deepEqual(view('parishioner').paths('Where are the requests?'), ['/my-parish/requests'])
+})
+
+test('Sunday guidance matches the service and coverage shown to each role', () => {
+  for (const role of ['secretary','administrator','priest','ministry_leader','operations','treasurer','maintenance','council'] as const) {
+    const {state,context,paths} = view(role)
+    const [sunday] = workspaceActions(state,context,'How do I prepare for Sunday?')
+    assert.equal(sunday.path, '/parish/sunday')
+    const manager = ['administrator','priest','ministry_leader'].includes(role)
+    assert.match(sunday.group, manager ? /team’s coverage/ : role === 'secretary' ? /confirmed services/ : /your own duties/)
+    assert.deepEqual(paths('How do I check Sunday coverage?'), manager ? ['/parish/sunday'] : [], role)
+    if (!manager) assert.deepEqual(paths('Where are my assignments?'), ['/my-parish/serve'], role)
+  }
+})
+
 test('an active welcome desk is separate from a question about calendar dates', () => {
   const {state,paths} = view('secretary')
   assert.deepEqual(paths('Where is the calendar?'),['/events'])
@@ -163,4 +207,25 @@ test('an active welcome desk is separate from a question about calendar dates', 
   state.collections.events.push({...event,id:'e099',title:'Another service'})
   assert.deepEqual(paths(query),['/events'])
   assert.deepEqual(paths('How do I check in a walk-in named Peter?'),[])
+})
+
+test('welcome topics select only published household forms, keeping event seats and staff registration separate', () => {
+  const {state,context} = view('parishioner')
+  const action = (phrase:string) => workspaceActions(state,context,phrase)[0]
+  for (const phrase of ['Visitor welcome','I’m visiting','How do I plan my first visit?']) assert.equal(action(phrase)?.intake,'visitor',phrase)
+  for (const phrase of ['How do I register my family?', 'I want to join the parish', 'New member registration']) {
+    assert.equal(action(phrase)?.intake,'new-member',phrase)
+    assert.equal(action(phrase)?.path,'/my-parish/requests/forms')
+  }
+  assert.equal(action('I’m new here!')?.path,'/my-parish/requests/forms')
+  assert.equal(action('I’m new here!')?.intake,undefined)
+  assert.equal(action('How do I register for an event?')?.path,'/my-parish/events')
+  const example = state.collections.forms.find(row => row.id === 'form-visitor')!
+  state.collections.forms.push({...example,id:'another-form'})
+  example.status = 'draft'
+  assert.equal(action('Visitor welcome'),undefined)
+  assert.doesNotMatch(action('New here')!.group,/visitor/i)
+  state.collections.forms.find(row => row.id === 'form-new-member')!.isPublic = false
+  assert.equal(action('Join the parish'),undefined)
+  assert.equal(action('New here'),undefined)
 })

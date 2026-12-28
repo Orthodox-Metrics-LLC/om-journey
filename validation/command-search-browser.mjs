@@ -180,6 +180,22 @@ try {
   assert.equal(page.url(),base+'/my-parish/giving')
   await page.goBack()
   await page.locator('.member-area').waitFor()
+  for (const [query,title,id] of [
+    ['How do I register my family?', 'Family registration', 'form-new-member'],
+    ['I’m visiting', 'Visitor welcome', 'form-visitor'],
+    ['I’m new here', 'New to the parish?', ''],
+  ]) {
+    await find(query)
+    await results.getByText(title,{exact:true}).waitFor()
+    await press('Enter')
+    await page.waitForURL(base+'/my-parish/requests/forms')
+    const form = page.getByLabel('Parish form',{exact:true})
+    await form.waitFor()
+    assert.equal(await form.inputValue(),id)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    await page.goBack()
+    await page.locator('.member-area').waitFor()
+  }
   for (const [query, label, type] of [
     ['How do I get a copy of my baptismal certificate?','Certificate','certificate'],
     ['baptism certificate','Certificate','certificate'],
