@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { useChms } from '../api'
 import { memberFundsResource } from '../member/navigation'
 import { can, usd } from '../core'
 import { Button, download, Field, Link, nameOf, Notice, StatusBadge } from '../ui'
 import { currentYear, filterGifts, giftDate, methodLabel, noFilters, personalGiving, personalHistoryCsv, type Gift, type PersonalGiving } from './giving'
 import { GiftDialog } from './GivingDialog'
+import { takeFundsReceipt, visibleReceipt, type GiftReceipt } from './receipt-focus'
 import { StatementDialog } from './StatementDialog'
 import './member-giving.css'
 
@@ -26,8 +27,8 @@ function OliveBranch() {
   </svg>
 }
 
-function GiftItem({ gift }: { gift: Gift }) {
-  return <li><details className="mg-gift">
+function GiftItem({ gift, focusRef }: { gift: Gift; focusRef?: Ref<HTMLDetailsElement> }) {
+  return <li><details className="mg-gift" ref={focusRef}>
     <summary>
       <span className="mg-gift-date">{giftDate(gift.date)}</span>
       <span className="mg-gift-fund">{gift.fund}<small>{methodLabel(gift.method)}</small></span>
@@ -45,14 +46,18 @@ function GiftItem({ gift }: { gift: Gift }) {
 }
 
 function GivingView({ profile }: { profile: PersonalGiving }) {
-  const { state, context, busy } = useChms()
+  const session = useChms()
+  const { state, context, busy } = session
   const [dialog, show] = useState<'gift' | 'statement' | ''>('')
   const [filters, set] = useState(noFilters)
   const [limit, setLimit] = useState(12)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
   const history = useRef<HTMLHeadingElement>(null)
-  const filtered = filterGifts(profile.history, filters)
+  const detail = useRef<HTMLDetailsElement>(null)
+  const [target, setTarget] = useState<GiftReceipt | null>()
+  const selected = target && visibleReceipt(session, profile, target)
+  const filtered = useMemo(() => filterGifts(profile.history, filters), [profile.history, filters])
   const activeFilters = Object.values(filters).some(Boolean)
   const update = (changes: Partial<typeof noFilters>) => { set({ ...filters, ...changes }); setLimit(12); setSaved('') }
   function save() {
@@ -62,10 +67,33 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
       setSaved('Your complete personal history download has started.')
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to download your history.') }
   }
-  function seeHistory() {
-    show(''); update(noFilters)
-    requestAnimationFrame(() => history.current?.focus())
-  }
+  useEffect(() => {
+    const receipt = takeFundsReceipt(session)
+    if (receipt) setTarget(receipt)
+  }, [session])
+  useEffect(() => {
+    if (target === undefined) return
+    if (selected) {
+      const index = filtered.indexOf(selected)
+      if (index === -1) {
+        set(noFilters)
+        setLimit(12)
+        setSaved('We cleared the filters to show this gift.')
+        return
+      }
+      if (index >= limit) { setLimit(index + 1); return }
+    }
+    const frame = requestAnimationFrame(() => {
+      const item = detail.current
+      if (item) {
+        item.open = true
+        item.querySelector('summary')?.focus({ preventScroll: true })
+        item.scrollIntoView({ block: 'center' })
+      } else history.current?.focus()
+      setTarget(undefined)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [target, selected, filtered, limit])
   return <div className="member-giving">
     <section className="mg-summary" aria-label="Personal giving this year">
       <div className="mg-hero">
@@ -118,11 +146,13 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
             <Button tone="quiet" size="sm" onClick={() => update(noFilters)}>Clear giving filters</Button></>}
         </div>
       </>}
-      {filtered.length ? <ul className="mg-list">{filtered.slice(0, limit).map(gift => <GiftItem key={gift.id} gift={gift}/>)}</ul>
+      {filtered.length ? <ul className="mg-list">{filtered.slice(0, limit).map(gift =>
+        <GiftItem key={gift.id} gift={gift} focusRef={gift === selected ? detail : undefined}/>)}</ul>
         : <p className="mg-empty">{profile.history.length ? 'No personal gifts match these filters.' : 'There are no personal gifts in your history.'}</p>}
       {filtered.length > limit && <Button tone="secondary" onClick={() => setLimit(limit + 12)}>Show more gifts</Button>}
     </section>
-    {dialog === 'gift' && profile.canSimulate && <GiftDialog profile={profile} onClose={() => show('')} onHistory={seeHistory}/>}
+    {dialog === 'gift' && profile.canSimulate && <GiftDialog profile={profile} onClose={() => show('')}
+      onHistory={receipt => { show(''); setTarget(receipt ?? null) }}/>}
     {dialog === 'statement' && <StatementDialog profile={profile} onClose={() => show('')}/>}
   </div>
 }

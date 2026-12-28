@@ -3,9 +3,10 @@ import { useChms } from '../api'
 import { DEMO_DATE, usd, type ChmsRow } from '../core'
 import { MemberResource } from '../member/MemberResource'
 import { memberFundsResource } from '../member/navigation'
-import { Button, go, Link, Notice } from '../ui'
+import { Button, Link, Notice } from '../ui'
 import { CommitmentDialog } from './CommitmentDialog'
 import { GiftDialog } from './GivingDialog'
+import { openHistoryFromFunds } from './receipt-focus'
 import { giftDate } from './giving'
 import { installmentWindow, memberFunds, type Action, type MemberFundsView } from './funds'
 import './member-giving.css'
@@ -35,6 +36,7 @@ function CampaignTotals({ campaign }: { campaign: ChmsRow }) {
 }
 
 function FundsView({ view }: { view: MemberFundsView }) {
+  const session = useChms()
   const { profile, funds, current, campaigns, other, plans } = view
   const [selection, setSelection] = useState<Selection>()
   const heading = useRef<HTMLElement | null>(null)
@@ -148,7 +150,8 @@ function FundsView({ view }: { view: MemberFundsView }) {
         {!funds.length && <p className="mfund-empty">No funds are open for gifts.</p>}
       </section>
     </div>
-    {selection?.kind === 'gift' ? <GiftDialog profile={profile} destination={selection} onClose={close} onHistory={() => go('/my-parish/giving')}/> :
+    {selection?.kind === 'gift' ? <GiftDialog profile={profile} destination={selection} onClose={close}
+      onHistory={target => openHistoryFromFunds(session, profile, target)}/> :
       selection && <CommitmentDialog action={selection} view={view} onClose={close}/>}
   </div>
 }

@@ -5,6 +5,7 @@ import { Button, Field, nameOf, Notice } from '../ui'
 import { useProtectDraft } from '../useProtectDraft'
 import { availableCampaigns, confirmedGiftReceipt, finishGiftAttempt, giftDate, rememberGiftAttempt,
   reviewGiftAttempt, type GiftAttempt, type GiftDraft, type PersonalGiving } from './giving'
+import type { GiftReceipt } from './receipt-focus'
 
 export function GivingDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { busy } = useChms()
@@ -40,7 +41,7 @@ export function GivingDialog({ title, onClose, children }: { title: string; onCl
 
 export function GiftDialog({ profile, onClose, onHistory, destination }: {
   destination?: Pick<GiftDraft, 'fundId' | 'campaignId'>
-  profile: PersonalGiving; onClose: () => void; onHistory: () => void
+  profile: PersonalGiving; onClose: () => void; onHistory: (target?: GiftReceipt) => void
 }) {
   const { state, context, command, busy, refresh, checkWork, clearNotice } = useChms()
   const [draft, change] = useState<GiftDraft>({ amount: '', fundId: destination?.fundId ?? '', campaignId: destination?.campaignId ?? '', memorialName: '' })
@@ -144,7 +145,9 @@ export function GiftDialog({ profile, onClose, onHistory, destination }: {
           : review.retry && !receipt ? <Notice tone="warning" title="Confirmation was interrupted">
             Retry this same gift. If it was recorded, you’ll get the original receipt.
           </Notice> : <p className="mg-muted">Recorded gifts appear in your annual statement. Only giving staff can post them to the parish ledger.</p>}
-        {result ? <footer className="mg-actions"><Button onClick={onHistory}>See in history</Button></footer> : <>
+        {result ? <footer className="mg-actions"><Button onClick={() => onHistory(
+          receipt && result.record ? { id: result.record.id, receipt } : undefined
+        )}>See in history</Button></footer> : <>
           {needsConsent && <Notice tone="warning" title="A matching gift appears in your history">
             This amount and destination were already recorded today.
             <label className="mg-duplicate"><input type="checkbox" checked={separate} disabled={busy || checking} onChange={e => setSeparate(e.target.checked)}/>
