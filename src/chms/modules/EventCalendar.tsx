@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { ChmsRow } from '../core'
 import { useChms } from '../api'
 import { can, DEMO_NOW } from '../core'
-import { Button, download, DownloadButton, go, Link, Notice, PageHeader, StatusBadge } from '../ui'
-import { visibleCalendarFile } from '../calendar-export/calendar'
+import { Button, go, Link, PageHeader, StatusBadge } from '../ui'
+import CalendarExport from '../calendar-export/CalendarExport'
+import './calendar-agenda.css'
 import { dateInTimeZone } from '../../domain/dates'
-import { currentOperationsCatalog, eventsCsv } from './events'
+import { currentOperationsCatalog } from './events'
 import { calendarRange, checkInOpen, clockText, dayText, eventSpan, matchesSearch, shiftDay, shiftMonth, type CalendarView } from './event-calendar'
 
 export type CalendarFilters = { day: string; view: CalendarView; query: string; period: string; type: string }
@@ -55,11 +56,39 @@ function CalendarStrip({ filters, entries, today, onPick }: {
   </div>
 }
 
+function underway(event:ChmsRow) {
+  return event.status === 'published' && Date.parse(event.start) <= Date.parse(DEMO_NOW) && Date.parse(event.end) > Date.parse(DEMO_NOW)
+}
+
+function NowAtParish({event,location}:{event:ChmsRow;location:string}) {
+  const {state} = useChms()
+  const zone = state.settings.timezone
+  const first = dateInTimeZone(event.start,zone)
+  const last = dateInTimeZone(event.end,zone)
+  const attendees = event.occupied
+  return <article className="ev-now">
+    <div>
+      <span className="ev-on"><i aria-hidden="true"/>In progress{event.visibility === 'private' && ' · Private'}</span>
+      <h2><Link href={'/events/'+event.id}>{event.title}</Link></h2>
+      <div className="ev-place">{location} · <time dateTime={event.start}>{clockText(event.start,zone)}</time> – {' '}
+        <time dateTime={event.end}>{first !== last && dayText(last,{month:'short',day:'numeric'})+' '}{clockText(event.end,zone)}</time>
+      </div>
+    </div>
+    <div className="ev-arrived">
+      {attendees ? <><span><b>{event.checkedIn} of {attendees}</b> checked in</span>
+        <progress aria-label="Guests checked in" value={event.checkedIn} max={attendees}/>
+      </> : <span>No bookings yet</span>}
+      {event.waitlisted > 0 && <span>{event.waitlisted} waiting</span>}
+    </div>
+    <Button className="ev-now-open" onClick={() => go('/events/'+event.id+'/check-in')}>Open check-in</Button>
+  </article>
+}
+
 function AgendaRow({ event, location }: { event: ChmsRow; location: string }) {
   const { state, context } = useChms()
   const zone = state.settings.timezone
   const manager = can(context, 'events.manage')
-  const ongoing = event.status === 'published' && Date.parse(event.start) <= Date.parse(DEMO_NOW) && Date.parse(event.end) > Date.parse(DEMO_NOW)
+  const ongoing = underway(event)
   const sameDate = dateInTimeZone(event.start, zone) === dateInTimeZone(event.end, zone)
   const self = !manager && state.collections.registrations.find(r => r.eventId === event.id && r.status !== 'cancelled')
   return <article className="ev-row" data-live={ongoing} data-kind={event.type}>
@@ -83,7 +112,9 @@ function AgendaRow({ event, location }: { event: ChmsRow; location: string }) {
 
 export default function EventCalendar({ filters, onChange }: { filters: CalendarFilters; onChange: (filters: CalendarFilters) => void }) {
   const { state, context } = useChms()
-  const [exportError, setExportError] = useState('')
+  const [exporting,showExport] = useState(false)
+  const [advanced,expand] = useState(false)
+  const filterId = useId()
   const manager = can(context, 'events.manage')
   const { day, view, query, period, type } = filters
   const timezone = state.settings.timezone
@@ -102,29 +133,29 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
       (period === 'all' || (period === 'past') === (Date.parse(event.end) <= Date.parse(DEMO_NOW))) &&
       (type === 'all' || type === event.type))
   const results = entries.filter(({ first, last }) => !range || first <= range.end && last >= range.start)
-  const saveCalendar = (scope: 'all' | 'view') => {
-    setExportError('')
-    try {
-      const file = visibleCalendarFile(state, context, scope === 'view' ? results.map(entry => entry.event.id) : undefined)
-      if (!file) return setExportError('No published dates are ready to export.')
-      download(file.filename, file.content, 'text/calendar;charset=utf-8')
-    } catch { setExportError('Download unavailable. Check your browser settings.') }
-  }
+  const filtered = Boolean(query || period !== 'all' || type !== 'all')
+  const activeFilters = Number(period !== 'all') + Number(type !== 'all')
+  // Keep the agenda chronological for month/history and while typing. A live
+  // desk heads the current day or week only when a single event is running.
+  const live = manager && !filtered && (view === 'day' || view === 'week')
+    ? results.filter(({event}) => underway(event) && checkInOpen(event)) : []
+  const lead = live.length === 1 ? live[0] : undefined
   const groups = new Map<string, typeof results>()
   for (const entry of results) {
+    if (entry === lead) continue
     const key = entry.first
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(entry)
   }
-  const filtered = Boolean(query || period !== 'all' || type !== 'all')
   const outside = entries.length - results.length
   return <>
-    <PageHeader title="Parish calendar" subtitle={`${describeDay(defaults.day)} · Demo clock · ${timezone.replaceAll('_', ' ')}`}
+    <PageHeader title="Parish calendar" className="ev-schedule-heading"
+      subtitle={dayText(defaults.day,{weekday:'short',month:'short',day:'numeric'})+' · Demo clock · '+timezone.replaceAll('_',' ')}
       primaryAction={manager && <Button onClick={() => go('/events/new')}>Create event</Button>}
-      secondaryActions={<Button tone="secondary" disabled={!schedule.some(({ event }) => event.status === 'published')}
-        title="Download all published events you can see, including private invitations, regardless of filters."
-        onClick={() => saveCalendar('all')}>Export calendar · All dates</Button>} />
-    {exportError && <Notice tone="danger" onDismiss={() => setExportError('')}>{exportError}</Notice>}
+      secondaryActions={<Button tone="secondary" onClick={() => showExport(true)}>Export</Button>} />
+    {exporting && <CalendarExport heading={rangeHeading(filters)} events={results.map(item => item.event)}
+      filtered={filtered} close={() => showExport(false)}/>}
+    {lead && <NowAtParish event={lead.event} location={lead.location}/>}
     <section className="chms-panel ev-calendar" aria-label="Parish events">
       <div className="ev-calendar-head">
         <h2 aria-live="polite">{rangeHeading(filters)}</h2>
@@ -142,14 +173,18 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
         </div>
       </div>
       <CalendarStrip filters={filters} entries={entries} today={defaults.day} onPick={date => update({ day: date, view: 'day' })} />
-      <div className="ev-filters">
-        <input type="search" className="omj-field__control" placeholder="Search events or venues" aria-label="Search events" value={query} onChange={e => update({ query: e.target.value })} />
+      <div className="ev-filters ev-schedule-options">
+        <input type="search" className="omj-field__control" placeholder="Event or venue" aria-label="Search events" value={query} onChange={e => update({ query: e.target.value })} />
+        <Button tone="secondary" className="ev-advanced-toggle" aria-expanded={advanced} aria-controls={filterId}
+          onClick={() => expand(!advanced)}>Filters{activeFilters ? ' ('+activeFilters+')' : ''}</Button>
+        <div className="ev-advanced" id={filterId} data-expanded={advanced}>
         <select className="omj-field__control" aria-label="Event type" value={type} onChange={e => update({ type: e.target.value })}>
           <option value="all">All types</option><option value="liturgical">Liturgical</option><option value="community">Community</option>
         </select>
         <select className="omj-field__control" aria-label="Event period" value={period} onChange={e => update({ period: e.target.value })}>
           <option value="all">Any time</option><option value="upcoming">Upcoming & live</option><option value="past">Past</option>
         </select>
+        </div>
         {filtered && <Button tone="quiet" size="sm" onClick={() => update({ query: '', period: 'all', type: 'all' })}>Clear filters</Button>}
       </div>
       <div className="ev-results" aria-live="polite">
@@ -166,12 +201,10 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
         <p>{filtered ? 'Try another title, venue or event type.' : 'Choose another date or browse all parish events.'}</p>
         <Button tone="secondary" onClick={() => onChange({ ...defaults, view: 'all' })}>Browse all events</Button>
       </div>}
-      <footer className="ev-footer">
-        <span>These files follow your dates and filters. The calendar skips drafts and includes private invitations.</span>
-        <Button tone="secondary" disabled={!results.some(({ event }) => event.status === 'published')}
-          onClick={() => saveCalendar('view')}>Export this view (.ics)</Button>
-        <DownloadButton filename="parish-events.csv" content={() => eventsCsv(results.map(entry => entry.event))}>Export filtered list (.csv)</DownloadButton>
-      </footer>
+      {results.length > 0 && <footer className="ev-footer">
+        <span>{rangeHeading(filters)}{filtered ? ' · Filtered' : ''}</span>
+        <Button tone="secondary" onClick={() => showExport(true)}>Export this view</Button>
+      </footer>}
     </section>
   </>
 }
