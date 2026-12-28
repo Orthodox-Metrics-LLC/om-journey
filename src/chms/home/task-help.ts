@@ -33,8 +33,18 @@ export function taskHelp(context:ChmsContext, text:string, desk?:{id:string;titl
     if (tracking || !starting) add('portal.self','/my-parish/requests','forms','Track a service request',
       'Open Family requests to read a reply or check the status.', 'review progress follow up withdraw submitted existing')
     if (tracking) return tasks
+    if (/^(?:my |our )?(?:family|household)$/.test(text) && can(context,'portal.self')) {
+      return [{path:'/my-parish/family',symbol:'family',label:'My family',
+        group:'Open the profiles in your household.',terms:''}]
+    }
+    if (/^(?:cancel|withdraw) (?:my |our |a )?(?:clergy |priest )?appointment$/.test(text)) return tasks
+    if (/^(?:(?:contact|reach) (?:my |our |the )?(?:priest|clergy)|add (?:my |a )?child)$/.test(text)) {
+      add('portal.self','/my-parish/requests/contact','message','Ask the parish office',
+        'Send a question for the office to review. Choose what you want to share.', '')
+      return tasks.filter(task => task.path === '/my-parish/requests/contact')
+    }
     add('portal.self','/my-parish/family','family','Update my details',
-      'Choose a family member, then Request a correction.', 'edit change correct address phone number email name profile')
+      'Choose a family member, then Request a correction.', 'edit change correct address phone number email name profile contact information')
     add('worship.read','/my-parish/requests/service','cross','Request a service',
       'Choose a certificate, memorial or other request for parish review.', 'new start submit baptism wedding schedule appointment priest blessing')
     add('portal.self','/my-parish/family/prayer-card','candle','Print a prayer card',
@@ -54,12 +64,21 @@ export function taskHelp(context:ChmsContext, text:string, desk?:{id:string;titl
   } else {
     add('people.manage','/people/welcome','family','Welcome a new family',
       'Check for existing profiles before adding a household.', 'create register add visitor parishioner person member')
-    const checkIn = 'guest arrivals attendance checkin visitor walk in check'
-    if (desk) add('events.manage','/events/'+desk.id+'/check-in','calendar','Check in a walk-in',
-      'Select Register walk-in for ' + desk.title + '.',checkIn)
+    if (/^(?:book|register) (?:a |one )?family (?:at|for) (?:an? |the )?event$/.test(text) || /^book (?:a |one )?family$/.test(text)) {
+      add('events.manage','/events','calendar','Register a family for an event',
+        'Choose an event, then select the people attending.', '')
+      return tasks.filter(task => task.path === '/events')
+    }
+    const familyDesk = /\bfamily\b/.test(text) && /\b(?:check|checkin|arrivals)\b/.test(text)
+    const checkIn = 'guest arrivals attendance checkin visitor walk in check' + (familyDesk ? ' family' : '')
+    if (desk) add('events.manage','/events/'+desk.id+'/check-in','calendar',familyDesk ? 'Check in a family' : 'Check in a walk-in',
+      familyDesk ? 'Find their booking for ' + desk.title + ' and confirm who is present.' :
+        'Select Register walk-in for ' + desk.title + '.',checkIn)
     if (isOffice(context)) {
-      add('people.read','/remembrance','candle','Find a grave',
-        'Choose a departed person and check the confirmed OM Cemetery location.', 'burial plot visit sheet map section buried someone')
+      const visits = /\b(?:visit|visits)\b/.test(text) && /\b(?:print|sheet|prepare)\b/.test(text)
+      add('people.read','/remembrance','candle',visits ? 'Prepare a visit sheet' : 'Find a grave',
+        visits ? 'Select people for a cemetery visit. Preview the sheet before printing.' :
+          'Choose a departed person and check the confirmed OM Cemetery location.', 'burial plot visit sheet map section buried someone on' + (visits ? ' print' : ''))
       const requests = 'parish office pending submitted request replies'
       add('worship.read','/orthodox','cross','Review service requests',
         'Read the family reply and check the next step for a memorial, certificate or other service.', requests + ' baptism marriage clergy')
@@ -67,7 +86,11 @@ export function taskHelp(context:ChmsContext, text:string, desk?:{id:string;titl
         'Open a form submission or office question to read the latest family reply.', requests + ' contact inquiries questions from members')
     }
     if (context.role === 'priest') add('worship.clergy','/orthodox/references','book','Review OM Records links',
-      'Check the person named on a reference before sharing or revoking it.', 'revoke register sacramental sharing manage audit')
+      'Check the person before using Link a reference, sharing a link or revoking it.',
+      'revoke register sacramental sharing manage audit link record share baptism marriage')
+    if (context.role === 'priest' && /^(?:(?:print|review|prepare) )?(?:the |a )?(?:sunday )?prayer (?:names|sheet|list)$/.test(text)) {
+      return [{path:'/parish/sunday',symbol:'candle',label:'Review prayer names',group:'Open a Sunday with a confirmed memorial. Check the names before printing.',terms:''}]
+    }
     const sunday = can(context,'ministries.manage') ? 'your team’s coverage' :
       isOffice(context) ? 'confirmed services' : 'your own duties'
     add('portal.self','/parish/sunday','calendar','Prepare for Sunday',

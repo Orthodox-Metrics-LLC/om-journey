@@ -56,7 +56,8 @@ export function memberRequest(state: ChmsState, context: ChmsContext, query: str
       !can(context,'portal.self') || !can(context,'worship.read')) return
   if (trackingRequest(query)) return
   const phrase = words(questionText(query) ?? query).filter(word => !['a','an','the','my'].includes(word)).join(' ')
-    .replace(/^(?:request|ask for|plan|schedule|order|get|book|prepare for) /, '')
+    .replace(/^get married$/, 'marriage')
+    .replace(/^(?:request|ask for|arrange|plan|schedule|order|get|book|prepare for) /, '')
     .replace(/^copy of (?=.+certificates?$)/, '')
   const service = requests.find(([,pattern]) => pattern.test(phrase))?.[0]
   if (!service) return
@@ -92,7 +93,7 @@ function officeShortcut(query: string): (Result & { capability: string }) | unde
   if (/^(?:family directory|households?|(?:find|look up|search for) (?:existing )?(?:family|household))$/.test(request)) {
     return { capability: 'people.directory', path: '/people/households', label: 'Households', group: 'Find a family', symbol: 'family' }
   }
-  if (/^(?:change|update|edit) (?:address|email|phone|contact details)$/.test(request)) {
+  if (/^(?:change|update|edit|fix|correct) (?:address|email|phone|contact details|profile)$/.test(request)) {
     return { capability: 'people.manage', path: '/people', label: 'Find a person', group: 'Open a profile to edit contact details', symbol: 'people' }
   }
   if (/^(?:(?:parish |member |people )?directory|address book|contacts?|person|(?:find|look up|search for) (?:existing )?(?:person|member|parishioner))$/.test(request)) {
@@ -109,12 +110,43 @@ function officeShortcut(query: string): (Result & { capability: string }) | unde
   }
 }
 
+// A single Sunday and a school year are different commitments. A general
+// registration question should give the family a choice. Use the existing
+// form picker so the person filling it in is never selected as the child.
+function schoolOptions(state:ChmsState,context:ChmsContext,topic:string):Result[] {
+  const terms = words(topic)
+  if (!/\bsunday school\b/.test(terms.join(' '))) return []
+  const allowed = new Set(('a an the for in my our to sunday school year class classes child children kid kids ' +
+    'enroll enrol enrollment enrolment register registration sign up form book place one single date this attend join').split(' '))
+  if (terms.some(word => !allowed.has(word))) return []
+  const phrase = terms.join(' ')
+  const options:Result[] = []
+  const yearOnly = /\b(?:year|form|enroll|enrol|enrollment|enrolment)\b/.test(phrase)
+  const dateOnly = !yearOnly && /\b(?:single|one|date|this)\b/.test(phrase)
+  const published = state.collections.forms.some(form => form.tenantId === context.tenantId &&
+    form.id === 'form-sunday-school' && form.type === 'sunday-school' && form.isPublic === true && form.status === 'published')
+  if (!dateOnly && can(context,'portal.self')) {
+    options.push(published
+      ? {path:'/my-parish/requests/forms',symbol:'forms',label:'Sunday school year',
+        group:'Choose the school form, then Child attending. The parish reviews enrollment.'}
+      : {path:'/my-parish/requests/contact',symbol:'message',label:'Ask about Sunday school',
+        group:'The school-year form is unavailable. Ask the office how to enroll.'})
+  }
+  if (!yearOnly && can(context,'events.read')) options.push({path:'/my-parish/events',symbol:'calendar',
+    label:'One Sunday school class',group:'Search for Sunday school, choose the date and check available places.'})
+  return options
+}
+
 // Offer direct actions only while searching. No applicant, donor, or private
 // request data is indexed to provide these shortcuts.
 export function workspaceActions(state: ChmsState, context: ChmsContext, query: string): Result[] {
   if (state.tenantId !== context.tenantId || familySearch(query).length < 2) return []
   const question = questionText(query)
   const tracking = context.role === 'parishioner' && trackingRequest(query)
+  if (context.role === 'parishioner' && question && !tracking) {
+    const school = schoolOptions(state,context,question)
+    if (school.length) return school
+  }
   const welcome = context.role === 'parishioner' && !tracking
     ? welcomeAction(state,context,question ?? familySearch(query).replace(/[.?!…]+$/u,'').trim()) : undefined
   if (welcome && question !== '') return [welcome]

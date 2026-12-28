@@ -229,3 +229,49 @@ test('welcome topics select only published household forms, keeping event seats 
   assert.equal(action('Join the parish'),undefined)
   assert.equal(action('New here'),undefined)
 })
+
+test('households can distinguish school-year enrollment from one Sunday and still find the office if enrollment closes', () => {
+  const {state,context,paths} = view('parishioner')
+  const form = '/my-parish/requests/forms'
+  const dates = '/my-parish/events'
+  const question = 'How do I register my child for Sunday school?'
+  assert.deepEqual(paths(question), [form,dates])
+  assert.deepEqual(paths('How do I sign my child up for Sunday school?'),[form,dates])
+  assert.deepEqual(paths('Where is the Sunday school form?'),[form])
+  assert.deepEqual(paths('How do I book one Sunday school class?'),[dates])
+  assert.deepEqual(paths('How do I enroll my child in Sunday school this year?'),[form])
+  assert.deepEqual(paths('Sunday school'),[])
+  assert.deepEqual(paths('How do I register Peter for Sunday school?'),[])
+  const school = state.collections.forms.find(row => row.id === 'form-sunday-school')!
+  school.isPublic = false
+  assert.deepEqual(paths(question),['/my-parish/requests/contact',dates])
+  school.isPublic = true
+  school.tenantId = 'other'
+  assert.deepEqual(paths('Where is the Sunday school form?'),['/my-parish/requests/contact'])
+  assert.deepEqual(workspaceActions(state,{...context,tenantId:'elsewhere'},question),[])
+})
+
+test('specific questions guide service follow-up, check-in, prayer names and source review without conferring access', () => {
+  const {state,context,paths} = view('parishioner')
+  assert.equal(memberRequest(state,context,'How do I get married?')?.service,'marriage_preparation')
+  assert.equal(memberRequest(state,context,'I want to arrange a memorial')?.service,'memorial')
+  assert.equal(memberRequest(state,context,'How do I arrange a memorial for Peter?'),undefined)
+  assert.deepEqual(paths('Where is my family?'),['/my-parish/family'])
+  assert.deepEqual(paths('How do I update my contact information?'),['/my-parish/family'])
+  assert.deepEqual(paths('How do I contact my priest?'),['/my-parish/requests/contact'])
+  assert.deepEqual(paths('How do I cancel my appointment?'),['/my-parish/requests'])
+  assert.deepEqual(paths('How do I add a child?'),['/my-parish/requests/contact'])
+  const office = view('secretary')
+  assert.deepEqual(office.paths('How do I check in a family?'),['/events/e010/check-in'])
+  assert.deepEqual(office.paths('How do I register a family?'),['/people/welcome'])
+  assert.deepEqual(office.paths('How do I book a family?'),['/events'])
+  assert.deepEqual(office.paths('How do I fix a profile?'),['/people'])
+  assert.deepEqual(office.paths('How do I find a grave on the map?'),['/remembrance'])
+  for (const role of ['administrator','secretary','priest','treasurer','council','ministry_leader','operations','maintenance','parishioner'] as const) {
+    const current = view(role)
+    assert.deepEqual(current.paths('How do I print a visit sheet?'),['priest','secretary','administrator'].includes(role) ? ['/remembrance'] : [],role)
+    assert.deepEqual(current.paths('How do I link a record?'),role === 'priest' ? ['/orthodox/references'] : [],role)
+    assert.deepEqual(current.paths('How do I share a baptism?'),role === 'priest' ? ['/orthodox/references'] : [],role)
+    assert.deepEqual(current.paths('How do I print prayer names?'),role === 'priest' ? ['/parish/sunday'] : role === 'parishioner' ? ['/my-parish/family/prayer-card'] : [],role)
+  }
+})
