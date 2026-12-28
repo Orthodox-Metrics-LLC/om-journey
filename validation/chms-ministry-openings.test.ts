@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createChmsService } from '../server/chms-api.ts'
 import { applyCommand, ChmsError, createState, demoContext, projectState, type ChmsState } from '../src/chms/core.ts'
 import { CHMS_MODULES } from '../src/chms/registry.ts'
-import { canRecruitForEvent, ministriesCsv, type MinistryOpening } from '../src/chms/modules/ministries.ts'
+import { assignmentReview, canRecruitForEvent, ministriesCsv, type MinistryOpening } from '../src/chms/modules/ministries.ts'
 import { portalApplicationPayload } from '../src/chms/modules/portal.ts'
 
 const modules = CHMS_MODULES.filter(module => ['people','ministries','events','portal'].includes(module.id))
@@ -14,8 +14,10 @@ const leader = demoContext('ministry_leader'), member = demoContext('parishioner
 const newcomer = demoContext('maintenance'), other = demoContext('operations'), office = demoContext()
 const publicRole = { ministryId:'m001', eventId:'e016', roleLabel:'Alto', needed:1, description:'Arrive at 9:30 AM. Beginners welcome.' }
 const fixture = () => createState(modules)
-const run = (state:ChmsState, action:string, payload:Record<string,unknown>, actor = leader, commandId = 'role-' + state.revision) =>
-  applyCommand(state, modules, actor, 'ministries.' + action, payload, commandId)
+const run = (state:ChmsState, action:string, payload:Record<string,unknown>, actor = leader, commandId = 'role-' + state.revision) => {
+  const review = action === 'respond' ? assignmentReview(state.collections.assignments.find(row => row.id === payload.id)!) : {}
+  return applyCommand(state, modules, actor, 'ministries.' + action, {...review,...payload}, commandId)
+}
 const view = (state:ChmsState, actor = member) => projectState(state, modules, actor)
 const group = (state:ChmsState) => state.collections.ministries.find(row => row.id === 'm001')!
 const service = (state:ChmsState) => state.collections.events.find(row => row.id === publicRole.eventId)!

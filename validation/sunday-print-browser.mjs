@@ -107,7 +107,7 @@ try {
   await details.check()
   // Another user changes the plan while the old page remains on screen.
   await command('orthodox.cancelRequest',{id:'wr-demo-001',expectedHistoryLength:2,notes:'Private note'})
-  await command('ministries.respond',{id:'as001',response:'cancel'})
+  await command('ministries.respond',{id:'as001',response:'cancel',expectedResponseVersion:0,expectedPersonId:'p009',expectedStatus:'pending'})
   await command('people.savePerson',{id:'p004',status:'inactive'})
   await native()
   await print.click()

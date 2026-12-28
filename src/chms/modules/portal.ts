@@ -2,7 +2,7 @@ import { assertOwn, businessDate, can, ChmsError, decimal, DEMO_DATE, DEMO_NOW, 
 import type { ChmsContext, ChmsRow, ChmsState, DomainModule } from '../core'
 import { annualStatement } from './stewardship'
 import { eventInvitesPerson } from './events'
-import { memberAssignment, personalDuties } from './ministries'
+import { assignmentReview, memberAssignment, personalDuties } from './ministries'
 import { currentPerson, listedMember } from './member-scope'
 
 /** Canonical shared demo identity. The portal never changes roles or creates a login. */
@@ -100,7 +100,7 @@ export function portalAssignmentPayload(state: ChmsState, context: ChmsContext, 
   portalIdentity(state, context); requireCapability(context, 'ministries.read')
   const assignment = reference(state, 'assignments', id, context)!
   if (assignment.personId !== context.personId) throw new ChmsError(403, 'Only your own assignment can be answered in this workspace.')
-  return { id: assignment.id, response }
+  return { id: assignment.id, response, ...assignmentReview(assignment) }
 }
 export function portalRequestPayload(state: ChmsState, context: ChmsContext, values: Record<string, any>) {
   const identity = portalIdentity(state, context); requireCapability(context, 'worship.read')

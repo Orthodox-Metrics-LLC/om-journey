@@ -6,6 +6,8 @@ import { can, DEMO_DATE, type ChmsRow } from '../core'
 import ParishLandscape from '../home/ParishLandscape'
 import { comingSunday } from '../home/day'
 import { personalCoverUpdate } from '../ministries/service'
+import { useAssignmentChange } from '../ministries/AssignmentChange'
+import { assignmentReview } from '../modules/ministries'
 import './serving.css'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
@@ -49,10 +51,17 @@ export function MemberHeader({ section, title }: { section: string; title?:strin
   </>
 }
 
-export function Invitation({row, event, inSchedule, query, expanded}: {
+type InvitationProps = {
   row: ChmsRow; event: ChmsRow; inSchedule?: boolean; query?: string; expanded?: boolean
-}) {
+}
+
+export function Invitation(props: InvitationProps) {
+  return <InvitationReview key={JSON.stringify(assignmentReview(props.row))} {...props}/>
+}
+
+function InvitationReview({row, event, inSchedule, query, expanded}: InvitationProps) {
   const update = personalCoverUpdate(row)
+  const {change, changed} = useAssignmentChange()
   const {state, context, command, busy} = useChms()
   const [declining, decline] = useState(false)
   const [error, setError] = useState('')
@@ -62,8 +71,14 @@ export function Invitation({row, event, inSchedule, query, expanded}: {
       setError('')
       await command('ministries.respond', portalAssignmentPayload(state, context, row.id, answer))
       decline(false)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save this response.') }
+    } catch (reason) { if (!changed(reason)) setError(reason instanceof Error ? reason.message : 'Unable to save this response.') }
   }
+  if (change) return <article className="member-duty" data-decision-open="true">
+    <div className="member-summary"><div>
+      <strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row, event, state.settings.timezone)}</small>
+    </div></div>
+    {change}
+  </article>
   return <article className="member-duty" data-decision-open={declining || !!error}>
     {inSchedule ? <div className="weekend-invitation">
       <h3>{row.status === 'pending' ? 'Can you serve?' : row.status === 'accepted' ? 'Your next service' : 'Your assignment'}</h3>

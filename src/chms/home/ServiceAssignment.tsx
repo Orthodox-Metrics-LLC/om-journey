@@ -1,23 +1,25 @@
 import { useState } from 'react'
 import { awaitingReplacement, personalCoverUpdate, sameDuty } from '../ministries/service'
+import { AssignmentRecord } from '../ministries/AssignmentRecord'
+import { useAssignmentChange } from '../ministries/AssignmentChange'
+import type { Duty, MinistryDesk } from '../ministries/desk'
+import { assignmentReview } from '../modules/ministries'
 import { useChms } from '../api'
 import { EventBreadcrumb } from '../member/EventBreadcrumb'
-import { can, DEMO_DATE } from '../core'
-import { Actions, Button, Field, Link, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
+import { DEMO_DATE } from '../core'
+import { Actions, Button, Field, Link, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import { dayText, clockText, eventSpan } from '../modules/event-calendar'
 import { assignmentPath, personLabel } from './day'
 
-export default function ServiceAssignment({ ministryId, assignmentId }: { ministryId: string; assignmentId: string }) {
+export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: MinistryDesk }) {
   const { state, context, command, busy, refresh } = useChms()
   const c = state.collections
-  const row = c.assignments.find(item => item.id === assignmentId && item.ministryId === ministryId)
-  const ministry = c.ministries.find(item => item.id === ministryId)
-  const event = c.events.find(item => item.id === row?.eventId)
+  const { row, group: ministry, event } = duty
+  const { change, changed } = useAssignmentChange()
   const [nominee, pick] = useState('')
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState('')
-  if (!row || !ministry || !event) return <Notice title="Assignment unavailable"><Link href="/ministries">View your ministries</Link></Notice>
-  const manager = can(context, 'ministries.manage')
+  const manager = desk.manager
   const own = row.personId === context.personId
   const originalDate = eventSpan(event, state.settings.timezone).first
   const when = originalDate === row.date ? clockText(event.start, state.settings.timezone) + ' parish time' : 'Recurring assignment · confirm time with the ministry leader'
@@ -27,7 +29,7 @@ export default function ServiceAssignment({ ministryId, assignmentId }: { minist
   const status = row.status
   const busyPeople = new Set(c.assignments.filter(item => item.date === row.date && !['declined', 'substituted', 'cancelled'].includes(item.status)).map(item => item.personId))
   const people = new Map(c.people.map(person => [person.id, person]))
-  const choices = c.volunteers.filter(volunteer => volunteer.ministryId === ministryId && volunteer.status === 'active' &&
+  const choices = c.volunteers.filter(volunteer => volunteer.ministryId === ministry.id && volunteer.status === 'active' &&
     volunteer.personId !== row.personId && !busyPeople.has(volunteer.personId) && people.has(volunteer.personId))
     .map(volunteer => ({value: volunteer.personId, label: personLabel(people.get(volunteer.personId)) + (row.substitutePersonId === volunteer.personId ? ' · suggested' : '')}))
   const replacement = manager && c.assignments.find(item => sameDuty(row, item))
@@ -35,15 +37,15 @@ export default function ServiceAssignment({ ministryId, assignmentId }: { minist
   const respond = async (response: string, substitutePersonId?: string) => {
     setFailed(false)
     try {
-      await command('ministries.respond', {id: row.id, response, ...(substitutePersonId ? {substitutePersonId} : {})})
+      await command('ministries.respond', {id: row.id, response, ...assignmentReview(row), ...(substitutePersonId ? {substitutePersonId} : {})})
       setConfirm('')
-    } catch { setFailed(true) }
+    } catch (reason) { if (!changed(reason)) setFailed(true) }
   }
-  return <div className="parish-assignment">
+  return <><div className="parish-assignment">
     <PageHeader title={row.roleLabel} subtitle={dayText(row.date, { dateStyle: 'full' }) + ' · ' + when}
       breadcrumb={<nav aria-label="Breadcrumb" className="chms-breadcrumb">{own ? <EventBreadcrumb eventId={row.eventId} assignmentId={row.id}/> : <Link href="/parish">Parish home</Link>} / <Link href={'/ministries/' + ministry.id}>{ministry.name}</Link></nav>}
       />
-    <Panel title={event.title} action={<StatusBadge value={row.status}/>}>
+    {change || <Panel title={event.title} action={<StatusBadge value={row.status}/>}>
       <div className="parish-volunteer"><strong><PersonName id={row.personId}/></strong><span>{ministry.name}</span></div>
       {open && (own || manager) && ['pending','accepted','declined'].includes(status) && <>
         {!own && <p>Record the volunteer’s response after speaking with them.</p>}
@@ -78,6 +80,8 @@ export default function ServiceAssignment({ ministryId, assignmentId }: { minist
         {isSunday && row.date >= DEMO_DATE && <Link href={'/parish/sunday/' + row.date}>Sunday plan</Link>}
         <Link href={'/ministries/' + ministry.id}>Ministry roster</Link>
       </div>
-    </Panel>
+    </Panel>}
   </div>
+  {!change && <AssignmentRecord desk={desk} duty={duty} changed={changed}/>}
+  </>
 }

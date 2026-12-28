@@ -251,7 +251,7 @@ test('workflow 03: create ministry, admit volunteer and assign actual event duty
   const applicationId = recordId(h.run('ministries.apply', { ministryId, personId: 'p009', availability: 'Thursday evening' }, member))
   h.run('ministries.reviewApplication', { id: applicationId, decision: 'approve' })
   const assignmentId = recordId(h.run('ministries.assign', { ministryId, personId: 'p009', eventId: 'e016', date: '2026-11-12', roleLabel: 'Welcome', recurrence: 'none' }))
-  h.run('ministries.respond', { id: assignmentId, response: 'accept' }, member)
+  h.run('ministries.respond', { id: assignmentId, response: 'accept', expectedResponseVersion: 0, expectedPersonId: 'p009', expectedStatus: 'pending' }, member)
   assert.equal(row(h.state, 'assignments', assignmentId).status, 'accepted')
   assert.equal(row(h.state, 'assignments', assignmentId).eventId, 'e016')
   rejects(() => h.run('ministries.update', { id: ministryId, announcement: 'Not my leadership' }, demoContext('ministry_leader')), 403)
@@ -263,7 +263,7 @@ test('workflow 04: schedule Divine Liturgy choir, altar, reader, chanter and hos
   const ids: string[] = []
   for (const [ministryId, personId, roleLabel] of duties) {
     const id = recordId(h.run('ministries.assign', { ministryId, personId, roleLabel, eventId: 'e001', date: '2026-11-08', recurrence: 'none' }))
-    h.run('ministries.respond', { id, response: 'accept' }); ids.push(id)
+    h.run('ministries.respond', { id, response: 'accept', expectedResponseVersion: 0, expectedPersonId: personId, expectedStatus: 'pending' }); ids.push(id)
   }
   assert.equal(ids.length, 5)
   assert.ok(ids.every(id => row(h.state, 'assignments', id).status === 'accepted'))

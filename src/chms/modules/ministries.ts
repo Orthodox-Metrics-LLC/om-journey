@@ -11,7 +11,7 @@ export const MINISTRY_RECURRENCES = ['none', 'weekly', 'biweekly', 'monthly'] as
 const publicMinistryFields = ['name', 'leaderPersonId', 'description', 'status']
 const ministryFields = [...publicMinistryFields, 'announcement', 'documentReferences']
 const volunteerFields = ['ministryId', 'personId', 'availability', 'status', 'roleLabel', 'joinedDate']
-const personalAssignmentFields = ['ministryId', 'personId', 'volunteerId', 'eventId', 'date', 'roleLabel', 'recurrence', 'endDate', 'status', 'response', 'present', 'attendanceRecordedAt']
+const personalAssignmentFields = ['ministryId', 'personId', 'volunteerId', 'eventId', 'date', 'roleLabel', 'recurrence', 'endDate', 'status', 'response', 'responseVersion', 'present', 'attendanceRecordedAt']
 const assignmentFields = [...personalAssignmentFields, 'seriesId', 'substitutePersonId', 'replacementAssignmentId', 'replacesAssignmentId']
 const applicationFields = ['ministryId', 'personId', 'availability', 'status', 'submittedDate', 'reviewedDate', 'decision', 'openingId', 'assignmentId']
 function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
@@ -23,6 +23,29 @@ function payloadKeys(payload: Record<string, any>, allowed: string[]) {
   for (const key of Object.keys(payload)) if (!allowed.includes(key)) fail(`Unsupported ministry field: ${key}.`)
 }
 function touch(row: ChmsRow) { row.updatedAt = DEMO_NOW }
+
+// The demo clock is fixed. Scope the review to the duty, including a possible
+// person merge or a round trip through the same status with a newer decision.
+export const ASSIGNMENT_CHANGED = 'This assignment changed.'
+export function assignmentReview(row: ChmsRow) {
+  return { expectedResponseVersion: row.responseVersion ?? 0, expectedPersonId: row.personId, expectedStatus: row.status }
+}
+const reviewKeys = ['expectedResponseVersion', 'expectedPersonId', 'expectedStatus']
+function checkReview(row: ChmsRow, payload: Record<string, any>) {
+  if (Object.entries(assignmentReview(row)).every(([key, value]) => payload[key] === value)) return
+  const current: Record<string, string> = {
+    pending: 'The invitation is awaiting a reply.', accepted: 'The invitation was accepted.',
+    declined: 'The invitation was declined.', substitute_requested: 'A substitute was requested.',
+    substituted: 'The duty was reassigned.', cancelled: 'The duty was cancelled.', completed: 'Attendance was recorded.',
+  }
+  const detail = row.personId === payload.expectedPersonId && Object.hasOwn(current,row.status) ? current[row.status] : ''
+  fail([ASSIGNMENT_CHANGED, detail, 'Your change was not saved.'].filter(Boolean).join(' '), 409)
+}
+function saveDecision(row: ChmsRow) {
+  row.responseVersion = (row.responseVersion ?? 0) + 1
+  touch(row)
+}
+
 function pick(row: ChmsRow, fields: string[]): ChmsRow {
   const result = structuredClone(Object.fromEntries(['id', 'tenantId', 'createdAt', 'updatedAt', ...fields].filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]))) as ChmsRow
   if ('documentReferences' in result) result.documentReferences = (Array.isArray(result.documentReferences) ? result.documentReferences : []).map((doc: Record<string, any>) => ({ label: String(doc.label ?? ''), reference: String(doc.reference ?? '') }))
@@ -334,7 +357,7 @@ const commands: DomainModule['commands'] = {
     return { message: `${created.length} ministry assignment${created.length === 1 ? '' : 's'} scheduled.`, record: assignmentView(created[0], context), ids: created.map(row => row.id) }
   } },
   'ministries.respond': { capability: 'ministries.read', run(state, context, payload) {
-    scope(state, context, 'ministries.read'); payloadKeys(payload, ['id', 'response', 'substitutePersonId'])
+    scope(state, context, 'ministries.read'); payloadKeys(payload, ['id', 'response', 'substitutePersonId', ...reviewKeys])
     const row = reference(state, 'assignments', payload.id, context)!
     manageOrOwn(state, context, row)
     const group = ministry(state, context, row.ministryId); activeMinistry(group)
@@ -342,27 +365,31 @@ const commands: DomainModule['commands'] = {
     if (!eventVisible(state, context, event)) fail('This assignment is outside your permitted event scope.', 403)
     const response = text(payload.response, 'Response', true, 30)
     if (!['accept', 'decline', 'substitute', 'cover_decline', 'approve_substitute', 'reject_substitute', 'cancel'].includes(response)) fail('Choose a supported assignment response.')
+    if (['cancel', 'cover_decline', 'approve_substitute', 'reject_substitute'].includes(response)) {
+      ministry(state, context, row.ministryId, true)
+    } else if (!can(context, 'ministries.manage') && !personalDuties(state, context)(row)) {
+      fail('This assignment is no longer available.', 403)
+    }
+    checkReview(row, payload)
     if (['substituted', 'cancelled', 'completed'].includes(row.status) || row.present !== null && row.present !== undefined) fail('This assignment is final and cannot be changed.', 409)
     if (['accept', 'substitute', 'approve_substitute', 'cover_decline'].includes(response) && !['published', 'scheduled'].includes(event.status)) fail('This event is no longer available for service assignments.', 409)
     if (['substitute', 'approve_substitute', 'cover_decline'].includes(response) && row.date < DEMO_DATE) fail('Past assignments cannot create substitute assignments.', 409)
     if (response === 'cancel') {
-      ministry(state, context, row.ministryId, true)
-      row.status = 'cancelled'; row.response = 'cancel'; row.substitutePersonId = ''; touch(row)
+      row.status = 'cancelled'; row.response = 'cancel'; row.substitutePersonId = ''; saveDecision(row)
       return { message: 'Assignment cancelled; its history is retained.', record: assignmentView(row, context) }
     }
     if (['cover_decline', 'approve_substitute', 'reject_substitute'].includes(response)) {
-      ministry(state, context, row.ministryId, true)
       if (response === 'cover_decline') {
         if (row.status !== 'declined') fail('This assignment is no longer declined. Refresh the service plan.', 409)
       } else if (row.status !== 'substitute_requested') fail('There is no pending substitute request for this assignment.', 409)
-      if (response === 'reject_substitute') { row.status = row.priorStatus === 'accepted' ? 'accepted' : 'pending'; row.response = 'reject_substitute'; row.substitutePersonId = ''; touch(row); return { message: 'Substitute request declined; original assignment retained.', record: assignmentView(row, context) } }
+      if (response === 'reject_substitute') { row.status = row.priorStatus === 'accepted' ? 'accepted' : 'pending'; row.response = 'reject_substitute'; row.substitutePersonId = ''; saveDecision(row); return { message: 'Substitute request declined; original assignment retained.', record: assignmentView(row, context) } }
       const nomineeId = text(payload.substitutePersonId || row.substitutePersonId, 'Substitute parishioner', true)
       if (nomineeId === row.personId) fail('Choose a different volunteer as substitute.')
       const volunteer = activeVolunteer(state, context, group.id, nomineeId)
       if (!eventInvitesPerson(state, context, event, volunteer.personId)) fail('Choose a volunteer invited to this private event.', 409)
       conflict(state, context, volunteer.personId, row.date)
       const replacement = addRow(state, 'assignments', { ministryId: group.id, personId: volunteer.personId, volunteerId: volunteer.id, eventId: row.eventId, date: row.date, roleLabel: row.roleLabel, recurrence: 'none', endDate: row.date, seriesId: row.seriesId, status: 'pending', response: '', substitutePersonId: '', replacesAssignmentId: row.id, present: null, assignedBy: context.actorId }, 'as')
-      row.status = 'substituted'; row.response = response; row.substitutePersonId = nomineeId; row.replacementAssignmentId = replacement.id; touch(row)
+      row.status = 'substituted'; row.response = response; row.substitutePersonId = nomineeId; row.replacementAssignmentId = replacement.id; saveDecision(row)
       return { message: 'Substitute assigned; the replacement must confirm separately.', record: assignmentView(row, context), ids: [row.id, replacement.id] }
     }
     const volunteer = activeVolunteer(state, context, group.id, row.personId)
@@ -388,18 +415,20 @@ const commands: DomainModule['commands'] = {
       if (response === 'accept') conflict(state, context, row.personId, row.date, row.id)
       row.status = response === 'accept' ? 'accepted' : 'declined'; row.substitutePersonId = ''
     }
-    row.response = response; row.respondedBy = context.actorId; touch(row)
+    row.response = response; row.respondedBy = context.actorId; saveDecision(row)
     return { message: response === 'substitute' ? 'Substitute request sent to the ministry leader for review.' : response === 'accept' ? 'Assignment accepted.' : 'Assignment declined.', record: assignmentView(row, context) }
   } },
   'ministries.attendance': { capability: 'ministries.manage', run(state, context, payload) {
-    scope(state, context, 'ministries.manage'); payloadKeys(payload, ['assignmentId', 'present'])
+    scope(state, context, 'ministries.manage'); payloadKeys(payload, ['assignmentId', 'present', ...reviewKeys])
     const row = reference(state, 'assignments', payload.assignmentId, context)!
     ministry(state, context, row.ministryId, true); const event = reference(state, 'events', row.eventId, context)!; reference(state, 'people', row.personId, context)
+    if (!eventVisible(state, context, event)) fail('This assignment is outside your permitted event scope.', 403)
+    checkReview(row, payload)
     if (['cancelled', 'draft', 'archived'].includes(event.status)) fail('Attendance cannot be recorded for an unavailable event.', 409)
     if (typeof payload.present !== 'boolean') fail('Attendance must be true or false.')
     if (row.date > DEMO_DATE) fail('Attendance cannot be recorded for a future assignment.')
     if (row.status !== 'accepted') fail('Only an accepted assignment can be marked attended or absent.', 409)
-    Object.assign(row, { present: payload.present, status: 'completed', attendanceRecordedAt: DEMO_NOW, attendanceRecordedBy: context.actorId }); touch(row)
+    Object.assign(row, { present: payload.present, status: 'completed', attendanceRecordedAt: DEMO_NOW, attendanceRecordedBy: context.actorId }); saveDecision(row)
     return { message: payload.present ? 'Volunteer attendance recorded: present.' : 'Volunteer attendance recorded: absent.', record: assignmentView(row, context) }
   } },
 }

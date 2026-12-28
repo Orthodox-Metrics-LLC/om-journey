@@ -120,7 +120,7 @@ test('a party awaiting review can release its seats, but cannot pay or count as 
 })
 
 test('a current duty requires the same active volunteer, ministry and invitation, while completed history survives a roster change', () => {
-  const state = action(initial(), 'ministries.respond', {id:'as001',response:'accept'}).state
+  const state = action(initial(), 'ministries.respond', {id:'as001',response:'accept',expectedResponseVersion:0,expectedPersonId:'p009',expectedStatus:'pending'}).state
   state.collections.assignments.push({...findRow(state, 'assignments', 'as001'), id:'prior', date:'2026-10-04', eventId:'e006', status:'completed'})
   assert.equal(personalScheduleFile(view(state),member)?.count, 1)
   for (const change of ['volunteer','ministry','mismatch','person','invitation']) {
@@ -133,7 +133,7 @@ test('a current duty requires the same active volunteer, ministry and invitation
     const projected = view(changed)
     assert.ok(!projected.collections.assignments.some(row => row.id === 'as001'))
     assert.equal(personalScheduleFile(projected,member), null)
-    assert.throws(() => action(changed, 'ministries.respond', {id:'as001',response:'decline'}))
+    assert.throws(() => action(changed, 'ministries.respond', {id:'as001',response:'decline',expectedResponseVersion:1,expectedPersonId:'p009',expectedStatus:'accepted'}))
     assert.ok(view(changed, admin).collections.assignments.some(row => row.id === 'as001'))
     if (change === 'volunteer') assert.ok(portalSummary(projected,member).assignments.some(row => row.id === 'prior'))
   }

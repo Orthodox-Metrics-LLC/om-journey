@@ -5,7 +5,7 @@ import {
   applyCommand, can, ChmsError, createState, demoContext, projectState, ROLE_IDS,
   type ChmsContext, type ChmsRow, type ChmsState,
 } from '../src/chms/core.ts'
-import { ministriesCsv, ministriesProjection } from '../src/chms/modules/ministries.ts'
+import { assignmentReview, ministriesCsv, ministriesProjection } from '../src/chms/modules/ministries.ts'
 import { personalScheduleFile } from '../src/chms/calendar-export/calendar.ts'
 import { currentDuties } from '../src/chms/member/member-week.ts'
 import { portalSummary } from '../src/chms/modules/portal.ts'
@@ -18,7 +18,7 @@ const replacementMember = { ...member, personId:'p001', householdId:'h001', acto
 const view = (state: ChmsState, context = member) => projectState(state, modules, context)
 const respond = (state: ChmsState, context: ChmsContext, response: string, id = 'as001', nominee = '') =>
   applyCommand(state, modules, context, 'ministries.respond', {
-    id, response, ...(nominee ? { substitutePersonId: nominee } : {}),
+    id, response, ...assignmentReview(own(state,id)), ...(nominee ? { substitutePersonId: nominee } : {}),
   }, 'respond-' + state.revision)
 const own = (state: ChmsState, id = 'as001') => state.collections.assignments.find(row => row.id === id)!
 const privateLinks = ['substitutePersonId','replacementAssignmentId','replacesAssignmentId']
@@ -86,7 +86,7 @@ test('a historical receipt and activity cannot bypass a role, leader, or event v
   assert.doesNotMatch(JSON.stringify([replay.result,view(source).audit]),new RegExp('p001|' + replacement.id))
   assert.equal(event.summary,'Legacy nominee p001')
   const managerKey = 'respond-' + requested.state.revision
-  const again = (context:ChmsContext) => applyCommand(source,modules,context,'ministries.respond',{id:'as001',response:'approve_substitute'},managerKey)
+  const again = (context:ChmsContext) => applyCommand(source,modules,context,'ministries.respond',{id:'as001',response:'approve_substitute',...assignmentReview(own(requested.state))},managerKey)
   assert.deepEqual(again(leader).result.ids,['as001',replacement.id])
   assert.equal(again(leader).result.record!.substitutePersonId,'p001')
   const former = { ...member, actorId:leader.actorId }

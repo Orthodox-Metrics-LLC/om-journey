@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useChms } from '../api'
 import { DEMO_DATE, can } from '../core'
 import ServiceAssignment from '../home/ServiceAssignment'
-import { AssignmentRecord } from '../ministries/AssignmentRecord'
 import { Coverage } from '../ministries/Coverage'
 import { mediumDate, ministryDesk, ministryTab, personName, teamPath } from '../ministries/desk'
 import { remaining } from '../ministries/openings'
@@ -11,7 +10,7 @@ import { VolunteerOpenings } from '../ministries/VolunteerOpenings'
 import { Planner } from '../ministries/Planner'
 import { ApplicationReview, Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
 import { ActionForm, Button, DownloadButton, go, Link, Notice, PageHeader, Panel } from '../ui'
-import { ministriesCsv } from './ministries'
+import { assignmentReview, ministriesCsv } from './ministries'
 import '../ministries/desk.css'
 
 function MinistryWorkspace({ path }: { path: string }) {
@@ -27,10 +26,7 @@ function MinistryWorkspace({ path }: { path: string }) {
   if (groupId && tab === 'assignments' && id) {
     const duty = desk.duties.find(item => item.row.id === id && item.group.id === groupId)
     if (!duty) return <Notice title="Assignment unavailable"><Link href="/ministries">View your ministries</Link></Notice>
-    return <>
-      <ServiceAssignment ministryId={groupId} assignmentId={id}/>
-      <AssignmentRecord desk={desk} duty={duty}/>
-    </>
+    return <ServiceAssignment key={JSON.stringify(assignmentReview(duty.row))} desk={desk} duty={duty}/>
   }
   if (groupId && !group) return <Notice title="Ministry unavailable" tone="warning">
     This team is outside your current parish view. <Link href="/ministries">View your ministries</Link>

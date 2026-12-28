@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { applyCommand, ChmsError, createState, demoContext, makeRow, projectState, ROLE_IDS } from '../src/chms/core.ts'
 import type { ChmsContext, ChmsRow, ChmsState, DomainModule } from '../src/chms/core.ts'
-import { assignmentDates, ministriesCsv, ministriesModule, ministriesProjection, ministryEventDate } from '../src/chms/modules/ministries.ts'
+import { assignmentDates, assignmentReview, ministriesCsv, ministriesModule, ministriesProjection, ministryEventDate } from '../src/chms/modules/ministries.ts'
 
 // All test data is isolated. The service import loads shared dependencies, but its
 // configured fixture modules never use or mutate production seed/runtime storage.
@@ -20,7 +20,11 @@ function fixture(): ChmsState {
   return state
 }
 let sequence = 0
-function command(state: ChmsState, action: string, payload: Record<string, any>, role: ChmsContext['role'] = 'administrator', commandId = `ministries-test-${++sequence}`) { return applyCommand(state, [ministriesModule], demoContext(role), action, payload, commandId) }
+function command(state: ChmsState, action: string, payload: Record<string, any>, role: ChmsContext['role'] = 'administrator', commandId = `ministries-test-${++sequence}`) {
+  const review = action === 'ministries.respond' || action === 'ministries.attendance'
+    ? assignmentReview(assignment(state, payload.id ?? payload.assignmentId)) : {}
+  return applyCommand(state, [ministriesModule], demoContext(role), action, { ...review, ...payload }, commandId)
+}
 function rejects(fn: () => unknown, status: number) { assert.throws(fn, (error: unknown) => error instanceof ChmsError && error.status === status) }
 function assignment(state: ChmsState, id: string): ChmsRow { return state.collections.assignments.find(row => row.id === id)! }
 function selfAssignment(state: ChmsState): ChmsRow { return state.collections.assignments.find(row => row.personId === 'p009' && row.eventId === 'e001')! }

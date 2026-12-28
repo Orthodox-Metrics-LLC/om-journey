@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { sameDuty } from './service'
+import { assignmentReview } from '../modules/ministries'
 import { ConfirmDialog } from '../../components/omj'
 import { useChms } from '../api'
 import { DEMO_DATE } from '../core'
@@ -7,7 +8,7 @@ import { assignmentPath, human } from '../home/day'
 import { Button, Field, Link, Notice, Panel, StatusBadge } from '../ui'
 import { canSchedule, mediumDate, needsCover, occupiesDate, openDuty, personName, type Duty, type MinistryDesk } from './desk'
 
-export function AssignmentRecord({ duty, desk }: { duty: Duty; desk: MinistryDesk }) {
+export function AssignmentRecord({ duty, desk, changed }: { duty: Duty; desk: MinistryDesk; changed: (reason: unknown) => boolean }) {
   const { command, busy, context } = useChms()
   const [decision, choose] = useState('')
   const [error, fail] = useState('')
@@ -33,10 +34,10 @@ export function AssignmentRecord({ duty, desk }: { duty: Duty; desk: MinistryDes
   const submit = async () => {
     fail('')
     try {
-      if (['present','absent'].includes(decision)) await command('ministries.attendance', { assignmentId: row.id, present: decision === 'present' })
-      else await command('ministries.respond', { id: row.id, response: decision, ...(decision === 'substitute' ? { substitutePersonId: suggested } : {}) })
+      if (['present','absent'].includes(decision)) await command('ministries.attendance', { assignmentId: row.id, present: decision === 'present', ...assignmentReview(row) })
+      else await command('ministries.respond', { id: row.id, response: decision, ...assignmentReview(row), ...(decision === 'substitute' ? { substitutePersonId: suggested } : {}) })
       choose('')
-    } catch (reason) { fail(reason instanceof Error ? reason.message : 'Could not save this change.') }
+    } catch (reason) { if (!changed(reason)) fail(reason instanceof Error ? reason.message : 'Could not save this change.') }
   }
   const info = decision === 'cancel' ? 'Only this date will be cancelled. Its history will be retained.' :
     decision === 'substitute' ? personName(desk.people.get(suggested)) + ' will be suggested for review. A leader must still approve the replacement.' :
