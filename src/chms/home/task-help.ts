@@ -83,7 +83,7 @@ export function taskHelp(context:ChmsContext, text:string, desk?:{id:string;titl
       add('worship.read','/orthodox','cross','Review service requests',
         'Read the family reply and check the next step for a memorial, certificate or other service.', requests + ' baptism marriage clergy')
       add('forms.manage','/forms','forms','Review forms and requests',
-        'Open a form submission or office question to read the latest family reply.', requests + ' contact inquiries questions from members')
+        'Open a form submission or office question to read the latest family reply.', requests + ' contact inquiry inquiries questions from members')
     }
     if (context.role === 'priest') add('worship.clergy','/orthodox/references','book','Review OM Records links',
       'Check the person before using Link a reference, sharing a link or revoking it.',

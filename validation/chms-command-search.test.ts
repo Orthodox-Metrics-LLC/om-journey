@@ -262,6 +262,8 @@ test('specific questions guide service follow-up, check-in, prayer names and sou
   assert.deepEqual(paths('How do I cancel my appointment?'),['/my-parish/requests'])
   assert.deepEqual(paths('How do I add a child?'),['/my-parish/requests/contact'])
   const office = view('secretary')
+  assert.deepEqual(office.paths('How do I review an office inquiry?'),['/forms'])
+  assert.deepEqual(office.paths('Where are office inquiries?'),['/forms'])
   assert.deepEqual(office.paths('How do I check in a family?'),['/events/e010/check-in'])
   assert.deepEqual(office.paths('How do I register a family?'),['/people/welcome'])
   assert.deepEqual(office.paths('How do I book a family?'),['/events'])
