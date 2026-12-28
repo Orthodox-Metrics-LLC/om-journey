@@ -1,11 +1,13 @@
 import { can, ChmsError, DEMO_DATE, DEMO_TENANT, type ChmsContext, type ChmsRow, type ChmsState } from '../src/chms/core'
-import { type GraveLocation, type RegisterReview, type RemembranceSources, civilDate } from '../src/chms/heritage/remembrance'
+import { type RemembranceSource, type RegisterReview, type RemembranceSources, civilDate } from '../src/chms/heritage/remembrance'
+import { sectionFor, sampleSections, type Section } from './cemetery-plan'
 
 // Field names follow OM Cemetery's tenant-people projection and OM Records'
 // funeral register. These are the minimum fields needed for a visit, never a
 // copy of an official record in Journey. Only fictional data belongs here.
 type Placement = {
   personId: number
+  markerId?: string
   status: string
   sectionCode: string
   rowNo: string
@@ -21,6 +23,7 @@ export type HeritageData = {
   // addresses and household membership must never be used for identity joins.
   links: readonly { journeyId: string; cemeteryId?: number; registerId?: string }[]
   placements: readonly Placement[]
+  sections?: Section[]
   funerals: readonly Funeral[]
 }
 
@@ -32,10 +35,11 @@ const sample: HeritageData = {
     { journeyId: 'p129', cemeteryId: 279, registerId: 'FICTIONAL-OMR-FUNERAL-19' },
     { journeyId: 'p172', cemeteryId: 281 },
   ],
+  sections: sampleSections,
   placements: [
-    { personId: 301, status: 'interred', sectionCode: 'St. George', rowNo: '4', plotNumber: '18', grave: 'B', deathDate: '2026-10-02' },
+    { personId: 301, markerId: 'sg-26', status: 'interred', sectionCode: 'St. George', rowNo: '4', plotNumber: '18', grave: 'B', deathDate: '2026-10-02' },
     { personId: 184, status: 'interred', sectionCode: 'Holy Cross', rowNo: '2', plotNumber: '11', grave: 'A', deathDate: '2026-10-30' },
-    { personId: 279, status: 'interred', sectionCode: 'St. George', rowNo: '5', plotNumber: '9', grave: 'A', deathDate: '2026-08-12' },
+    { personId: 279, markerId: 'sg-39', status: 'interred', sectionCode: 'St. George', rowNo: '5', plotNumber: '9', grave: 'A', deathDate: '2026-08-12' },
     { personId: 281, status: 'interred', sectionCode: 'St. Nicholas', rowNo: '1', plotNumber: '7', grave: 'A', deathDate: '2026-08-12' },
   ],
   funerals: [
@@ -49,12 +53,20 @@ function only<T>(values: readonly T[]) {
   return values.length === 1 ? values[0] : undefined
 }
 
-function placementFor(source: HeritageData, person: ChmsRow, id?: number): GraveLocation | null {
-  if (!id || !only(source.links.filter(link => link.cemeteryId === id))) return null
+function placementFor(source: HeritageData, person: ChmsRow, id?: number): Pick<RemembranceSource, 'grave' | 'placementReview'> {
+  if (!id || !only(source.links.filter(link => link.cemeteryId === id))) return { grave: null }
   const row = only(source.placements.filter(item => item.personId === id))
-  if (!row || row.status !== 'interred' || row.deathDate !== person.deceasedDate ||
-      !row.sectionCode || !row.rowNo || !(row.grave || row.plotNumber)) return null
-  return { section: row.sectionCode, row: row.rowNo, plot: row.plotNumber, grave: row.grave }
+  if (!row || row.status !== 'interred') return { grave: null }
+  const review = { grave: null, placementReview: true }
+  const label = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+  if (row.deathDate !== person.deceasedDate || !label(row.sectionCode) || !label(row.rowNo) ||
+      ![row.grave, row.plotNumber].every(field => field == null || typeof field === 'string') ||
+      (!label(row.grave) && !label(row.plotNumber))) return review
+  try { if (civilDate(row.deathDate) > civilDate(DEMO_DATE)) return review } catch { return review }
+  const check = sectionFor(source.tenantId, source.sections ?? [], row)
+  if (check.kind === 'conflict') return review
+  return { grave: { section: row.sectionCode, row: row.rowNo, plot: row.plotNumber, grave: row.grave,
+    ...(check.kind === 'verified' ? { plan: check.plan } : {}) } }
 }
 
 function registerFor(source: HeritageData, person: ChmsRow, references: ChmsRow[], id?: string): RegisterReview {
@@ -92,7 +104,7 @@ export function readRemembrance(view: ChmsState, context: ChmsContext, source = 
       const link = only(source.links.filter(item => item.journeyId === person.id))
       return {
         personId: person.id,
-        grave: placementFor(source, person, link?.cemeteryId),
+        ...placementFor(source, person, link?.cemeteryId),
         ...(context.role === 'priest' ? {
           register: registerFor(source, person, view.collections.sacramentalReferences, link?.registerId),
         } : {}),

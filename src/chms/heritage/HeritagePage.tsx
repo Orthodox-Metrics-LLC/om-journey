@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useChms } from '../api'
-import { can, DEMO_DATE, type ChmsRow } from '../core'
+import { can, DEMO_DATE, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { Button, Link, nameOf, Notice, PageHeader, StatusBadge } from '../ui'
 import { addDays, graveLabel, observances, readableDate, type RemembranceSources } from './remembrance'
 import { MemorialPlan, SourceNotes, type MemorialDraft } from './MemorialPlan'
 import { VisitSheet } from './VisitSheet'
 import { useSources } from './useSources'
+import { distinctSources, memorialSubject } from './scheduled-visits'
 import './remembrance.css'
 
 function Candle() {
@@ -25,16 +26,18 @@ export type RemembranceEntry = {
 
 const requestDate = (row: ChmsRow) => String(row.scheduleDate || row.requestedDate)
 
-function prepareEntries(people: ChmsRow[], requests: ChmsRow[], sources?: RemembranceSources['entries']): RemembranceEntry[] {
-  const sourcesById = new Map(sources?.map(source => [source.personId, source]))
+function prepareEntries(state: ChmsState, context: ChmsContext, sources?: RemembranceSources['entries']): RemembranceEntry[] {
+  const { people, worshipRequests: requests } = state.collections
+  const sourcesById = distinctSources(sources ?? [])
+  const subject = memorialSubject(state, context)
   const byPerson = new Map<string, ChmsRow[]>()
   for (const request of requests) {
-    if (request.type !== 'memorial' || !request.departedPersonId || ['rejected', 'cancelled', 'completed'].includes(request.status)) continue
+    if (!subject(request) || ['rejected', 'cancelled', 'completed'].includes(request.status)) continue
     const linked = byPerson.get(request.departedPersonId) ?? []
     linked.push(request)
     byPerson.set(request.departedPersonId, linked)
   }
-  return people.filter(person => person.status === 'deceased').map(person => {
+  return people.filter(person => person.tenantId === context.tenantId && person.status === 'deceased').map(person => {
     const pending = byPerson.get(person.id) ?? []
     pending.sort((a, b) => requestDate(a).localeCompare(requestDate(b)))
     let dates: ReturnType<typeof observances> = []
@@ -81,8 +84,7 @@ export default function HeritagePage({ path }: { path: string }) {
       window.removeEventListener('beforeunload', unload)
     }
   }, [unsaved, busy])
-  const { people, worshipRequests } = state.collections
-  const all = useMemo(() => prepareEntries(people, worshipRequests, entries), [people, worshipRequests, entries])
+  const all = useMemo(() => prepareEntries(state, context, entries), [state, context, entries])
   if (context.role !== role || !can(context, 'people.read')) return <Notice>Remembrance is available to parish office staff and clergy.</Notice>
   const requested = path.slice('/remembrance/'.length).replace(/\/$/, '')
   const search = normalize(query)

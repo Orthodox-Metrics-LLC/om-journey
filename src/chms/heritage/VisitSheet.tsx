@@ -21,7 +21,7 @@ function Sheet({ entries }: { entries: RemembranceEntry[] }) {
         return <li key={person.id}>
           <h3>{register?.name ?? nameOf(person)}</h3>
           {register && <p>OM Records · Reposed {readableDate(register.repose)} · Buried {readableDate(register.burial)}</p>}
-          <p>{source?.grave ? 'OM Cemetery · ' + graveLabel(source.grave) : 'No confirmed grave available'}</p>
+          <p>{source?.grave ? 'OM Cemetery · ' + graveLabel(source.grave) : source?.placementReview ? 'Placement needs review in OM Cemetery' : 'No confirmed grave available'}</p>
           {scheduled.length ? scheduled.map(item => <p key={item.id}><strong>{item.names.join(', ')}</strong> · Confirmed memorial · {readableDate(item.scheduleDate)}</p>)
             : <p>No confirmed memorial date</p>}
         </li>
@@ -48,6 +48,16 @@ export function VisitSheet({ entries, refreshing, error, retry, onClose }: Visit
     return graveLabel(first).localeCompare(graveLabel(second), 'en', { numeric: true })
   })
   const stops = visitStops(ordered)
+  useEffect(() => {
+    // During refresh, missing entries are temporary. Reconcile only after a
+    // successful source read, and never carry an arrival to a moved marker.
+    if (refreshing || error) return
+    const keys = new Set(stops.map(stop => stop.key))
+    const visited = progress.visited.filter(key => keys.has(key))
+    if (visited.length !== progress.visited.length || (progress.current && !keys.has(progress.current))) {
+      update({ ...progress, current: undefined, overview: true, changed: true, visited })
+    }
+  }, [refreshing, error, progress, stops])
   const begin = () => {
     if (!progress.current && !progress.overview) update({...progress,current:stops[0]?.key})
     walk(true)

@@ -1,10 +1,16 @@
 import { businessDate, DEMO_DATE, type ChmsRow } from '../core'
 
+export type PlanRect = { x: number; y: number; w: number; h: number; rotation: number }
+export type GravePlan = {
+  width: number; height: number; gate: number
+  paths: PlanRect[]; outlines: PlanRect[]; focus: number
+}
 export type GraveLocation = {
   section: string
   row: string
   plot: string
   grave: string
+  plan?: GravePlan
 }
 
 export type RegisterReview =
@@ -15,6 +21,7 @@ export type RegisterReview =
 export interface RemembranceSource {
   personId: string
   grave: GraveLocation | null
+  placementReview?: boolean
   // Never present outside the priest's view.
   register?: RegisterReview
 }
@@ -82,6 +89,13 @@ export function memorialOnDate(requests: ChmsRow[], departedId: string, date: st
     !['cancelled', 'rejected'].includes(request.status) &&
     (request.scheduleDate || request.requestedDate) === date
   )
+}
+
+export function placementKey(id: string, location: GraveLocation) {
+  const { section, row, plot, grave, plan } = location
+  const marker = plan?.outlines[plan.focus]
+  return JSON.stringify([id, section, row, plot, grave, marker &&
+    [marker.x, marker.y, marker.w, marker.h, marker.rotation]])
 }
 
 export function graveLabel(location: GraveLocation) {

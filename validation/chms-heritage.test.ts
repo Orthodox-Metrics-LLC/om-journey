@@ -3,11 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { sampleSections, sectionFor } from '../server/cemetery-plan'
 import { createChmsTestServer } from '../server/chms-api'
 import { readRemembrance, type HeritageData } from '../server/heritage'
 import { applyCommand, ChmsError, createState, demoContext, projectState, ROLE_IDS, type ChmsRole, type ChmsState } from '../src/chms/core'
 import { graveLabel, observances } from '../src/chms/heritage/remembrance'
-import { scheduledVisits } from '../src/chms/heritage/scheduled-visits'
+import { distinctSources, memorialSubject, scheduledVisits } from '../src/chms/heritage/scheduled-visits'
 import { peopleModule } from '../src/chms/modules/people'
 import { orthodoxModule } from '../src/chms/modules/orthodox'
 
@@ -287,6 +288,69 @@ test('Sunday visits use only same-day confirmations, verified profiles and uniqu
   assert.equal(scheduledVisits(state,demoContext('parishioner'),date,entries).stops.length,0)
   const corrected = entries.map(entry => entry.grave ? {...entry,grave:{...entry.grave,plot:'27'}} : entry)
   assert.notEqual(next().stops[0].key,next(corrected).stops[0].key)
+  const relocated = structuredClone(entries)
+  const plan = relocated.find(entry => entry.personId === 'p129')!.grave!.plan!
+  plan.outlines[plan.focus].x += 1
+  assert.notEqual(next().stops[0].key,next(relocated).stops[0].key)
+  assert.equal(distinctSources([...entries,...entries]).get('p129'),undefined)
+  assert.equal(memorialSubject(state,office)(scheduled)?.id,'p129')
   state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p009']
   assert.equal(next().stops.length,0)
+  assert.equal(memorialSubject(state,office)(scheduled),undefined)
+})
+
+test('the section plan requires a unique approved marker and omits source identifiers and all other occupants', () => {
+  const staff = read(fixture(), 'secretary')
+  const george = staff.entries.find(row => row.personId === 'p043')!.grave!.plan!
+  const cross = staff.entries.find(row => row.personId === 'p086')!.grave!.plan!
+  assert.equal(george.focus, 25)
+  assert.equal(cross.outlines[cross.focus].rotation, -8)
+  assert.doesNotMatch(JSON.stringify([george,cross]), /registerRecordIds|markerId|sg-|hc-|rowNo|grave|Field|status|code|occupant|interred/i)
+  assert.ok(staff.entries.find(row => row.personId === 'p172')!.grave)
+  assert.equal(staff.entries.find(row => row.personId === 'p172')!.grave?.plan, undefined)
+  const placement = { personId: 301, sectionCode: 'St. George', rowNo:'4', plotNumber:'18', grave:'B', markerId:'sg-26' }
+  const locate = (change = {}) => sectionFor('1', sampleSections, { ...placement, ...change })
+  assert.deepEqual(locate(), {kind:'verified',plan:george})
+  assert.equal(locate({markerId: undefined}).kind, 'unmapped')
+  for (const change of [{markerId:'sg-39'}, {rowNo:'5'}, {plotNumber:'9'}, {grave:'A'}]) {
+    assert.equal(locate(change).kind, 'conflict')
+  }
+  assert.equal(sectionFor('2', sampleSections, placement).kind, 'unmapped')
+  assert.equal(sectionFor('1', [...sampleSections, sampleSections[0]], placement).kind, 'conflict')
+  const [section] = structuredClone(sampleSections)
+  assert.equal(sectionFor('1', [{ ...section, approved: false }], placement).kind, 'unmapped')
+  section.items[1].registerRecordIds = [301]
+  assert.equal(sectionFor('1', [section], placement).kind, 'conflict')
+  section.items[1].registerRecordIds = []
+  section.items[25].registerRecordIds = [402]
+  assert.equal(sectionFor('1', [section], placement).kind, 'conflict')
+  section.items[25].registerRecordIds = [301]
+  for (const x of [-1, Number.NaN, Number.POSITIVE_INFINITY, section.frame.width]) {
+    section.items[25].x = x
+    assert.equal(sectionFor('1', [section], placement).kind, 'unmapped')
+  }
+})
+
+test('a contradictory or ambiguous drawing holds the walking stop, missing geometry preserves the verified text', () => {
+  const placement = {personId:184, sectionCode:'Holy Cross',rowNo:'2',plotNumber:'11',grave:'A',deathDate:'2026-10-30',status:'interred'}
+  const source: HeritageData = {tenantId:'1', links:[{journeyId:'p086',cemeteryId:184}], placements:[placement],funerals:[]}
+  const state = fixture()
+  const check = (sections: typeof sampleSections) =>
+    read(state,'secretary',{...source,sections}).entries.find(row => row.personId === 'p086')!
+  const [george,cross] = structuredClone(sampleSections)
+  assert.equal(check([]).grave?.section,'Holy Cross')
+  assert.equal(check([]).grave?.plan,undefined)
+  for (const ids of ['91840',184,['184'],[184,184],[-1],null]) {
+    Object.assign(cross.items[13],{registerRecordIds:ids})
+    const result = check([cross])
+    assert.equal(result.placementReview,true)
+    assert.equal(result.grave,null)
+  }
+  cross.items[13].registerRecordIds = [184]
+  Reflect.deleteProperty(george,'items')
+  assert.equal(check([george,cross]).grave?.plan?.focus,13)
+  const center = cross.items[13]
+  Object.assign(cross.items[5],{x:center.x+1,y:center.y})
+  assert.equal(check([cross]).grave,null)
+  assert.equal(check([cross]).placementReview,true)
 })

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { Button, nameOf } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
-import { graveLabel, readableDate, type GraveLocation } from './remembrance'
+import { graveLabel, placementKey, readableDate, type GraveLocation } from './remembrance'
 import './visit.css'
+import SectionPlan from './SectionPlan'
 
 type Stop = {
   key:string
@@ -11,7 +12,7 @@ type Stop = {
   dates:string[]
 }
 
-export type VisitProgress = {current?:string;visited:string[];covered:boolean;overview:boolean}
+export type VisitProgress = {current?:string;visited:string[];covered:boolean;overview:boolean;changed?:boolean}
 
 // The personal register details on the paper copy are never needed at a stop.
 // Track the exact placement, so a corrected location cannot inherit a check.
@@ -20,7 +21,7 @@ export function visitStops(ordered:RemembranceEntry[]):Stop[] {
     const grave = entry.source?.grave
     if (!grave) return []
     return [{
-      key:JSON.stringify([entry.person.id,grave.section,grave.row,grave.plot,grave.grave]),
+      key:placementKey(entry.person.id, grave),
       name:nameOf(entry.person),location:grave,
       dates:entry.requests.filter(row => row.status === 'scheduled' && row.scheduleDate).map(row => readableDate(row.scheduleDate))
     }]
@@ -53,7 +54,7 @@ export default function VisitGuide({entries,progress,setProgress,toSheet,finish}
   const index = current ? stops.indexOf(current) : -1
   const others = stops.slice(index+1).concat(stops.slice(0,index)).filter(item => !visited(item))
   const count = stops.length-remaining.length
-  const display = (item?:Stop) => setProgress({...progress,current:item?.key,overview:!item})
+  const display = (item?:Stop) => setProgress({...progress,current:item?.key,overview:!item,changed:false})
   const mark = (item:Stop) => {
     if (visited(item)) setProgress({...progress,visited:progress.visited.filter(key => key !== item.key)})
     else setProgress({...progress,visited:[...progress.visited,item.key],current:others[0]?.key,overview:!others.length})
@@ -82,10 +83,11 @@ export default function VisitGuide({entries,progress,setProgress,toSheet,finish}
       <div className="visit-location">
         <small>Section</small>
         <strong>{current.location.section}</strong>
-        <dl>{(['row','plot','grave'] as const).map(field => <div key={field}>
+        <dl>{(['row','plot','grave'] as const).map(field => current.location[field] && <div key={field}>
           <dt>{field}</dt><dd>{current.location[field]}</dd>
         </div>)}</dl>
       </div>
+      <SectionPlan key={current.key} location={current.location}/>
       <div className="visit-main">
         <Button onClick={() => mark(current)}>{visited(current) ? 'Undo visit' : 'Mark visited'}</Button>
         {others.length > 0 && <Button tone="secondary" onClick={() => display(others[0])}>Skip for now</Button>}
@@ -93,6 +95,7 @@ export default function VisitGuide({entries,progress,setProgress,toSheet,finish}
       <button className="visit-overview" type="button" onClick={() => display()}>All stops{unplaced ? ' · '+unplaced+' without a location' : ''}</button>
     </> : <div className="visit-list">
       <h2 tabIndex={-1} ref={heading}>{!stops.length ? 'No confirmed locations' : !remaining.length ? 'All confirmed stops visited' : 'Choose a stop'}</h2>
+      {progress.changed && <p role="status">A location changed. Check the list again. Only marks at unchanged stops were kept.</p>}
       <p>Grouped by section, row and plot. Marks stay here until you close this sheet.</p>
       {stops.map(item => <button key={item.key} type="button" onClick={() => display(item)}>
         <span><strong>{item.name}</strong><small>{graveLabel(item.location)}</small></span>

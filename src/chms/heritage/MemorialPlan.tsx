@@ -6,6 +6,8 @@ import { Button, Field, Link, nameOf, Notice, StatusBadge } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
 import { eligibleApplicant, graveLabel, memorialOnDate, readableDate, type RegisterReview } from './remembrance'
 
+import SectionPlan from './SectionPlan'
+
 function RegisterLink({ review, entry }: { review: Extract<RegisterReview, { status: 'review' }>; entry: RemembranceEntry }) {
   const { command, busy } = useChms()
   const [open, setOpen] = useState(false)
@@ -45,7 +47,10 @@ export function SourceNotes({ entry, loading }: { entry: RemembranceEntry; loadi
   return <section className="rem-sources" aria-label="Sample source details" aria-busy={loading}>
     <div>
       <h3>OM Cemetery</h3>
-      {loading ? <p>Checking placement…</p> : grave ? <p className="rem-grave">{graveLabel(grave)}</p> : <p>No confirmed grave available.</p>}
+      {loading ? <p>Checking placement…</p> : grave ? <p className="rem-grave">{graveLabel(grave)}</p> : entry.source?.placementReview
+        ? <p>Check the interment and marker in OM Cemetery before planning a visit.</p>
+        : <p>No confirmed grave available.</p>}
+      {!loading && grave && <SectionPlan location={grave} key={entry.person.id}/>}
     </div>
     <div>
       <h3>OM Records</h3>
