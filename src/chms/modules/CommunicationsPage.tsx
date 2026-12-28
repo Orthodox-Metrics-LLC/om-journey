@@ -1,6 +1,8 @@
 import { lazy, useEffect, useState } from 'react'
 import { useChms } from '../api'
 import { can } from '../core'
+import { currentLeader } from './ministry-scope'
+import { useLeaderRefresh } from '../communications/actions'
 import { memberInbox } from '../member/member-week'
 import { MemberResource } from '../member/MemberResource'
 import { Button, go, Link, Notice } from '../ui'
@@ -26,10 +28,12 @@ function sectionFor(path: string): View {
 
 export default function CommunicationsPage({ path = '/communications' }: { path?: string }) {
   const { state, context } = useChms()
+  useLeaderRefresh()
+  const manager = can(context,'communications.manage') && (context.role !== 'ministry_leader' || currentLeader(state,context))
   const bulletin = path.match(/^\/communications\/bulletin(?:\/([^/]+))?$/)
   const sunday = bulletin && canPrepareWeek(context) ? issueSunday(bulletin[1]) : undefined
   const target = path.match(/^\/communications\/team\/([^/]+)\/compose$/)?.[1]
-  if (path.startsWith('/communications/team/') && (!target || !can(context,'communications.manage') ||
+  if (path.startsWith('/communications/team/') && (!target || !manager ||
     !state.collections.ministries.some(row => row.id === target && row.tenantId === context.tenantId &&
       row.status === 'active' && (context.role !== 'ministry_leader' || row.leaderPersonId === context.personId && row.id === context.ministryId)))) {
     return <Notice title="Team unavailable"><Link href="/communications">Return to communications</Link></Notice>
@@ -43,12 +47,12 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
       </div>
     </div>
   </MemberResource>
-  return <Desk key={context.actorId + (target || '')} section={sectionFor(path)} sunday={sunday} team={target}/>
+  return <Desk key={context.actorId + '/' + manager + '/' + (target || '')} manager={manager}
+    section={sectionFor(path)} sunday={sunday} team={target}/>
 }
 
-function Desk({ section, sunday, team }: { section: View; sunday?: string; team?:string }) {
+function Desk({ section, sunday, team, manager }: { section: View; sunday?: string; team?:string; manager:boolean }) {
   const { state, context, clearNotice, busy } = useChms()
-  const manager = can(context, 'communications.manage')
   const available = (Object.keys(sections) as View[]).filter(view => manager || ['inbox','history','preferences'].includes(view))
   const active = available.includes(section) ? section : 'inbox'
   const [start, seed] = useState<Start | undefined>(() => team ? {type:'ministry',ministryId:team} : undefined)
@@ -77,6 +81,9 @@ function Desk({ section, sunday, team }: { section: View; sunday?: string; team?
         <Button disabled={busy} onClick={() => compose()}>New message</Button>
       </div>}
     </header>
+    {!manager && context.role === 'ministry_leader' && <Notice tone="warning">
+      Team messaging is unavailable. Ask the parish office to check your current ministry assignment.
+    </Notice>}
     <nav className="cd-sections" aria-label="Communication sections">
       {available.map(view => <button key={view} type="button" aria-pressed={active === view}
         disabled={busy} onClick={() => open(view)}>
@@ -89,7 +96,7 @@ function Desk({ section, sunday, team }: { section: View; sunday?: string; team?
         <div><h2>Parish messages</h2><p>{drafts} {drafts === 1 ? 'draft' : 'drafts'} · {records.filter(row => row.status === 'scheduled').length} scheduled · {due} due for simulation</p></div>
         <Button tone="secondary" disabled={busy} onClick={() => open('campaigns')}>Open queue</Button>
       </div>}
-      <Inbox family={family} unread={unread}/>
+      <Inbox family={family} unread={unread} manager={manager}/>
     </>}
     {active === 'compose' && manager && <Composer start={start} history={history}/>}
     {active === 'campaigns' && manager && <Campaigns rows={records} compose={compose} history={history}/>}

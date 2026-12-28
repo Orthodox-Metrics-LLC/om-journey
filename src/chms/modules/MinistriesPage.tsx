@@ -8,8 +8,9 @@ import { needed, remaining } from '../ministries/openings'
 import { OpeningBoard } from '../ministries/OpeningBoard'
 import { VolunteerOpenings } from '../ministries/VolunteerOpenings'
 import { Planner } from '../ministries/Planner'
+import { TeamDownload } from '../ministries/TeamDownload'
 import { ApplicationReview, Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
-import { ActionForm, Button, DownloadButton, go, Link, Notice, PageHeader, Panel } from '../ui'
+import { ActionForm, Button, go, Link, Notice, PageHeader, Panel } from '../ui'
 import { assignmentReview, ministriesCsv } from './ministries'
 import '../ministries/desk.css'
 
@@ -52,8 +53,8 @@ function MinistryWorkspace({ path }: { path: string }) {
   const current = welcome ? 'applications' : sections.some(([value]) => value === tab) ? tab : 'schedule'
   const overview = led && current === 'schedule' ? led : undefined
   const scope = leader ? 'Your ministry' : manager ? 'Parish teams' : 'Your own volunteer records'
-  const download = !exploring && current !== 'openings' && <DownloadButton filename={group ? group.id + '-roster-and-schedule.csv' : 'ministry-records.csv'}
-    content={() => ministriesCsv(state, context, group?.id)}>{group ? 'Export this ministry' : 'Export authorized records'}</DownloadButton>
+  const download = !exploring && current !== 'openings' && <TeamDownload filename={group ? group.id + '-roster-and-schedule.csv' : 'ministry-records.csv'}
+    content={() => ministriesCsv(state, context, group?.id)}>{group ? 'Export this ministry' : 'Export authorized records'}</TeamDownload>
   const planner = group && manager ? <Planner key={group.id} desk={desk} group={group} person={assigned ? id : ''}/> : null
   const destination = desk.teams.has(choice) ? choice : groupId
   const picker = <form className={group ? 'md-picker' : 'md-picker md-jump'} onSubmit={event => {

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { DEMO_NOW, type ChmsRow } from '../core'
-import { Button, DataTable, DownloadButton, Field, Notice, Panel, StatusBadge } from '../ui'
+import { Button, DataTable, Field, Notice, Panel, StatusBadge } from '../ui'
+import { TeamDownload } from '../ministries/TeamDownload'
 import { communicationsHistoryCsv } from '../modules/communications'
 import { useAction, useAudience } from './actions'
 import { audienceLabel, audienceOf, channels, isFuture, personName, type Start } from './desk'
@@ -98,7 +99,8 @@ export function DeliveryHistory({ campaign = '' }: { campaign?: string }) {
     [row.title, row.recipient, row.channel, channels[row.channel], row.id, row.messageId, row.personId].join(' ').toLowerCase().includes(query))
   const readCount = records.filter(row => row.readAt).length
   return <Panel title="Delivery history" className="cd-records" action={
-    <DownloadButton filename="communications-simulated-deliveries.csv" content={() => communicationsHistoryCsv(records)}>Export visible history CSV</DownloadButton>
+    <TeamDownload filename="communications-simulated-deliveries.csv" view={JSON.stringify([id,query,read])}
+      content={() => communicationsHistoryCsv(records)}>Export visible history CSV</TeamDownload>
   }>
     <p>Simulated deliveries only. Read status reflects activity in this parish workspace.</p>
     {id && <div className="cd-heading"><strong>{subjects.get(id)}</strong><Button tone="quiet" onClick={() => select('')}>All messages</Button></div>}

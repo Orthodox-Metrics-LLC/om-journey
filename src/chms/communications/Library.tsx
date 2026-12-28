@@ -3,7 +3,7 @@ import { portalIdentity } from '../modules/portal'
 import { useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
-import { can, type ChmsRow } from '../core'
+import type { ChmsRow } from '../core'
 import { Button, Field, Link, Notice, Panel, StatusBadge, nameOf } from '../ui'
 import { useAction, useUnsaved } from './actions'
 import { channels, channelOptions, type Start } from './desk'
@@ -11,7 +11,7 @@ import type { MemberNotice } from '../member/member-week'
 import { Letter } from './Review'
 import { officeQuestions, questionQueue } from '../intake/requests'
 
-export function Inbox({ family, unread }: {family?: MemberNotice[]; unread: number}) {
+export function Inbox({ family, unread, manager }: {family?: MemberNotice[]; unread: number; manager: boolean}) {
   const { state, context } = useChms()
   const { messages, notifications, deliveries } = state.collections
   const questions = officeQuestions(state,context)
@@ -19,7 +19,6 @@ export function Inbox({ family, unread }: {family?: MemberNotice[]; unread: numb
   const [search, find] = useState('')
   const [filter, choose] = useState('inbox')
   const query = search.trim().toLowerCase()
-  const manager = can(context, 'communications.manage')
   const personal = new Set(deliveries.filter(row => row.personId === context.personId).map(row => row.messageId))
   const notices = new Map(notifications.filter(row => row.messageId).map(row => [row.messageId, row]))
   // Public announcements may be unread before a notification exists. Use

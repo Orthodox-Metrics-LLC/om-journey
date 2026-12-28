@@ -1,3 +1,4 @@
+import { leadsGroup } from './ministry-scope'
 import { currentPerson } from './member-scope'
 import { ministryEventDate, ministryOpenings } from './ministry-openings'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
@@ -88,11 +89,6 @@ export function personalDuties(state: ChmsState, context: ChmsContext, today = D
     return currentPerson(person) && groups.has(row.ministryId) &&
       volunteer?.status === 'active' && volunteer.ministryId === row.ministryId
   }
-}
-function leadsGroup(state: ChmsState, context: ChmsContext, group: ChmsRow) {
-  return context.ministryId === 'm001' && group.id === context.ministryId && group.status === 'active' &&
-    group.leaderPersonId === context.personId && currentPerson(rows(state, 'people', context).find(row => row.id === context.personId)) &&
-    rows(state, 'volunteers', context).some(row => row.ministryId === group.id && row.personId === context.personId && row.status === 'active')
 }
 function ministry(state: ChmsState, context: ChmsContext, id: unknown, manage = false): ChmsRow {
   const row = reference(state, 'ministries', id, context)!

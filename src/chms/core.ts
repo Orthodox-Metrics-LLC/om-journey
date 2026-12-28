@@ -1,3 +1,4 @@
+import { currentLeader } from './modules/ministry-scope'
 import { importFingerprint } from './family/import-receipts'
 import { privateIntake } from './intake/privacy'
 import { formatUsdCents, centsToDecimal } from '../domain/money'
@@ -166,7 +167,19 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const volunteers = new Set(result.collections.volunteers.map(row => row.id))
   const givingIds = can(context, 'giving.read') ? null :
     new Set([...result.collections.pledges, ...result.collections.recurringGifts, ...result.collections.contributions].map(row => row.id))
+  const leader = context.role === 'ministry_leader' && currentLeader(state, context)
+  const campaigns = leader ? new Set([
+    ...result.collections.messages.filter(row => row.ownerActorId === context.actorId),
+    ...result.collections.templates,
+  ].map(row => row.id)) : null
   result.audit = result.audit.flatMap(entry => {
+    // A personal copy of a past message confers no access to its campaign.
+    if (context.role === 'ministry_leader' && entry.action.startsWith('communications.')) {
+      if (entry.action === 'communications.markRead') {
+        return entry.recordIds.every(id => result.collections.notifications.some(row => row.id === id)) ? [entry] : []
+      }
+      if (!campaigns || entry.recordIds.some(id => !campaigns.has(id))) return []
+    }
     if (entry.action.startsWith('orthodox.') && entry.recordIds.some(id => hiddenRequests.has(id))) return []
     if (givingIds && entry.action.startsWith('giving.')) {
       // Older statement activity summaries can include other donors' amounts and IDs.

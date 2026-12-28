@@ -1,6 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
+import { ChmsError } from '../core'
+import { referenceChannel } from '../reference-channel'
 import type { Audience } from './desk'
+
+export function useLeaderRefresh() {
+  const {context,checkWork} = useChms()
+  useEffect(() => {
+    if (context.role !== 'ministry_leader') return
+    let pending: AbortController | undefined
+    const verify = () => {
+      pending?.abort()
+      if (document.visibilityState !== 'visible') return
+      pending = new AbortController()
+      void checkWork(pending.signal).catch(() => { /* Every command and team export also rechecks access. */ })
+    }
+    let channel: BroadcastChannel | undefined
+    try {
+      channel = new BroadcastChannel(referenceChannel)
+      channel.onmessage = event => { if (event.data === 'refresh') verify() }
+    } catch { /* A return to the workspace still rechecks access. */ }
+    document.addEventListener('visibilitychange',verify)
+    window.addEventListener('focus',verify)
+    return () => {
+      channel?.close()
+      pending?.abort()
+      document.removeEventListener('visibilitychange',verify)
+      window.removeEventListener('focus',verify)
+    }
+  }, [context.role,checkWork])
+}
 
 export function useUnsaved(dirty: boolean, saving: boolean) {
   useEffect(() => {
@@ -20,7 +49,7 @@ export function useUnsaved(dirty: boolean, saving: boolean) {
 
 /** Keep the receipt for retries after a lost response. Never persist content in browser storage. */
 export function useAction() {
-  const { command, busy } = useChms()
+  const { command, busy, context, checkWork } = useChms()
   const [error, setError] = useState('')
   const pending = useRef(false)
   const retry = useRef<{ key: string; input: string } | null>(null)
@@ -36,6 +65,9 @@ export function useAction() {
       return result
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'This action could not be confirmed. Please try again.')
+      if (context.role === 'ministry_leader' && reason instanceof ChmsError && [403,409].includes(reason.status)) {
+        void checkWork(new AbortController().signal).catch(() => {})
+      }
     } finally { pending.current = false }
   }
   return { busy, error, setError, run }
