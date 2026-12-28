@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
 import { comingSunday, parishEventTime, parishTasks, sundayBriefing, sundayPlan, upcomingEvents } from '../src/chms/home/day'
-import { memberInbox } from '../src/chms/member/member-week'
+import { memberInbox, weekendEvents } from '../src/chms/member/member-week'
 import { searchParish } from '../src/chms/home/search'
 
 function view(role: ChmsRole = 'administrator') {
@@ -162,4 +162,31 @@ test('Sunday preparation counts pending replies separately from cover, confirmat
   assert.equal(sundayBriefing(state,demoContext('treasurer')).waiting.length,0)
   const leader = view('ministry_leader')
   assert.ok(sundayBriefing(leader.state,leader.context).shifts.every(item => item.ministryId === leader.context.ministryId))
+})
+
+test('a busy Saturday cannot crowd both public worship times or a personal commitment off the weekend list', () => {
+  const {state} = view()
+  const services = state.collections.events.filter(row => ['Great Vespers','Divine Liturgy'].includes(row.title))
+  const morning = Array.from({length:6},(_,i) => ({
+    ...services[0],id:'early-'+i,title:'Community group '+i, type:'community',
+    start:'2026-11-07T1'+i+':00:00Z',end:'2026-11-07T1'+(i+1)+':00:00Z',
+  }))
+  const extra = [{...services[0],id:'hidden',visibility:'private'},{...services[0],id:'closed',status:'cancelled'}]
+  const {all,featured} = weekendEvents([...morning,...services,...extra],state.settings.timezone,
+    ['2026-11-07','2026-11-08'],[{...state.collections.assignments[0],date:'2026-11-07',eventId:'early-5'}])
+  assert.equal(all.length,8)
+  assert.equal(featured.length,4)
+  assert.deepEqual(featured.map(event=>event.title),['Community group 0','Community group 5','Great Vespers','Divine Liturgy'])
+})
+
+test('each review task opens its actual application, even when two people apply for one ministry', () => {
+  const {state,context} = view()
+  const c = state.collections
+  c.ministryApplications = ['p071','p072'].map((personId,index) => ({
+    ...c.assignments[0],id:'form-'+index,personId,ministryId:'m001',status:'pending',
+  }))
+  const applications = parishTasks(state,context).filter(item => item.key?.startsWith('application-'))
+  assert.deepEqual(applications.map(item => item.href),['/ministries/m001/applications/form-0','/ministries/m001/applications/form-1'])
+  assert.notEqual(applications[0].detail,applications[1].detail)
+  assert.ok(!parishTasks(state,demoContext('parishioner')).some(item => item.key?.startsWith('application-')))
 })

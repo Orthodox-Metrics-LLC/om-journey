@@ -1,0 +1,9 @@
+.sunday-visits { margin-top:12px; border-top:1px solid var(--line); padding-block:16px 0; }
+.sunday-visits h3 { margin:0; }
+.sunday-visits :is(small,p) { display:block; color:var(--muted); font-size:14px; line-height:1.55; margin:4px 0 10px; }
+.sunday-visits :is(label,a) { display:flex; align-items:start; gap:10px; font-size:15px; font-weight:550; padding-block:8px; cursor:pointer; overflow-wrap:anywhere; }
+.sunday-visits input { flex:none; margin:2px 0; width:20px; height:20px; accent-color:var(--parish-link); }
+.sunday-visits small { font-weight:400; margin:4px 0; }
+.sunday-visits .sv-follow-up { margin:8px 0 14px; padding:16px; background:var(--subtle); border-radius:12px; }
+.sunday-visits .sv-follow-up a { color:var(--parish-link); border-top:1px solid var(--line); }
+.sunday-visits .omj-button { margin-top:8px; }

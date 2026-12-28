@@ -214,3 +214,9 @@
   .md-desk .md-layout { display: block; }
   .md-service { break-inside: avoid; }
 }
+.md-application-review { max-width:780px; margin-inline:auto; overflow-wrap:anywhere; }
+.md-application-review h1 { font:400 clamp(30px,4vw,42px)/1.16 Georgia,serif; margin:22px 0; }
+.md-application-review .md-application { margin:18px 0; padding:18px 0; border-block:1px solid var(--md-line); }
+.md-application-review .md-actions .omj-button { min-height:44px; }
+.md-application-review .md-line a { padding-block:8px; }
+@media print { .md-application-review { display:none !important; } }

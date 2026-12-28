@@ -7,7 +7,7 @@ import ParishLandscape from '../home/ParishLandscape'
 import { assignmentPath, comingSunday } from '../home/day'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
-import { currentDuties, dutyLine, memberInbox } from './member-week'
+import { currentDuties, dutyLine, memberInbox, weekendEvents } from './member-week'
 import './member.css'
 import './weekend.css'
 
@@ -109,11 +109,10 @@ export function MemberHome() {
   const zone = state.settings.timezone
   const sunday = comingSunday()
   const saturday = shiftDay(sunday,-1)
-  const weekend = summary.upcoming.filter(event => {
-    const date = eventSpan(event,zone).first
-    return event.visibility === 'public' && (date === saturday || date === sunday)
-  }).sort((a,b) => Date.parse(a.start) - Date.parse(b.start)).slice(0,4)
-  const later = summary.upcoming.filter(event => !weekend.includes(event))
+  const {all,featured} = weekendEvents(summary.upcoming,zone,[saturday,sunday],showing.map(({row}) => row))
+  const [expanded,expand] = useState(false)
+  const weekend = expanded ? all : featured
+  const later = summary.upcoming.filter(event => !all.includes(event))
   const matches = (event: ChmsRow, row: ChmsRow) => row.eventId === event.id && eventSpan(event,zone).first === row.date
   const otherDuties = showing.filter(({row}) => !weekend.some(event => matches(event,row)))
   const hasBooking = (event: ChmsRow) => summary.registrations.some(r => r.eventId === event.id && r.status === 'confirmed')
@@ -150,6 +149,9 @@ export function MemberHome() {
               {service.map(({row}) => <Invitation key={row.id} row={row} event={event} inSchedule/>)}
             </div>
           })}
+          {all.length > featured.length && <Button tone="quiet" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+            {expanded ? 'Show weekend highlights' : 'View all ' + all.length + ' weekend events'}
+          </Button>}
           <div className="member-cal-foot"><small>{dayText(saturday,{month:'short',day:'numeric'})}–{saturday.slice(0,7) === sunday.slice(0,7) ? Number(sunday.slice(-2)) : dayText(sunday,{month:'short',day:'numeric'})} · Parish time</small><Link href="/my-parish/serve">All duties</Link></div>
         </Panel>}
         {otherDuties.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}

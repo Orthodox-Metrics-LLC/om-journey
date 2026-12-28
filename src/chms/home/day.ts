@@ -18,6 +18,7 @@ export type ParishTask = {
 export const shortDate = (date: string) => dayText(date, { month: 'short', day: 'numeric' })
 export const human = (label: string) => label.replace(/[_-]/g, ' ').replace(/^./, letter => letter.toUpperCase())
 export const isOffice = (context: ChmsContext) => ['administrator', 'priest', 'secretary'].includes(context.role)
+export const applicationPath = (row: ChmsRow) => '/ministries/' + row.ministryId + '/applications/' + row.id
 export const assignmentPath = (row: ChmsRow) => '/ministries/' + row.ministryId + '/assignments/' + row.id
 
 export function parishEventTime(event: ChmsRow, timezone: string) {
@@ -90,7 +91,7 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
   for (const row of c.ministryApplications) {
     if (!manager || row.status !== 'pending' || !ministries.has(row.ministryId)) continue
     tasks.push({
-      key: 'application-' + row.id, href: '/ministries/' + row.ministryId, category: 'Requests', icon: 'ministries', title: ministries.get(row.ministryId) + ' application',
+      key: 'application-' + row.id, href: applicationPath(row), category: 'Requests', icon: 'ministries', title: ministries.get(row.ministryId) + ' application',
       detail: people.get(row.personId) || 'Volunteer', action: 'Review',
     })
   }

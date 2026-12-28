@@ -1,10 +1,22 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { can, DEMO_DATE, type ChmsRow } from '../core'
 import { useChms } from '../api'
 import { Button, Grid, Link, Panel, PersonName, StatusBadge, go } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
 import { dayText, shiftDay } from '../modules/event-calendar'
 import { assignmentPath, comingSunday, human, isOffice, parishEventTime, sundayPlan } from './day'
+
+const SundayVisits = lazy(() => import('../heritage/SundayVisits'))
+
+function VisitReview({day}:{day:string}) {
+  const [review,open] = useState(false)
+  return <div className="sunday-visit-tools sunday-private">
+    <Button tone="secondary" icon={<ChmsIcon name="candle"/>} aria-expanded={review} onClick={() => open(!review)}>
+      {review ? 'Hide visit list' : 'Review cemetery visits'}
+    </Button>
+    {review && <Suspense fallback={<p role="status">Opening visit list…</p>}><SundayVisits day={day}/></Suspense>}
+  </div>
+}
 
 function RequestList({ requests, approved = false }: { requests: ChmsRow[]; approved?: boolean }) {
   return <> {requests.map(row =>
@@ -74,6 +86,7 @@ export default function Sunday({ path }: { path: string }) {
         </Panel>
         {office && <Panel title="Confirmed services" className={privateClass} action={<Link href="/remembrance">Remembrance</Link>}>
           <RequestList requests={approved} approved/>
+          {approved.some(row => row.type === 'memorial') && <VisitReview key={day} day={day}/>}
         </Panel>}
         {office && <Panel title="Awaiting confirmation" className="sunday-private" action={<Link href="/orthodox">Requests</Link>}>
           <p className="chms-intro">These dates are requests. They stay off both printed plans.</p>

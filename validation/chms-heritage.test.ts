@@ -7,6 +7,7 @@ import { createChmsTestServer } from '../server/chms-api'
 import { readRemembrance, type HeritageData } from '../server/heritage'
 import { applyCommand, ChmsError, createState, demoContext, projectState, ROLE_IDS, type ChmsRole, type ChmsState } from '../src/chms/core'
 import { graveLabel, observances } from '../src/chms/heritage/remembrance'
+import { scheduledVisits } from '../src/chms/heritage/scheduled-visits'
 import { peopleModule } from '../src/chms/modules/people'
 import { orthodoxModule } from '../src/chms/modules/orthodox'
 
@@ -263,4 +264,29 @@ test('Family projections and commands withdraw together on parish roster changes
   const state = fixture()
   state.collections.sacramentalReferences[0].requestId = 'wr-demo-007'
   assert.equal(orthodoxModule.project!(state,demoContext('parishioner')).sacramentalReferences?.length,0)
+})
+
+test('Sunday visits use only same-day confirmations, verified profiles and uniquely matched interments', () => {
+  const state = submit(fixture(),sample).state
+  const scheduled = state.collections.worshipRequests.find(row => row.departedPersonId === 'p129')!
+  const date = '2026-11-22'
+  Object.assign(scheduled, {status:'scheduled',scheduleDate:date})
+  state.collections.worshipRequests = [
+    scheduled, {...scheduled,id:'second'}, {...scheduled,id:'later',scheduleDate:'2026-11-29'},
+    {...scheduled,id:'cancelled',status:'cancelled'}, {...scheduled,id:'pending',status:'submitted'},
+    {...scheduled,id:'foreign',tenantId:'another'}, {...scheduled,id:'unlinked',departedPersonId:undefined},
+  ]
+  const office = demoContext('secretary')
+  const entries = read(state,'secretary').entries
+  const next = (source = entries) => scheduledVisits(state,office,date,source)
+  assert.equal(next().stops.length,1)
+  assert.deepEqual(next().stops[0].requests.map(row => row.id),[scheduled.id,'second'])
+  assert.deepEqual(next().unresolved.map(item => item.request.id),['unlinked'])
+  assert.equal(next([]).stops.length,0)
+  assert.equal(next([...entries,...entries]).stops.length,0)
+  assert.equal(scheduledVisits(state,demoContext('parishioner'),date,entries).stops.length,0)
+  const corrected = entries.map(entry => entry.grave ? {...entry,grave:{...entry.grave,plot:'27'}} : entry)
+  assert.notEqual(next().stops[0].key,next(corrected).stops[0].key)
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p009']
+  assert.equal(next().stops.length,0)
 })

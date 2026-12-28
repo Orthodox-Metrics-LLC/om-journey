@@ -47,3 +47,20 @@ export function currentDuties(summary: PortalSummary, events: ChmsRow[], zone: s
     return [{row, event}]
   }).sort((a,b) => Number(b.row.status === 'pending') - Number(a.row.status === 'pending') || a.row.date.localeCompare(b.row.date) || a.event.start.localeCompare(b.event.start))
 }
+
+// Keep the service calendar useful even when a busy Saturday has many activities.
+// Prefer one public worship event per day, then personal commitments. The full
+// schedule remains chronological. Do not infer a service from a recurrence rule.
+export function weekendEvents(upcoming: ChmsRow[], zone: string, days: string[], commitments: ChmsRow[]) {
+  const all = upcoming.filter(event => event.visibility === 'public' && event.status === 'published' &&
+    days.includes(eventSpan(event,zone).first)).sort((a,b) => Date.parse(a.start)-Date.parse(b.start))
+  const highlights = new Set<ChmsRow>()
+  const include = (event?:ChmsRow) => { if (event && highlights.size < 4) highlights.add(event) }
+  for (const day of days) include(all.find(event => event.type === 'liturgical' && eventSpan(event,zone).first === day))
+  for (const row of commitments) include(all.find(event => event.id === row.eventId && eventSpan(event,zone).first === row.date))
+  for (const day of days) {
+    if (![...highlights].some(event => day === eventSpan(event,zone).first)) include(all.find(event => eventSpan(event,zone).first === day))
+  }
+  for (const event of all) include(event)
+  return { all, featured:all.filter(event => highlights.has(event)) }
+}

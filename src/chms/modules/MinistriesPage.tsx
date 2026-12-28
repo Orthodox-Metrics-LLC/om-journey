@@ -6,7 +6,7 @@ import { AssignmentRecord } from '../ministries/AssignmentRecord'
 import { Coverage } from '../ministries/Coverage'
 import { mediumDate, ministryDesk, ministryTab, personName, teamPath } from '../ministries/desk'
 import { Planner } from '../ministries/Planner'
-import { Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
+import { ApplicationReview, Applications, Roster, Settings, TeamCatalog } from '../ministries/Team'
 import { ActionForm, Button, DownloadButton, go, Link, Notice, PageHeader, Panel } from '../ui'
 import { ministriesCsv } from './ministries'
 import '../ministries/desk.css'
@@ -32,6 +32,7 @@ function MinistryWorkspace({ path }: { path: string }) {
   if (groupId && !group) return <Notice title="Ministry unavailable" tone="warning">
     This team is outside your current parish view. <Link href="/ministries">View your ministries</Link>
   </Notice>
+  if (group && tab === 'applications' && id) return <ApplicationReview desk={desk} group={group} id={id}/>
   const groups = desk.groups
   const welcome = tab === 'welcome' && group && manager && !leader
   const assigned = group && tab === 'schedule' && desk.volunteers.some(row =>

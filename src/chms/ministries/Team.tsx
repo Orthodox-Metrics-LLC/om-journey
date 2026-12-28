@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { useChms } from '../api'
 import type { ChmsRow } from '../core'
-import { assignmentPath } from '../home/day'
+import { applicationPath, assignmentPath } from '../home/day'
 import { ActionForm, Button, Field, go, Link, Notice, Panel, StatusBadge, type FieldSpec } from '../ui'
 import { filterVolunteers, mediumDate, personName, teamPath, type MinistryDesk } from './desk'
 
@@ -163,6 +163,34 @@ function Application({ row, desk, onApproved }: { row: ChmsRow; desk: MinistryDe
     {desk.manager && row.status === 'approved' && desk.volunteers.some(v => v.ministryId === group.id && v.personId === row.personId && v.status === 'active') &&
       <Link href={teamPath(group.id) + '/schedule/' + row.personId}>Schedule this volunteer →</Link>}
   </article>
+}
+
+export function ApplicationReview({desk,group,id}:{desk:MinistryDesk;group:ChmsRow;id:string}) {
+  const applications = desk.applications.filter(row => row.ministryId === group.id)
+  const application = applications.find(row => row.id === id)
+  const pending = applications.filter(row => row.status === 'pending' && row.id !== id)
+  const url = teamPath(group.id) + '/applications'
+  if (!application || !desk.manager) return <Notice title="Application unavailable">
+    This review is outside your current ministry view. <Link href={url}>Open applications</Link>
+  </Notice>
+  const name = personName(desk.people.get(application.personId))
+  const next = pending[0]
+  return <div className="md-application-review">
+    <nav className="chms-breadcrumb" aria-label="Breadcrumb">
+      <Link href="/parish">Parish home</Link><span aria-hidden="true">/</span>
+      <Link href={url}>{group.name} applications</Link>
+    </nav>
+    <h1>{name}</h1>
+    <Panel title="Volunteer application">
+      {application.status === 'pending' && <p className="chms-intro">Approving adds this volunteer and their availability to the {group.name} roster.</p>}
+      <Application row={application} desk={desk}/>
+      <div className="md-line">
+        <Link href={url}>All applications</Link>
+        {next ? <Link href={applicationPath(next)}>Next to review · {personName(desk.people.get(next.personId))} →</Link> :
+          <Link href="/parish">Return to parish home</Link>}
+      </div>
+    </Panel>
+  </div>
 }
 
 export function Applications({ desk, group }: Props) {

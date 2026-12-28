@@ -6,7 +6,7 @@ Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional paris
 
 On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
 
-In My Parish, **This weekend** shows the next published public events on Saturday and Sunday in parish time. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
+In My Parish, **This weekend** shows public Saturday and Sunday events in parish time. On busy weekends it highlights worship and your personal commitments. Expand the list to see every public event. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
 
 ## Welcome a family
 
@@ -33,6 +33,8 @@ The parishioner role opens the personal home page. Try responding to the choir i
 ## Prepare for Sunday
 
 Open **Parish home** and follow a volunteer duty to the exact assignment. A roster manager can record a decline, choose eligible cover and follow the replacement to a separate confirmation. A recurring duty appears on its scheduled Sunday even when the original event belongs to a previous week.
+
+Open a volunteer application from Parish home to review just that applicant. After a decision you can open the next application for the ministry or schedule an approved volunteer.
 
 The Sunday plan separates the service schedule, team coverage and unconfirmed requests. The Sunday printout defaults to public events. Review the date and choose **Include private details** only when preparing an authorized internal copy. Pending services, private notes and contact information stay off the page. The printed team list contains names and needs staff handling.
 
@@ -63,6 +65,8 @@ Visit `/connections` from the sidebar. Clergy can review pending work in OM Reco
 As a priest, open the fictional example at `/remembrance/p043` in the running app. Review the proposed OM Records funeral reference. Only clergy can authorize this link. Compare a case that has no matched grave. ChMS must never guess a burial site. Select a suggested remembrance date, check the calendar and submit a memorial request. Clergy decide the actual service date. Print the visit sheet only for staff who need the included grave locations.
 
 For a memorial already submitted by a household, open its existing request in Faith & Worship. Staff may ask the family a question. It appears in My Parish separately from private staff notes. The reply returns to the office queue for review. Under Remembrance, choose the correct departed household member, check the date, names and any verified grave information, then explicitly confirm the connection. The family’s submitted names and service date remain unchanged. The family sees its question and status updates while the separate profile link and grave stay with staff.
+
+For a scheduled Sunday memorial, open **Prepare for Sunday**, select the service date and choose **Review cemetery visits**. Select the confirmed graves to include. Requests without a current household link or a confirmed placement stay in the review list. A corrected placement requires another review. The public Sunday printout omits this list.
 
 For a visit on foot, open the visit sheet and choose **Start visit**. Confirmed graves are grouped by section, row and plot. No route or grave is inferred. Staff can skip, mark, undo and review stops. Names without a confirmed grave stay on the sheet for review. **Hide names** covers the guide and directory. Returning to the app checks the source again before allowing a resume. A failed check keeps personal information hidden. Visit marks stay in the open dialog and disappear when closed. They never update OM Cemetery or household records.
 
