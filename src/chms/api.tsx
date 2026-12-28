@@ -168,6 +168,8 @@ function RoleProvider({ role, updateRole, children }: {
       // An invitation or roster change should not interrupt a visit or a print review.
       if (action === 'ministries.roster' || (action === 'ministries.update' && 'leaderPersonId' in payload) ||
           (action === 'ministries.reviewApplication' && payload.decision === 'approve')) notifyReferenceChange('team-refresh')
+      if (['events.register','events.checkIn','events.undoCheckIn','events.cancelRegistration',
+        'events.payRegistration','events.invite','events.setScope'].includes(action)) notifyReferenceChange('event-refresh')
       if (current && attempt === sequence.current && action !== 'operations.syncCatalog') setNotice(data.result.message)
       return data.result
     } catch (reason) {

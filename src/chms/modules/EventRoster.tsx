@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, ChmsError, DEMO_NOW, decimal, safeCsv, type ChmsRow } from '../core'
-import { Button, DownloadButton, Field, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
+import { Button, Field, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
+import { VerifiedDownload } from '../VerifiedDownload'
+import { useAccessRefresh } from '../useAccessRefresh'
 import { checkInOpen, clockText, dayText, eventSpan, matchesSearch } from './event-calendar'
 import { ARRIVAL_REVIEW_MESSAGE } from './events'
 import WalkInPicker, { type WalkIn } from './WalkInPicker'
@@ -214,6 +216,8 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
   const [onHold, hold] = useState<string[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
+  const acting = !!(pending || refreshing || cancel)
+  useAccessRefresh('event',true,acting)
   const needsReview = (row: ChmsRow) => row.requiresParticipantReview === true || onHold.includes(row.id)
   const search = useRef<HTMLInputElement>(null)
   const reviewCard = useRef<HTMLElement>(null)
@@ -314,7 +318,8 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
       r.count, r.status, decimal(r.feeCents), r.paymentStatus, needsReview(r) ? 'Review participants' : ''])])
   return <Panel className={desk ? "ev-roster ev-desk" : "ev-roster"} title={desk ? 'Welcome desk' : manager ? 'Guest list' : 'Your family registrations'}
     action={desk ? openRegistration && <Button tone="secondary" onClick={onRegister}>Register walk-in</Button> :
-      <DownloadButton filename={`${event.id}-registrations.csv`} content={exportRoster}>Export authorized roster</DownloadButton>}>
+      <VerifiedDownload scope="event" filename={`${event.id}-registrations.csv`} content={exportRoster} disabled={acting}
+        view={JSON.stringify([query,status,highlight,onHold])}>Export authorized roster</VerifiedDownload>}>
     {desk && <>
       <div className="ev-tally"><span><strong>{event.checkedIn}</strong> of {event.occupied} checked in</span><span>{remaining} to arrive</span></div>
       <progress value={event.checkedIn} max={event.occupied || 1} aria-label="Check-in progress" />
