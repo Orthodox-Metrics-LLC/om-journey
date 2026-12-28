@@ -18,7 +18,8 @@ try {
   browser = await chromium.launch({ headless:true, ...(executablePath ? {executablePath} : {channel:process.env.CHMS_TEST_BROWSER || 'chrome'}) })
   const errors = []
   const open = async (role, route, width) => {
-    const page = await browser.newPage({viewport:{width,height:840}, timezoneId:'America/Los_Angeles', reducedMotion:'reduce'})
+    const context = await browser.newContext({viewport:{width,height:840}, timezoneId:'America/Los_Angeles', reducedMotion:'reduce'})
+    const page = await context.newPage()
     page.setDefaultTimeout(20000)
     page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(value => sessionStorage.setItem('omj-chms-demo-role', value), role)
@@ -113,6 +114,36 @@ try {
   await page.locator('[data-plan=e014]').waitFor()
   await page.goBack()
   await party.waitFor()
+  // A second visible window can release seats without this plan ever
+  // receiving a visibility change. Keep the most recent keyboard position.
+  const other = await page.context().newPage()
+  other.on('pageerror', error => errors.push(error.message))
+  await other.addInitScript(() => sessionStorage.setItem('omj-chms-demo-role','parishioner'))
+  await other.goto(base+'/my-parish/events')
+  const registration = other.locator('[data-plan=e014] .member-booking')
+  await button(registration,'Cancel booking').click()
+  await duty.focus()
+  const rechecked = page.waitForResponse(response => response.url().endsWith('/api/chms/state'))
+  await button(registration,'Yes, cancel booking').click()
+  await rechecked
+  await party.waitFor({state:'detached'})
+  await duty.getByText('Serving').waitFor()
+  assert.equal(await party.count(),0)
+  assert.ok(await duty.evaluate(node => document.activeElement === node))
+  // A roster change also invalidates private dates. If access cannot be
+  // rechecked, cover the schedule until the member returns and verifies it.
+  await page.route('**/api/chms/state',route => route.abort('failed'),{times:1})
+  await other.evaluate(() => {
+    const channel = new BroadcastChannel('om-journey:reference-changed')
+    channel.postMessage('team-refresh')
+    channel.close()
+  })
+  await btn('Try again').waitFor()
+  assert.equal(await plan.count(),0)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await plan.waitFor()
+  assert.equal(await party.count(),0)
+  await other.close()
   assert.deepEqual(errors,[])
   console.log('PASS Sunday rooms, duties, household registration, return focus, private reload, phone, desktop, timezone and print')
 } finally {

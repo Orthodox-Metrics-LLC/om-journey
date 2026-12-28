@@ -1,29 +1,33 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { comingSunday, human } from '../home/day'
 import { clockText, dayText } from '../modules/event-calendar'
 import { portalSummary } from '../modules/portal'
-import { referenceChannel } from '../reference-channel'
+import { watchAccess } from '../useAccessRefresh'
 import { Button, Link, Notice } from '../ui'
 import { MemberEventLink, MemberNavigationLink, useEventReturn } from './EventBreadcrumb'
 import { between, sundayItinerary } from './sunday'
 import './sunday.css'
 
+type Place = { link?:string; height:number }
+
 // Keep household names off the landing page. A return to this tab verifies
 // the current family before showing the plan again.
 export default function MemberSunday() {
   const {checkWork} = useChms()
+  const [place,remember] = useState<Place>()
   const [retry,attempt] = useState(0)
   const [status,update] = useState<'waiting'|'unavailable'|'ready'>('waiting')
   useEffect(() => {
     let active:AbortController | undefined
-    let channel:BroadcastChannel | undefined
     let timer:number
     const hide = () => {
       window.clearTimeout(timer)
       active?.abort()
       active = undefined
+      const plan = document.querySelector<HTMLElement>('.sunday-schedule')
+      if (plan) remember({link:plan.querySelector<HTMLAnchorElement>('a:focus')?.href, height:plan.offsetHeight})
       update('waiting')
     }
     const load = () => {
@@ -36,29 +40,22 @@ export default function MemberSunday() {
       }).catch(() => { if (!reader.signal.aborted) update('unavailable') })
         .finally(() => { if (active === reader) window.clearTimeout(timer) })
     }
-    try {
-      channel = new BroadcastChannel(referenceChannel)
-      channel.onmessage = event => { if (event.data === 'refresh') load() }
-    } catch { /* Visibility and entry checks are independent of tab messaging. */ }
-    document.addEventListener('visibilitychange',load)
+    const stop = watchAccess('event',load)
     window.addEventListener('pagehide',hide)
-    window.addEventListener('pageshow',load)
     load()
     return () => {
       window.clearTimeout(timer)
       active?.abort()
-      channel?.close()
-      document.removeEventListener('visibilitychange',load)
+      stop()
       window.removeEventListener('pagehide',hide)
-      window.removeEventListener('pageshow',load)
     }
   },[checkWork,retry])
-  if (status === 'waiting') return <p role="status">Checking your Sunday plans…</p>
+  if (status === 'waiting') return <p role="status" style={{minHeight:place?.height}}>Checking your Sunday plans…</p>
   if (status === 'unavailable') return <Notice tone="warning" title="Your plan is hidden"
     action={<Button tone="secondary" onClick={() => attempt(n => n+1)}>Try again</Button>}>
     We couldn’t verify your family’s current schedule. Reconnect and try again.
   </Notice>
-  return <Itinerary/>
+  return <Itinerary place={place}/>
 }
 
 function Belfry() {
@@ -85,7 +82,7 @@ function Belfry() {
   </svg>
 }
 
-function Itinerary() {
+function Itinerary({place}:{place?:Place}) {
   const {state,context} = useChms()
   const summary = portalSummary(state,context)
   const sunday = comingSunday()
@@ -95,7 +92,15 @@ function Itinerary() {
     .formatToParts(new Date(stops[0]?.start ?? sunday+'T12:00Z')).find(part => part.type === 'timeZoneName')?.value
   const invitations = stops.flatMap(stop => stop.duties).concat(unscheduled.map(item => item.duty))
     .filter(duty => duty.status === 'pending')
-  useEventReturn()
+  // Restore the original route on arrival only. After a refresh, keep
+  // keyboard users at the link they were reading if it still exists.
+  useEventReturn(!place)
+  useLayoutEffect(() => {
+    if (!place?.link || document.activeElement !== document.body) return
+    const links = document.querySelectorAll<HTMLAnchorElement>('.sunday-schedule a')
+    const target = Array.from(links).find(node => node.href === place.link)
+    target?.focus({preventScroll:true})
+  },[place])
   const format = (when:string,day:string) => (day === sunday ? '' : dayText(day,{weekday:'short'})+' ')+clockText(when,zone)
   const label = (status:string) => status === 'accepted' ? 'Serving' : status === 'pending' ? 'Respond' : 'Cover requested'
   return <div className="sunday-schedule">

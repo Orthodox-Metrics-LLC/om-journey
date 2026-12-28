@@ -65,6 +65,13 @@ test('different family members can attend simultaneous activities without a conf
   const shiftOnly = family.registrations.find(item => item.eventId === worship.id)!
   shiftOnly.status = 'cancelled'
   assert.deepEqual(plan().stops.map(row => [...row.conflicts]),[['p009'],['p009']])
+  // Requesting cover does not release an accepted commitment. A pending
+  // invitation awaiting a substitute decision never became a commitment.
+  family.assignments[0].status = 'substitute_requested'
+  family.assignments[0].priorStatus = 'accepted'
+  assert.deepEqual(plan().stops.map(row => [...row.conflicts]),[['p009'],['p009']])
+  family.assignments[0].priorStatus = 'pending'
+  assert.ok(plan().stops.every(row => !row.conflicts.size))
   family.assignments[0].status = 'substituted'
   assert.ok(plan().stops.every(row => !row.conflicts.size))
 })

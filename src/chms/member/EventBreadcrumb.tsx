@@ -137,14 +137,14 @@ export function EventBreadcrumb({eventId,assignmentId}:{eventId:string;assignmen
   }}>← {backLabel(origin.path)}</a>
 }
 
-export function useEventReturn() {
+export function useEventReturn(restore = true) {
   const {refresh} = useChms()
   const [position] = useState(() => {
     const point = valid(origins.get(refresh)) ?? valid(plans.get(refresh))
     return point?.path === location.pathname ? point : undefined
   })
   useEffect(() => {
-    if (!position) return
+    if (!position || !restore) return
     // Let the shell finish restoring scroll first, including a lazy return.
     const frame = requestAnimationFrame(() => {
       const scope = position.agenda ? '.ev-calendar' : church(position.path) ? '.church-dates' : '.member-area'
@@ -169,6 +169,6 @@ export function useEventReturn() {
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [position])
+  }, [position,restore])
   return position
 }

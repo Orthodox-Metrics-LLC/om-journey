@@ -65,7 +65,8 @@ export function sundayItinerary(state:ChmsState,summary:PortalSummary,day=coming
       row.eventId === event.id && (!row.householdId || row.householdId === household.id))
     const duties = assignments.filter(row => row.eventId === event.id && row.date === first)
     const present = new Set<string>()
-    if (duties.some(row => row.status === 'accepted')) present.add(person.id)
+    if (duties.some(row => row.status === 'accepted' ||
+      (row.status === 'substitute_requested' && row.priorStatus === 'accepted'))) present.add(person.id)
     const groups:Stop['groups'] = []
     for (const party of parties) {
       const status = bookingState([party])
