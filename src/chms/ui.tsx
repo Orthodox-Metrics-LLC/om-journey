@@ -48,7 +48,12 @@ export function DataTable({ columns, rows, empty = 'No matching parish records.'
   return <div className="chms-table-wrap" data-density={compact ? 'compact' : 'comfortable'}>
     {rows.length > 0 && <div className="chms-table-toolbar">
       {page?.controls ?? <span>{rows.length.toLocaleString()} {rows.length === 1 ? 'record' : 'records'}{description && ' · ' + description}</span>}
-      <button type="button" className="chms-table-tool" aria-pressed={compact} onClick={() => setCompact(value => !value)}>Compact rows</button>
+      <button type="button" className="chms-table-tool" title="Compact rows" aria-pressed={compact} onClick={() => setCompact(value => !value)}>
+        <svg className="chms-table-density-icon" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M2 4h2m2 0h12M2 8h2m2 0h12M2 12h2m2 0h12M2 16h2m2 0h12"/>
+        </svg>
+        <span>Compact rows</span>
+      </button>
     </div>}
     <div className="chms-table-scroll" role="region" aria-label={`${label} table`} tabIndex={0}><table className="chms-table" id={id}><caption className="sr-only">{label}. Sortable columns have buttons in their headings.</caption><thead><tr>{columns.map(column => {
       const sortable = column.sortable !== false && (!!column.sortValue || rows.some(row => ['string', 'number', 'boolean'].includes(typeof row[column.key]))) && !['actions', 'action'].includes(column.key)

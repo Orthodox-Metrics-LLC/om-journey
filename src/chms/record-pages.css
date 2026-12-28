@@ -1,3 +1,4 @@
+.chms-table-density-icon { display: none; }
 /* Controls for the current result set stay within reach above longer lists. */
 .record-pages, .record-page-steps, .record-page-count {
   display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap;

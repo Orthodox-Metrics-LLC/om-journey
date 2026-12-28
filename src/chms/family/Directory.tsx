@@ -9,9 +9,12 @@ import { householdHints } from './profile-details'
 import { directoryHints } from './directory-hints'
 import { useDirectoryPages } from './DirectoryPages'
 import './family.css'
+import './directory-phone.css'
 
 type SelectPerson = (id: string, source: HTMLButtonElement) => void
 function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
+  const contact = row.status === 'deceased' ? '' : String(row.email || row.phone || '')
+  const at = contact.indexOf('@')
   return <div className="family-person-line">
     <Monogram firstName={row.firstName} lastName={row.lastName} photo={row.photoDataUrl} />
     <div>
@@ -20,7 +23,9 @@ function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
         {hint && <small className="family-profile-hint">{hint}</small>}
       </button>
       {row.ecclesiasticalName && row.ecclesiasticalName !== row.firstName && <small>Church name · {row.ecclesiasticalName}</small>}
-      <small className="family-mobile-contact">{row.status === 'deceased' ? 'Departed' : row.email || row.phone || row.status}</small>
+      {contact && <small className="family-mobile-contact">
+        {at > 0 ? <>{contact.slice(0, at)}<wbr />{contact.slice(at)}</> : contact}
+      </small>}
     </div>
   </div>
 }
@@ -53,12 +58,16 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
   return <Panel className="family-directory">
     <div className="family-search">
       <Field className="family-search-input" label="Search name, contact, ecclesiastical name or permitted custom field" type="search"
-        placeholder="Find a person, family, phone or Orthodox name" value={search} onChange={e => setSearch(e.target.value)} />
-      <Button tone="secondary" aria-expanded={more} onClick={() => setMore(!more)}
-        icon={<svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>}>Filters{active ? ' · ' + active : ''}</Button>
-      <details className="family-exports"><summary>Export</summary><div>{exports(filtered)}<small>Only people matching these filters are included.</small></div></details>
+        placeholder="Find people" value={search} onChange={e => setSearch(e.target.value)} />
+      <Button tone="secondary" title="Membership filters" aria-expanded={more} onClick={() => setMore(!more)}
+        icon={<svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>}><span className="family-filter-label">Filters</span>{active > 0 && <span className="family-filter-count">{active}</span>}</Button>
+      <details className="family-exports"><summary title="Export filtered people">
+        <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        <span>Export</span>
+      </summary><div>{exports(filtered)}<small>Only people matching these filters are included.</small></div></details>
     </div>
     {more && <div className="family-more">
+      <p>Find people by name, church name, household, phone, email, tag or a profile field you can see.</p>
       <Field kind="select" label="Membership status" value={status} options={[{ value: '', label: 'All statuses' }, ...options(PERSON_STATUSES)]} onChange={event => setStatus(event.target.value)} />
       <Field kind="select" label="Household" value={householdId} options={[{ value: '', label: 'All households' }, ...households.map(row => ({ value: row.id, label: nameOf(row) }))]} onChange={event => setHousehold(event.target.value)} />
       <Field kind="select" label="Tag" value={tag} options={[{ value: '', label: 'All tags' }, ...options(tags)]} onChange={event => setTag(event.target.value)} />
@@ -70,7 +79,7 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
           <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>{label}</button>)}
       </div>}
       {!filtered.length && <span className="omj-sr-only" role="status">No matching people</span>}
-      {(active > 0 || search) && <Button tone="quiet" size="sm" onClick={clear}>Clear filters</Button>}
+      {(active > 0 || search) && <><span aria-hidden="true" className="family-matches">{filtered.length.toLocaleString('en-US')} {filtered.length === 1 ? 'match' : 'matches'}</span><Button tone="quiet" size="sm" onClick={clear}>Clear filters</Button></>}
     </div>
     <DataTable rows={filtered} label="People" pageView={page} empty="No matches. Try part of a name or clear your filters." columns={[
       { key: 'firstName', label: 'Person', sortValue: nameOf, render: row => profile(row, select, hints.get(row.id)) },

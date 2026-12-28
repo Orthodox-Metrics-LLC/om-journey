@@ -44,11 +44,11 @@ export function useRecordPages(kind: string, total: number, filterKey: string, o
       </label>}
     </div>
     {pages > 1 && <div className="record-page-steps">
-      <button type="button" aria-disabled={current === 0} onClick={() => change(current - 1)}>Previous</button>
+      <button type="button" aria-disabled={current === 0} onClick={() => change(current - 1)}><span>Previous</span></button>
       <select aria-label={kind + ' page'} value={current} onChange={event => change(Number(event.target.value))}>
         {Array.from({ length: pages }, (_, index) => <option key={index} value={index}>{index + 1} / {pages}</option>)}
       </select>
-      <button type="button" aria-disabled={current === pages - 1} onClick={() => change(current + 1)}>Next</button>
+      <button type="button" aria-disabled={current === pages - 1} onClick={() => change(current + 1)}><span>Next</span></button>
     </div>}
   </nav>
   const footer = pages > 1 && <div className="record-pages record-page-bottom">
