@@ -46,6 +46,7 @@ a.member-summary:hover strong, .member-duty-link:hover strong { color:var(--pari
 .member-row, .member-letter > div, .member-cal-foot { justify-content:space-between; }
 .member-buttons { margin-top:8px; }
 .member-buttons .omj-button { min-height:44px; }
+.member-buttons > a[data-member-event] { display:inline-flex; align-items:center; min-height:44px; }
 .member-duty + .member-duty { margin-top:18px; border-top:1px solid var(--member-line); }
 .member-unread { padding:10px; border-radius:13px; background:var(--member-subtle); }
 .member-unread .member-emblem { background:var(--member-paper); }
