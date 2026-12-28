@@ -172,7 +172,7 @@
 .parish-coverage { font-size: 12px; font-weight: 500; }
 .parish-coverage progress { accent-color: var(--parish-link); flex: 1; min-width: 0; height: 12px; }
 .parish-time { min-width: 70px; font-weight: 600; font-size: 13px; color: var(--parish-gold); }
-.sunday-print-note { display: none; }
+.sunday-paper { display: none; }
 @media screen and (max-width: 1179px) {
   .parish-home .chms-panel { padding: 20px 18px 12px; }
   .parish-home .chms-dashboard-grid { gap: 16px; }
@@ -226,12 +226,13 @@
   .parish-home a:hover > svg, .parish-task:hover .parish-action svg { transform: translateX(2px); }
 }
 @media print {
-  body:has(.parish-sunday) :is(.chms-breadcrumb, .omj-button, .sunday-private, .chms-panel-heading a, .omj-notice, .context-strips, .parish-sunday svg) { display: none !important; }
-  .parish-sunday .chms-grid { display: block; }
-  .parish-sunday .chms-panel { padding: 10px 0; margin: 0; border: 0; break-inside: auto; }
-  .parish-sunday .chms-list-row { padding: 6px 0; min-height: 0; break-inside: avoid; }
-  .parish-sunday .parish-week-nav { justify-content: start; margin: 0; padding: 0; border: 0; }
-  .sunday-print-note { display: block; font-size: 11px; margin-top: 20px; }
+  .parish-sunday > :not(.sunday-paper) { display: none !important; }
+  .parish-sunday > .sunday-paper { display: block; color: #192c41; background: white; font-size: 11pt; }
+  .sunday-paper h2 { font: 22pt/1.2 Georgia,serif; margin: 6pt 0; }
+  .sunday-paper h3 { font: bold 13pt/1.3 Georgia,serif; margin: 15pt 0 4pt; break-after: avoid; }
+  .sunday-paper p { margin: 0; padding: 5pt 0; border-bottom: 1px solid #d9dfe4; break-inside: avoid; overflow-wrap: anywhere; }
+  .sunday-paper header { border-bottom: 2px solid #9b7c45; break-inside: avoid; }
+  .sunday-paper footer { margin-top: 15pt; font-size: 9pt; }
 }
 @media screen {
   .parish-shell .workspace-search-results strong { overflow-wrap: anywhere; }
@@ -267,11 +268,6 @@
   /* Operations prints only its financial summary. Release just the Sunday page. */
   .workspace > .chms-page:has(> .parish-sunday) { display: block !important; }
   .workspace > .chms-page:has(> .parish-sunday) > :not(.parish-sunday) { display: none !important; }
-  .parish-sunday .chms-list-row { color: #111; }
-  .parish-sunday h1 { font-size: 22pt; }
-  .parish-sunday .parish-week-nav h2 { font-size: 16pt; }
-  .parish-sunday .chms-panel-heading { margin-bottom: 4px; break-after: avoid; }
-  .parish-sunday .parish-coverage { margin: 0 0 4px; }
 }
 
 .chms-route-loading {

@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { can, DEMO_DATE, type ChmsRow } from '../core'
+import { lazy, Suspense, useState } from 'react'
+import { can, type ChmsRow } from '../core'
 import { useChms } from '../api'
-import { Button, Grid, Link, Panel, PersonName, StatusBadge, go } from '../ui'
+import { Button, Grid, Link, Notice, Panel, PersonName, StatusBadge, go } from '../ui'
+import { SundayPaper, useSundayPrint } from './SundayPaper'
 import { ChmsIcon } from '../ChmsApp'
 import { canPrepareWeek, issueSunday, weekPath } from '../communications/week'
 import { dayText, shiftDay } from '../modules/event-calendar'
@@ -30,7 +31,7 @@ function RequestList({ requests, approved = false }: { requests: ChmsRow[]; appr
 }
 
 export default function Sunday({ path }: { path: string }) {
-  const { state, context } = useChms()
+  const { state, context, busy } = useChms()
   const first = comingSunday()
   const match = path.match(/^\/parish\/sunday\/(\d{4}-\d{2}-\d{2})$/)?.[1]
   const day = issueSunday(match)
@@ -39,14 +40,7 @@ export default function Sunday({ path }: { path: string }) {
   const confirmed = team.filter(row => ['accepted', 'completed'].includes(row.status)).length
   const office = isOffice(context)
   const manager = can(context, 'ministries.manage')
-  const [details, includeDetails] = useState(false)
-  useEffect(() => {
-    const reset = () => includeDetails(false)
-    reset()
-    window.addEventListener('afterprint', reset)
-    return () => window.removeEventListener('afterprint', reset)
-  }, [day, context.actorId])
-  const privateClass = details ? '' : 'sunday-private'
+  const {details, includeDetails, checking, print, message, paper, sheet} = useSundayPrint(path)
   const date = dayText(day, {dateStyle:'full'})
   const week = (amount: number) => go('/parish/sunday/' + shiftDay(day, amount * 7))
   return <div className="parish-sunday">
@@ -55,15 +49,17 @@ export default function Sunday({ path }: { path: string }) {
       <div><h1>Prepare for Sunday</h1><p>{state.settings.parishName} · {zone.replaceAll('_', ' ')}</p></div>
       <div className="sunday-print-options sunday-private">
         {canPrepareWeek(context) && <Button tone="secondary" onClick={() => go(weekPath(day))}>Prepare bulletin</Button>}
-        <Button icon={<ChmsIcon name="print"/>} onClick={() => window.print()}>Print service plan</Button>
-        <label><input type="checkbox" checked={details} aria-describedby="sunday-print-scope"
+        <Button icon={<ChmsIcon name="print"/>} disabled={busy} aria-disabled={checking || undefined}
+          aria-describedby="sunday-print-scope" onClick={print}>{checking ? 'Checking plan…' : 'Print service plan'}</Button>
+        <label><input type="checkbox" disabled={checking} checked={details} aria-describedby="sunday-print-scope"
           onChange={event => includeDetails(event.target.checked)}/>Include private details</label>
       </div>
     </div>
     <p id="sunday-print-scope" className="chms-intro sunday-private">
-      {details ? <>{office || manager ? 'Staff' : 'Personal'} copy includes private events, {manager ? 'team names and responses' : 'your assignments'}{office && ' and confirmed requests with applicant names'}.</>
+      {details ? <>{office || manager || can(context, 'events.manage') ? 'Staff' : 'Personal'} copy includes private events, {manager ? 'team names and responses' : 'your assignments'}{office && ' and confirmed requests with applicant names'}.</>
         : 'The printed plan shows public events only. Private details stay off the page unless selected.'}
     </p>
+    {message && <Notice tone="warning">{message}</Notice>}
     <div className="parish-week-nav">
       <Button tone="secondary" aria-label="Previous Sunday" disabled={day === first} onClick={() => week(-1)}><ChmsIcon name="prev"/></Button>
       <h2 aria-live="polite">{date}</h2>
@@ -75,17 +71,15 @@ export default function Sunday({ path }: { path: string }) {
           {events.map(event => {
             const time = parishEventTime(event, zone)
             const restricted = event.visibility !== 'public'
-            return <Link className={'chms-list-row ' + (restricted ? privateClass : '')} key={event.id} href={'/events/' + event.id}>
+            return <Link className="chms-list-row" key={event.id} href={'/events/' + event.id}>
               {!time.overnight && <div className="parish-time">{time.start}</div>}
               <span><strong>{event.title}</strong><small>{restricted && 'Private · '}{human(event.type)} · {time.overnight ? time.label : 'ends ' + time.end}</small></span>
               <ChmsIcon name="next"/>
             </Link>
           })}
           {!events.length && <p>No published events are visible for this Sunday.</p>}
-          {!details && events.length > 0 && !events.some(event => event.visibility === 'public') &&
-            <p className="sunday-print-note">No public events for this Sunday.</p>}
         </Panel>
-        {office && <Panel title="Confirmed services" className={privateClass} action={<Link href="/remembrance">Remembrance</Link>}>
+        {office && <Panel title="Confirmed services" action={<Link href="/remembrance">Remembrance</Link>}>
           <RequestList requests={approved} approved/>
           {approved.some(row => row.type === 'memorial') && <VisitReview key={day} day={day}/>}
         </Panel>}
@@ -95,7 +89,7 @@ export default function Sunday({ path }: { path: string }) {
         </Panel>}
       </div>
       <div>
-        <Panel title={manager ? 'Service team' : 'Your assignments'} className={privateClass} action={<Link href="/ministries">Ministries</Link>}>
+        <Panel title={manager ? 'Service team' : 'Your assignments'} action={<Link href="/ministries">Ministries</Link>}>
           {team.length > 0 ? <>
             <div className="parish-coverage"><progress value={confirmed} max={team.length} aria-label="Confirmed service assignments"/><span>{confirmed} of {team.length} confirmed</span></div>
             {team.map(row => <Link className="chms-list-row" key={row.id} href={assignmentPath(row)}>
@@ -106,6 +100,9 @@ export default function Sunday({ path }: { path: string }) {
         </Panel>
       </div>
     </Grid>
-    <div className="sunday-print-note">{details ? office || manager ? 'Staff copy' : 'Personal copy' : 'Public events'} · Fictional parish data · As of {dayText(DEMO_DATE, { dateStyle: 'medium' })}</div>
+    <div className="sunday-paper" ref={paper} data-verified={sheet ? true : undefined}>
+      {sheet ? <SundayPaper day={day} privateCopy={sheet.privateCopy}/> :
+        <p>To print the latest Sunday plan, close this preview and choose <strong>Print service plan</strong>.</p>}
+    </div>
   </div>
 }

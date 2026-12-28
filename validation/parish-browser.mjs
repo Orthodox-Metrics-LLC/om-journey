@@ -27,6 +27,7 @@ try {
   const initialProjection = '**/api/chms/{state,command}'
   await page.route(initialProjection, async route => {
     const response = await route.fetch()
+    if (response.status() === 304) return route.fulfill({ response })
     const json = await response.json()
     const { events, worshipRequests } = json.state.collections
     const template = events.find(row => row.id === 'e001')
@@ -51,21 +52,37 @@ try {
   await button('Prepare for Sunday').click()
   await page.getByText('0 of 6 confirmed').waitFor()
   await page.getByText('Memorial', {exact: true}).waitFor()
-  await page.emulateMedia({ media: 'print' })
-  const printed = await page.locator('body').innerText()
+  await page.evaluate(() => {
+    window.serviceCopies = []
+    // A webview may return without ever firing afterprint.
+    window.print = () => window.serviceCopies.push(document.body.innerText)
+  })
+  const printCopy = async () => {
+    const before = await page.evaluate(() => window.serviceCopies.length)
+    await page.emulateMedia({ media: 'print' })
+    const native = await page.locator('body').innerText()
+    assert.match(native, /choose Print service plan/)
+    assert.doesNotMatch(native, /Divine Liturgy|Private meeting|Iris009|Clergy appointment|Service team/)
+    // Capture the actual print stylesheet at the instant window.print runs.
+    await page.locator('.sunday-print-options button').filter({hasText:'Print service plan'}).evaluate(node => node.click())
+    await page.waitForFunction(n => window.serviceCopies.length === n + 1, before)
+    const printed = await page.evaluate(() => window.serviceCopies.at(-1))
+    assert.equal(await page.locator('body').innerText(), native)
+    await page.emulateMedia({ media: 'screen' })
+    return printed
+  }
+  const printed = await printCopy()
   assert.match(printed, /Divine Liturgy/)
   assert.match(printed, /Sat, Nov 7 · 9:00 PM – Sun, Nov 8 · 6:00 AM/)
   assert.doesNotMatch(printed, /Private meeting|Clergy appointment|Iris009|Service team|Memorial|Awaiting confirmation|@|Demo role|202-555/)
-  await page.emulateMedia({ media: 'screen' })
   const details = page.getByLabel('Include private details')
   await details.check()
-  await page.emulateMedia({ media: 'print' })
-  const staff = await page.locator('body').innerText()
+  const staff = await printCopy()
   assert.match(staff, /Private meeting/)
   assert.match(staff, /Clergy appointment/)
   assert.match(staff, /Peter Iris009/)
   assert.doesNotMatch(staff, /Memorial|Awaiting confirmation|@|202-555/)
-  await page.emulateMedia({ media: 'screen' })
+  assert.ok(!await details.isChecked())
   await details.check()
   await button('Next Sunday').click()
   await page.unroute(initialProjection)
