@@ -5,8 +5,19 @@ export function unreadUpdates(run?:ChmsRow):ChmsRow[] {
   return (run?.notifications ?? []).filter((notice:ChmsRow) => notice.requesterUpdate === true && notice.read === false)
 }
 
+// A question already has a dedicated reply prompt. Submissions, local
+// receipts, triage notes and the original demo history never count as new decisions.
+export function serviceDecisions(row:ChmsRow):ChmsRow[] {
+  return (row.notifications ?? []).filter((notice:ChmsRow) =>
+    notice.serviceDecision === true && notice.read === false && notice.recipient === 'family')
+}
+
+export type Update = {
+  id:string; at:string; sent:string; correction:boolean; officeReply:boolean; service?:true
+}
+
 /** Group by request, without copying names, questions or answers to the home page. */
-export function requestUpdates(state:ChmsState,context:ChmsContext,summary:PortalSummary) {
+export function requestUpdates(state:ChmsState,context:ChmsContext,summary:PortalSummary):Update[] {
   if (state.tenantId !== context.tenantId) return []
   const runs = new Map(state.collections.workflowRuns.map(run => [run.id,run]))
   const corrections = summary.corrections.slice().reverse().filter(row => row.responseUnread === true &&
@@ -25,7 +36,11 @@ export function requestUpdates(state:ChmsState,context:ChmsContext,summary:Porta
       officeReply:row.formType === 'office-inquiry' && last.event === 'completed' && row.reviewDecision === 'answer',
     }] : []
   })
-  return [...corrections,...forms].sort((a,b) => b.at.localeCompare(a.at))
+  const services = summary.requests.slice().reverse().flatMap(row => {
+    if (row.tenantId !== context.tenantId || row.householdId !== context.householdId || row.canReply ||
+      !summary.family.some(person => person.id === row.personId && person.tenantId === context.tenantId)) return []
+    const last = serviceDecisions(row).at(-1)
+    return last ? [{id:row.id,at:String(last.at),sent:row.createdAt,correction:false,officeReply:false,service:true as const}] : []
+  })
+  return [...corrections,...forms,...services].sort((a,b) => b.at.localeCompare(a.at))
 }
-
-export type Update = ReturnType<typeof requestUpdates>[number]

@@ -80,9 +80,9 @@ export function memorialNames(value: unknown): string[] {
   return [...new Set(input.map(name => text(name, 'Name', true, 120)))]
 }
 function touch(row: ChmsRow) { row.updatedAt = DEMO_NOW }
-function notify(record: ChmsRow, context: ChmsContext, recipient: 'family' | 'queue' | 'priest', message: string) {
+function notify(record: ChmsRow, context: ChmsContext, recipient: 'family' | 'queue' | 'priest', message: string, serviceDecision = false) {
   const n = (record.notifications ?? []).length + 1
-  record.notifications = [...(record.notifications ?? []), { id: `${record.id}:notification:${n}`, at: DEMO_NOW, recipient, authorActorId: context.actorId, message, channel: 'local_in_app', readBy: [] }]
+  record.notifications = [...(record.notifications ?? []), { id: `${record.id}:notification:${n}`, at: DEMO_NOW, recipient, authorActorId: context.actorId, ...(serviceDecision && {serviceDecision:true}), message, channel: 'local_in_app', readBy: [] }]
 }
 // Every decision, question, answer and memorial connection appends to this
 // request's history. Reading a notice or editing another family does not.
@@ -108,6 +108,7 @@ function visibleNotifications(row: ChmsRow, context: ChmsContext, isFamily: bool
     notice.recipient === 'family' ? isFamily : notice.recipient === 'priest' ? context.role === 'priest' : queue(context)
   ).map((notice: ChmsRow) => ({
     id: notice.id, at: notice.at, recipient: notice.recipient, message: notice.message, channel: 'local_in_app',
+    ...(isFamily && notice.recipient === 'family' && notice.serviceDecision === true && {serviceDecision:true}),
     read: ownNotices.has(notice) || (notice.readBy ?? []).includes(context.actorId),
   }))
 }
@@ -380,7 +381,7 @@ export const orthodoxModule: DomainModule = {
       event(record, context, decision, from, notes)
       notify(record, context, 'family', early
         ? `The parish closed this request before ${record.scheduleDate}. It is no longer on your family plans. Contact the office about any separate appointment.`
-        : question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
+        : question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`, clergyDecisions.includes(decision))
       if (administrativeDecisions.includes(decision)) notify(record, context, 'priest', `Request ${record.id} ${record.status.replaceAll('_', ' ')}; ecclesiastical review remains with the priest.`)
       return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(state, record, context, householdAccess(state,context)(record)) }
     } },
@@ -393,7 +394,7 @@ export const orthodoxModule: DomainModule = {
       if (terminal.includes(record.status)) fail('This request is already closed.', 409)
       const notes = text(payload.notes, 'Cancellation reason', true, 1000), from = record.status
       record.status = 'cancelled'; event(record, context, 'cancel', from, notes)
-      notify(record, context, 'family', 'Request cancelled; prior history retained.'); notify(record, context, 'queue', `Request ${record.id} cancelled.`)
+      notify(record, context, 'family', 'Request cancelled; prior history retained.', true); notify(record, context, 'queue', `Request ${record.id} cancelled.`)
       return { message: 'Request cancelled; no external appointment was changed.', record: projectedRequest(state, record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.linkReference': { capability: 'worship.clergy', run(state, context, payload) {

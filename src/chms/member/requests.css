@@ -33,6 +33,14 @@
 .mr-family p { line-height:1.55; margin:6px 0 12px; }
 .mr-family summary::marker { color:var(--parish-link); }
 .mr-family[open] { padding-bottom:8px; }
+.mr-next-step { background:var(--member-subtle); padding:12px; border-radius:10px; margin-block:10px; }
+.mr-next-step p { margin:0; }
+.mr-next-step a { display:inline-flex; align-items:center; min-height:44px; }
+.mr-next-step small { display:block; color:var(--member-mute); line-height:1.5; }
+.mr-decision { margin-top:8px; }
+.mr-decision p:empty { margin:0; }
+.mr-decision button { min-height:44px; }
+@media print { .mr-decision,.mr-next-step { display:none; } }
 .mr-receipt a,.mr-family > a,.mr-submission a { display:inline-flex; align-items:center; min-height:44px; }
 .mr-submission .mr-excerpt { -webkit-line-clamp:2; -webkit-box-orient:vertical; display:-webkit-box; overflow:hidden; }
 .mr-submission .mr-update { font-size:14px; background:var(--member-subtle); white-space:pre-wrap; padding:12px; margin-top:10px; border-radius:10px; }

@@ -97,3 +97,53 @@ test('My plans follows actual event time and retains each separately booked part
   assert.deepEqual(groups[1].parties.map(item=>item.id),['r0','r3'])
   assert.deepEqual(bookings.map(row=>row.id),['r0','r1','r2','r3'])
 })
+
+test('new family decisions stay neutral and unread per request until the household member acknowledges each specific update', () => {
+  const priest = demoContext('priest')
+  let state = createState(CHMS_MODULES)
+  const id = 'wr-demo-007'
+  const run = (action:string,payload:Record<string,unknown>,context=priest) => {
+    const result = applyCommand(state,CHMS_MODULES,context,'orthodox.'+action,{id,...payload},'service-updates-'+state.revision)
+    state = result.state
+  }
+  const review = (decision:string,extra={}) => run('reviewRequest',{decision,notes:'PRIVATE-REVIEW',...extra,
+    expectedHistoryLength:state.collections.worshipRequests.find(row => row.id === id)!.history.length})
+  assert.deepEqual(updates(state),[])
+  review('triage')
+  assert.deepEqual(updates(state),[])
+  review('approve')
+  const first = updates(state)
+  assert.equal(first.length,1)
+  assert.equal(first[0].id,id)
+  assert.equal(first[0].service,true)
+  assert.doesNotMatch(JSON.stringify(first),/p009|h009|Iris|PRIVATE|approved|certificate|baptism|fictional/i)
+  assert.doesNotMatch(JSON.stringify(projectState(state,CHMS_MODULES,member).collections.worshipRequests),/PRIVATE-REVIEW/)
+  const decisions = () => projectState(state,CHMS_MODULES,member).collections.worshipRequests.find(row => row.id === id)!
+    .notifications.filter((notice:{serviceDecision?:boolean}) => notice.serviceDecision)
+  const firstNotice = decisions()[0].id
+  review('schedule',{scheduleDate:'2026-11-19'})
+  assert.equal(updates(state).length,1)
+  assert.equal(decisions().length,2)
+  const read = (notificationId:string) => run('readNotification',{notificationId,collection:'worshipRequests'},member)
+  read(firstNotice)
+  assert.equal(updates(state).length,1)
+  const changed = structuredClone(state)
+  changed.collections.people.find(person => person.id === member.personId)!.householdId = 'h010'
+  assert.equal(projectState(changed,CHMS_MODULES,member).collections.worshipRequests.some(row => row.id === id),false)
+  read(decisions()[1].id)
+  assert.deepEqual(updates(state),[])
+  assert.equal(updates(state,{...member,actorId:'other-family-account'}).length,1)
+})
+
+test('family questions have one reply prompt, own withdrawals have none, and a priest cancellation or rejection gives one update', () => {
+  const id = 'wr-demo-007'
+  function change(action:string,fields:Record<string,unknown>,context=demoContext('priest')) {
+    const state = createState(CHMS_MODULES)
+    const result = applyCommand(state,CHMS_MODULES,context,'orthodox.'+action,{id,expectedHistoryLength:1,notes:'Private review',...fields},'decision-test')
+    return updates(result.state).map(item => item.id)
+  }
+  assert.deepEqual(change('reviewRequest',{decision:'request_information',question:'Which spelling?'}),[])
+  assert.deepEqual(change('cancelRequest',{},member),[])
+  assert.deepEqual(change('cancelRequest',{}),[id])
+  assert.deepEqual(change('reviewRequest',{decision:'reject'}),[id])
+})

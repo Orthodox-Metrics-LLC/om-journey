@@ -9,6 +9,11 @@ const queues = new Set([
   '/parish','/forms','/orthodox','/orthodox/requests','/communications','/communications/inbox',
   '/people/follow-ups','/people/corrections','/my-parish/inbox','/connections',
 ])
+// While someone types a family reply, even an earlier in-flight response
+// must wait. Interrupted submissions have a separate, explicit recovery check.
+const ready = () => !document.querySelector('.member-area [data-decision-open=true], [data-service-recovery]')
+const blockers = 'dialog[open], .member-area [data-decision-open=true], .member-area form:not(.family-reply-form), [data-service-recovery]'
+
 type Update = { check:()=>void; checking:boolean; stale:boolean; confirmed:boolean }
 const Queue = createContext<Update|null>(null)
 
@@ -32,21 +37,21 @@ function useWorkSignal(path:string,enabled:boolean) {
     let deadline:number | undefined
     const check = () => {
       if (document.hidden || window.location.pathname !== path) return
-      const blocker = document.querySelector('dialog[open], .member-area [data-decision-open=true], .member-area form')
+      const blocker = document.querySelector(blockers)
       if (blocker) {
         // Recheck only when the blocking control closes. A cancelled reply
         // still returns to the invitation that opened it.
         paused ??= new MutationObserver(() => {
-          if (blocker.isConnected && blocker.matches('dialog[open], [data-decision-open=true], form')) return
+          if (blocker.isConnected && blocker.matches(blockers)) return
           paused?.disconnect()
           paused = undefined
           check()
         })
-        paused.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-decision-open']})
+        paused.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-decision-open','data-service-recovery']})
         return
       }
       deadline = window.setTimeout(() => controller.abort(),15000)
-      void checkWork(controller.signal).then(result => {
+      void checkWork(controller.signal,false,ready).then(result => {
         if (!controller.signal.aborted && result !== 'superseded') seen.current = version
       }).catch(() => {
         // Leave the existing offline notice, manual retry and periodic
@@ -65,7 +70,8 @@ function useWorkSignal(path:string,enabled:boolean) {
 
 export function WorkUpdates({path,children}:{path:string;children:ReactNode}) {
   const {role,checkWork,busy} = useChms()
-  const watch = queues.has(path) && !(path === '/parish' && role === 'parishioner')
+  const family = path === '/my-parish/requests' || /^\/my-parish\/requests\/family\/[^/]+$/.test(path)
+  const watch = family || queues.has(path) && !(path === '/parish' && role === 'parishioner')
   useWorkSignal(path,watch || path === '/my-parish' || path === '/parish')
   const manual = useRef<()=>void>(() => {})
   const [status,show] = useState<'idle'|'checking'|'confirmed'|'stale'>('idle')
@@ -76,7 +82,7 @@ export function WorkUpdates({path,children}:{path:string;children:ReactNode}) {
     let pending:AbortController | undefined
     let quiet = 0
     const check = async (requested=false,entering=false) => {
-      if (pending || document.hidden || window.location.pathname !== path) return
+      if (pending || document.hidden || window.location.pathname !== path || !ready()) return
       const controller = new AbortController()
       pending = controller
       const timer = window.setTimeout(() => controller.abort(),15000)
@@ -85,7 +91,7 @@ export function WorkUpdates({path,children}:{path:string;children:ReactNode}) {
         show('checking')
       }
       try {
-        const result = await checkWork(controller.signal,entering)
+        const result = await checkWork(controller.signal,entering,ready)
         if (pending !== controller) return
         if (controller.signal.aborted) show('stale')
         else if (result === 'superseded') show(st => st === 'checking' ? 'idle' : st)

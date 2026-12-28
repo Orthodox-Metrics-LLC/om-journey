@@ -51,7 +51,7 @@ function ReplyEditor({ id, questionId, onSaved }: { id: string; questionId: stri
     }
   }
 
-  return <form className="family-reply-form" onSubmit={event => { event.preventDefault(); void submit() }} aria-busy={saving}>
+  return <form className="family-reply-form" data-decision-open={dirty || saving} onSubmit={event => { event.preventDefault(); void submit() }} aria-busy={saving}>
     <label htmlFor={inputId}>Your reply</label>
     <p id={inputId + '-privacy'}>Your household and parish reviewers can read this. Use fictional details and leave out confidential information.</p>
     <textarea id={inputId} rows={3} maxLength={limit} required autoComplete="off" disabled={saving}

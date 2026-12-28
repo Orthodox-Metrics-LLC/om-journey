@@ -34,9 +34,9 @@ export function ServiceReturn({ children }: { children: ReactNode }) {
     return () => cancelAnimationFrame(frame)
   }, [status])
   if (status === 'ready') return children
-  if (status === 'checking') return <p role="status">Checking your family requests…</p>
+  if (status === 'checking') return <p role="status" data-service-recovery>Checking your family requests…</p>
   return <>
-    <div ref={feedback} tabIndex={-1}>
+    <div ref={feedback} tabIndex={-1} data-service-recovery={status === 'offline' || undefined}>
       {status === 'offline' ? <Notice tone="warning" action={<Button tone="secondary"
         onClick={() => setStatus('checking')}>Refresh family requests</Button>}>
         We couldn’t check whether your request was saved. Reconnect and refresh before submitting again.

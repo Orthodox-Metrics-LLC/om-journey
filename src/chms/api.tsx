@@ -14,7 +14,7 @@ export interface ChmsApi {
   notice: string
   command: (action: string, payload: Record<string, any>, commandId?: string) => Promise<CommandResult>
   refresh: () => Promise<void>
-  checkWork: (signal:AbortSignal, entering?:boolean) => Promise<'current' | 'changed' | 'superseded'>
+  checkWork: (signal:AbortSignal, entering?:boolean, ready?:()=>boolean) => Promise<'current' | 'changed' | 'superseded'>
   setRole: (role: ChmsRole) => void
   clearNotice: () => void
 }
@@ -166,13 +166,13 @@ function RoleProvider({ role, updateRole, children }: {
 
   // A quiet queue check must never acknowledge, mask or overwrite an
   // in-flight command, manual refresh, receipt or error from the operator.
-  const checkWork = useCallback<ChmsApi['checkWork']>(async (signal, entering) => {
+  const checkWork = useCallback<ChmsApi['checkWork']>(async (signal, entering, ready) => {
     const boot = firstRead.current
     firstRead.current = null
     if (entering && boot?.path === window.location.pathname && performance.now()-boot.at < 2000) return 'current'
     const version = sequence.current
     const active = () => !signal.aborted && !lifetime.current?.signal.aborted &&
-      !pending.current && version === sequence.current
+      !pending.current && version === sequence.current && (!ready || ready())
     if (!active()) return 'superseded'
     const before = latest.current
     const tag = viewTag.current

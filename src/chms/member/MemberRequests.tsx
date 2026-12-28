@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { can, type ChmsRow } from '../core'
-import { Grid, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
+import { Button, Grid, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
 import { MemberNavigationLink } from './EventBreadcrumb'
 import ServiceRequest from './ServiceRequest'
 import { ServiceReturn } from './ServiceReturn'
@@ -10,7 +10,7 @@ import { formatParishDate } from '../../domain/dates'
 import MemberForms from './MemberForms'
 import { privateIntake } from '../intake/privacy'
 import { dateForForm, dateForService } from './request-history'
-import { requestUpdates } from './updates'
+import { requestUpdates, serviceDecisions } from './updates'
 import { welcomeHint } from './welcome-forms'
 import { RequestUpdates } from './RequestUpdates'
 import './requests.css'
@@ -22,8 +22,45 @@ import '../worship/review.css'
 
 const requestClosed = (row:ChmsRow) => ['completed','rejected','cancelled'].includes(row.status)
 
+// Acknowledge the decisions this family actually opened. If a second
+// decision arrives during a save, it still has its own unread notice.
+function ServiceDecisions({row,unread}:{row:ChmsRow;unread:ChmsRow[]}) {
+  const {command,busy,clearNotice} = useChms()
+  const [result,show] = useState<'read'|'failed'|'saving'|'draft'>()
+  const status = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (result === 'read' || result === 'failed' || result === 'draft') status.current?.focus({preventScroll:true})
+  },[result])
+  async function mark() {
+    if (busy || result === 'saving') return
+    if (document.querySelector('.family-reply-form[data-decision-open=true]')) {
+      show('draft')
+      return
+    }
+    show('saving')
+    try {
+      for (const note of unread) {
+        await command('orthodox.readNotification',{collection:'worshipRequests',id:row.id,notificationId:note.id})
+        clearNotice()
+      }
+      show('read')
+    } catch { show('failed') }
+  }
+  if (!unread.length && !result) return null
+  return <div className="mr-decision">
+    {unread.length > 0 && <Button tone="secondary" disabled={busy} busy={result === 'saving'} onClick={() => void mark()}>
+      Mark {unread.length === 1 ? 'update' : 'updates'} read
+    </Button>}
+    <p role="status" ref={status} tabIndex={-1}>{result === 'draft' ? 'Finish your draft reply before marking updates read.' :
+      result === 'failed' ? 'Couldn’t mark this update read. Check your connection and try again.' :
+      result === 'read' ? unread.length ? 'Another update arrived. Check the new status above.' : 'Updates marked as read.' : null}</p>
+  </div>
+}
+
 function FamilyRequest({ row, applicant, selected }: { row:ChmsRow; applicant:string; selected:boolean }) {
   const detail = useRef<HTMLDetailsElement>(null)
+  const unread = serviceDecisions(row)
+  const declined = row.status === 'rejected'
   const notices:ChmsRow[] = (row.notifications ?? []).filter((note:ChmsRow) =>
     (!note.recipient || note.recipient === 'family') &&
     !(row.correspondence?.length && note.message === 'The parish has a question. Open this request to reply.'))
@@ -35,19 +72,24 @@ function FamilyRequest({ row, applicant, selected }: { row:ChmsRow; applicant:st
   }, [selected])
   return <details ref={detail} className="member-history mr-family">
     <summary>
-      <strong>{human(row.type)}</strong><StatusBadge value={row.status}/>
-      {row.canReply && <span className="member-question">Reply needed</span>}
+      <strong>{human(row.type)}</strong><StatusBadge value={row.status} label={declined ? 'Not approved' : undefined}/>
+      {row.canReply ? <span className="member-question">Reply needed</span> : unread.length > 0 && <span className="member-question">New update</span>}
       <small>{[applicant, dateForService(row)].filter(Boolean).join(' · ')}</small>
     </summary>
     {row.names?.length > 0 && <p>{row.names.join(', ')}</p>}
     <small>Request {row.id}</small>
     {row.notes && <p className="member-submitted-note"><strong>Request details</strong>{row.notes}</p>}
     <FamilyReply request={row}/>
-    {!!notices.length && <p>{notices.at(-1)?.message}</p>}
+    {declined ? <div className="mr-next-step">
+      <p>The parish couldn’t approve this request. You can ask the office about another option.</p>
+      <Link href="/my-parish/requests/contact">Ask about next steps →</Link>
+      <small>You choose what to share. The question opens blank.</small>
+    </div> : !!notices.length && <p>{notices.at(-1)?.message}</p>}
     {notices.length > 1 && <details>
       <summary>Earlier updates</summary>
       {notices.slice(0,-1).map(note => <p key={note.id}>{note.message}</p>)}
     </details>}
+    <ServiceDecisions row={row} unread={unread}/>
     <div className="member-request-links">
       {row.status === 'scheduled' && <MemberNavigationLink href="/my-parish/events">View my plans →</MemberNavigationLink>}
       {!requestClosed(row) && <Link href={'/my-parish/requests/withdraw/'+encodeURIComponent(row.id)}>Withdraw request</Link>}

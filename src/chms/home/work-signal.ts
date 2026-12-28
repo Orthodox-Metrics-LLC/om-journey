@@ -1,7 +1,7 @@
 // Only decisions and handoffs that affect the parish or family inbox warrant
 // a check. No details of the action or its author leave the sending window.
 const updates = new Set([
-  'orthodox.submitRequest','orthodox.reviewRequest','orthodox.replyRequest','orthodox.cancelRequest',
+  'orthodox.readNotification','orthodox.submitRequest','orthodox.reviewRequest','orthodox.replyRequest','orthodox.cancelRequest',
   'workflows.submit','workflows.assign','workflows.review','workflows.note','workflows.complete','workflows.cancel',
   'people.requestCorrection','people.reviewCorrection','people.welcomeHousehold','people.updateWelcomeTask',
   'ministries.apply','ministries.reviewApplication','ministries.assign','ministries.respond',
