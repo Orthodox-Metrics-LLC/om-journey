@@ -158,7 +158,7 @@
 .family-person-line .family-mobile-contact { display: none; }
 .family-directory .chms-identity span:first-child { color: var(--family-ink); font-size: 13px; }
 .family-directory .chms-table-wrap[data-density=compact] .family-monogram { width: 27px; height: 27px; font-size: 10px; }
-.family-directory .chms-table-wrap[data-density=compact] .family-person-line small { display: none; }
+.family-directory .chms-table-wrap[data-density=compact] .family-person-line small:not(.family-profile-hint) { display: none; }
 .family-households .chms-intro { padding: 12px 0; }
 .family-homes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%),1fr)); gap: 16px; }
 .family-homes > section { padding: 19px; border: 1px solid var(--family-border); border-radius: 12px; }

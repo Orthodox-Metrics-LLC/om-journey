@@ -78,7 +78,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const all = [...pages, ...records]
   const matches = all.slice(0, limit)
   const leaders = pages.length ? pages : records
-  const needsChoice = !normalized || (leaders.length > 1 &&
+  const exactRecord = records.length > 0 && searchRank(records[0].label, normalized) === 0
+  const needsChoice = !normalized || (pages.length > 0 && exactRecord) || (leaders.length > 1 &&
     searchRank(leaders[0].label, normalized) === searchRank(leaders[1].label, normalized))
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -194,7 +195,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
         </ul>
         {matches.length === 0 && <div className="chms-empty-state"><strong>No matching workspace</strong><p>Try another name or a shorter search.</p></div>}
       </div>
-      <div className="workspace-search-footer"><span aria-live="polite">{all.length} results</span>
+      <div className="workspace-search-footer"><span aria-live="polite">{all.length} {all.length === 1 ? 'result' : 'results'}</span>
         <span>{normalized && needsChoice ? 'Choose a match with ↑ ↓' : '↑ ↓ to move · Enter to open'} · Esc to close</span></div>
     </dialog>
   </>

@@ -1,5 +1,6 @@
 import { can, type ChmsContext, type ChmsState } from '../core'
 import { activityTerms } from '../ministries/activities'
+import { directoryHints } from '../family/directory-hints'
 import { familySearch } from '../family/welcome'
 import { checkInOpen, eventSpan } from '../modules/event-calendar'
 import { isOffice, personLabel, shortDate, upcomingEvents } from './day'
@@ -38,10 +39,54 @@ export function matchesWorkspace(item: { path: string; label: string; group: str
   return words(query).every(word => phrase.includes(word) || extra.some(term => term.startsWith(word)))
 }
 
+// Match whole requests, not fragments of a parishioner's name or an event
+// title. Each shortcut opens an existing screen and never submits anything.
+function officeShortcut(query: string): (Result & { capability: string }) | undefined {
+  const request = words(query).filter(word => !['a', 'an', 'the'].includes(word)).join(' ')
+  if (/^(?:new|create|schedule|plan|add) (?:new )?(?:parish )?event$/.test(request)) {
+    return { capability: 'events.manage', path: '/events/new', label: 'Create event', group: 'Parish calendar', symbol: 'calendar' }
+  }
+  if (/^(?:add|new|create|register|welcome) (?:new )?(?:family|household|member|person|parishioner|visitor|someone|profile)$/.test(request)) {
+    return { capability: 'people.manage', path: '/people/welcome', label: 'Welcome a family', group: 'Register one person or a household', symbol: 'family' }
+  }
+  if (request === 'import' || request === 'merge'
+    || /^(?:(?:upload|import) )?(?:csv|excel|spreadsheet)$/.test(request)
+    || /^(?:(?:merge|find|review) )?(?:duplicates?|duplicate (?:profiles|people))$/.test(request)
+    || /^(?:import|upload|merge) (?:people|members|profiles|contacts|families)$/.test(request)) {
+    return { capability: 'people.manage', path: '/people/import', label: 'Import & merge', group: 'Review people and duplicates', symbol: 'people' }
+  }
+  if (/^(?:review )?(?:profile |member |contact )?corrections?$/.test(request)) {
+    return { capability: 'people.manage', path: '/people/corrections', label: 'Profile corrections', group: 'Review requested changes', symbol: 'people' }
+  }
+  if (/^(?:family directory|households?|find (?:family|household))$/.test(request)) {
+    return { capability: 'people.directory', path: '/people/households', label: 'Households', group: 'Find a family', symbol: 'family' }
+  }
+  if (/^(?:change|update|edit) (?:address|email|phone|contact details)$/.test(request)) {
+    return { capability: 'people.manage', path: '/people', label: 'Find a person', group: 'Open a profile to edit contact details', symbol: 'people' }
+  }
+  if (/^(?:(?:parish |member |people )?directory|address book|contacts?|person|find (?:person|member|parishioner))$/.test(request)) {
+    return { capability: 'people.directory', path: '/people', label: 'People & Households', group: 'Search the directory', symbol: 'people' }
+  }
+  if (/^(?:email|(?:new|compose|draft|write) (?:email|message))$/.test(request)) {
+    return { capability: 'communications.manage', path: '/communications/compose', label: 'Compose a message', group: 'Communications · Start a draft', symbol: 'message' }
+  }
+  if (request === 'today') {
+    return { capability: 'portal.self', path: '/parish', label: 'Parish home', group: 'Today at the parish', symbol: 'home' }
+  }
+  if (/^(?:church dates|(?:church|liturgical|orthodox) calendar|feasts?|fasts?)$/.test(request)) {
+    return { capability: 'worship.read', path: '/orthodox/calendar', label: 'Church dates', group: 'Feasts & fasts', symbol: 'calendar' }
+  }
+}
+
 // Offer direct actions only while searching. No applicant, donor, or private
 // request data is indexed to provide these shortcuts.
 export function workspaceActions(state: ChmsState, context: ChmsContext, query: string): Result[] {
   if (state.tenantId !== context.tenantId || familySearch(query).length < 2 || context.role === 'parishioner') return []
+  const shortcut = officeShortcut(query)
+  if (shortcut) {
+    const { capability, ...destination } = shortcut
+    return can(context, capability) ? [destination] : []
+  }
   const actions: Result[] = []
   // A title-only search should still open the event details, not its desk.
   if (can(context, 'events.manage') && words(query).some(word => /^(?:che|att|arr)/.test(word))) {
@@ -105,11 +150,14 @@ export function searchParish(state: ChmsState, context: ChmsContext, query: stri
     if (local(group) && group.status === 'active') rows.push({ symbol: 'ministries', label: group.name, group: 'Ministry', path: '/ministries/' + group.id, terms: activityTerms(group) })
   }
   const tokens = search.split(' ')
+  // For "new event", "New Year" plus its category "Event" is not a match.
+  // Keep real title and name matches even when they coincide with an action.
+  const byName = Boolean(officeShortcut(search))
   const matches = rows.filter(item => {
-    const title = familySearch(item.label + ' ' + (item.terms ?? '') + ' ' + item.group)
+    const title = familySearch(item.label + ' ' + (item.terms ?? '') + (byName ? '' : ' ' + item.group))
     return tokens.every(token => title.includes(token))
   }).sort((a, b) => searchRank(a.label, search) - searchRank(b.label, search))
-  // Distinguish identical permitted names without adding ages, relationships or contact details.
+  // Add distinctions after matching so they cannot be used as search terms.
   const profiles = new Map<string, Result[]>()
   for (const item of matches) {
     if (item.symbol !== 'people') continue
@@ -117,8 +165,14 @@ export function searchParish(state: ChmsState, context: ChmsContext, query: stri
     if (!profiles.has(key)) profiles.set(key, [])
     profiles.get(key)!.push(item)
   }
+  let hints: Map<string, string> | undefined
   for (const group of profiles.values()) {
-    if (group.length > 1) group.forEach((item, index) => { item.group += ' · Profile ' + (index + 1) + ' of ' + group.length })
+    if (group.length < 2) continue
+    hints ??= directoryHints(state, context)
+    for (const [index, item] of group.entries()) {
+      const hint = hints.get(item.path.slice('/people/'.length)) ?? 'Profile ' + (index + 1) + ' of ' + group.length
+      item.group += ' · ' + hint
+    }
   }
   return matches
 }

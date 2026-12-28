@@ -1,4 +1,5 @@
-import { businessDate, can, type ChmsContext, type ChmsRow } from '../core'
+import { can, type ChmsContext, type ChmsRow } from '../core'
+import { birthYear } from './directory-hints'
 import { confirmedAdult } from '../modules/people'
 
 // Use the same point of reference on a household card and after following a
@@ -14,11 +15,6 @@ function relationToPrimary(row: ChmsRow, primaryId: string) {
     case 'sponsor': return outgoing ? '' : 'Sponsor'
     default: return ''
   }
-}
-
-function birthYear(person: ChmsRow) {
-  if (!person.birthDate) return ''
-  try { return 'Born ' + businessDate(person.birthDate).slice(0, 4) } catch { return '' }
 }
 
 /** Only annotate repeated names within one projected household. */

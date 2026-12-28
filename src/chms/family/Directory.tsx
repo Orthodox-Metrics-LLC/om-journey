@@ -6,6 +6,7 @@ import { PERSON_STATUSES } from '../modules/people'
 import { Monogram } from './FamilyWelcome'
 import { familyIndex, familyQuery } from './welcome'
 import { householdHints } from './profile-details'
+import { directoryHints } from './directory-hints'
 import { useDirectoryPages } from './DirectoryPages'
 import './family.css'
 
@@ -16,7 +17,7 @@ function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
     <div>
       <button type="button" className="family-person" aria-label={[nameOf(row), hint].filter(Boolean).join(' · ')} onClick={event => select(row.id, event.currentTarget)}>
         <strong>{nameOf(row)}</strong>
-        {hint && <small>{hint}</small>}
+        {hint && <small className="family-profile-hint">{hint}</small>}
       </button>
       {row.ecclesiasticalName && row.ecclesiasticalName !== row.firstName && <small>Church name · {row.ecclesiasticalName}</small>}
       <small className="family-mobile-contact">{row.status === 'deceased' ? 'Departed' : row.email || row.phone || row.status}</small>
@@ -31,6 +32,7 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
   const { state, context } = useChms()
   const staff = can(context, 'people.manage')
   const { people, households } = state.collections
+  const hints = useMemo(() => directoryHints(state, context), [state, context])
   const [search, setSearch] = useState(''), [status, setStatus] = useState(''), [householdId, setHousehold] = useState('')
   const [tag, setTag] = useState(''), [directory, setDirectory] = useState(''), [more, setMore] = useState(false)
   const home = useMemo(() => new Map(households.map(row => [row.id, row.name])), [households])
@@ -71,7 +73,7 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
       {(active > 0 || search) && <Button tone="quiet" size="sm" onClick={clear}>Clear filters</Button>}
     </div>
     <DataTable rows={filtered} label="People" pageView={page} empty="No matches. Try part of a name or clear your filters." columns={[
-      { key: 'firstName', label: 'Person', sortValue: nameOf, render: row => profile(row, select) },
+      { key: 'firstName', label: 'Person', sortValue: nameOf, render: row => profile(row, select, hints.get(row.id)) },
       { key: 'email', label: 'Contact', render: row => <div className="chms-identity"><span>{row.email || row.phone || '—'}</span>{row.phone && row.email && <span>{row.phone}</span>}</div> },
       { key: 'status', label: 'Status', render: row => row.status ? <StatusBadge value={row.status} /> : <span className="chms-muted">—</span> },
       { key: 'householdId', label: 'Household', sortValue: row => home.get(row.householdId), render: row => home.has(row.householdId)

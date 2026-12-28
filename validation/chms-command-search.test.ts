@@ -1,0 +1,100 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
+import { CHMS_MODULES } from '../src/chms/registry'
+import { directoryHints } from '../src/chms/family/directory-hints'
+import { searchParish, workspaceActions } from '../src/chms/home/search'
+
+function view(role: ChmsRole) {
+  const context = demoContext(role)
+  const state = projectState(createState(CHMS_MODULES), CHMS_MODULES, context)
+  const paths = (query: string) => workspaceActions(state, context, query).map(item => item.path)
+  const find = (query: string) => searchParish(state, context, query)
+  return { state, context, paths, find }
+}
+
+test('plain office phrases open one permitted workflow and keep specific searches intact', () => {
+  const { state, context, paths, find } = view('secretary')
+  for (const [path, ...requests] of [
+    ['/events/new', 'new event', 'create an event', 'schedule a new parish event'],
+    ['/people/welcome', 'new family', 'register a household', 'Add a member', 'add person', 'welcome a visitor'],
+    ['/people/import', 'import', 'CSV', 'upload spreadsheet', 'import people', 'merge duplicates', 'duplicate profiles'],
+    ['/people/corrections', 'corrections', 'review profile corrections'],
+    ['/people/households', 'households', 'find a family'],
+    ['/people', 'directory', 'parish directory', 'Contacts', 'address book', 'person', 'change address'],
+    ['/communications/compose', 'email', 'compose a message', 'draft an email'],
+    ['/parish', 'today'],
+    ['/orthodox/calendar', 'church dates', 'liturgical calendar', 'orthodox calendar'],
+  ]) {
+    for (const request of requests) {
+      assert.deepEqual(paths(request), [path], request)
+      assert.deepEqual(workspaceActions(state, { ...context, tenantId: 'other' }, request), [])
+    }
+  }
+  assert.deepEqual(paths('new'), [])
+  assert.deepEqual(find('new event'), [])
+  assert.deepEqual(find('contacts'), [])
+  assert.deepEqual(paths('New Year parish fellowship'), [])
+  assert.equal(find('New Year parish fellowship')[0].path, '/events/e025')
+  const gathering = state.collections.events.find(row => row.id === 'e025')!
+  gathering.title = 'New Event'
+  assert.equal(find('new event')[0].path, '/events/e025', 'A real matching title is still a choice')
+})
+
+test('staff shortcuts follow the current role and never grant a new capability', () => {
+  for (const role of ['treasurer', 'council', 'maintenance', 'ministry_leader', 'operations', 'parishioner'] as const) {
+    const { paths, find } = view(role)
+    for (const phrase of ['new family', 'add a person', 'import', 'merge', 'profile corrections', 'change address']) {
+      assert.deepEqual(paths(phrase), [], role + ' ' + phrase)
+    }
+    assert.deepEqual(paths('new event'), role === 'operations' ? ['/events/new'] : [])
+    assert.deepEqual(paths('email'), role === 'ministry_leader' ? ['/communications/compose'] : [])
+    assert.deepEqual(find('new event'), [])
+    assert.deepEqual(paths('directory'), role === 'maintenance' || role === 'parishioner' ? [] : ['/people'])
+    assert.deepEqual(paths('church dates'), role === 'treasurer' || role === 'parishioner' ? [] : ['/orthodox/calendar'])
+  }
+})
+
+test('office duplicate hints agree across search and directory without indexing personal details', () => {
+  const { state, context, find } = view('administrator')
+  const hints = directoryHints(state, context)
+  const people = find('Anna Cedar043')
+  assert.equal(people.length, 2)
+  assert.equal(hints.get('p163'), 'Born 1981')
+  assert.equal(hints.get('p283'), 'Born 2015')
+  for (const person of people) {
+    const row = state.collections.people.find(item => person.path === '/people/' + item.id)!
+    assert.ok(person.group.endsWith(' · ' + hints.get(row.id)))
+    for (const detail of [row.birthDate, row.email, row.phone, row.householdId]) {
+      if (detail) assert.ok(!JSON.stringify(person).includes(detail))
+    }
+  }
+  assert.deepEqual(find('Anna Cedar043 2015'), [])
+  state.collections.people = state.collections.people.filter(row => row.id !== 'p163')
+  assert.equal(directoryHints(state, context).has('p283'), false)
+  assert.doesNotMatch(find('Anna Cedar043')[0].group, /Born|Profile/)
+})
+
+test('ambiguous or unverified years fall back to the existing profile key only for full staff rows', () => {
+  const { state, context, find } = view('priest')
+  const adult = state.collections.people.find(row => row.id === 'p163')!
+  const other = state.collections.people.find(row => row.id === 'p283')!
+  for (const year of [adult.birthDate, 'bad date', undefined]) {
+    other.birthDate = year
+    assert.equal(directoryHints(state, context).get('p283'), 'Profile p283')
+    assert.ok(find('Anna Cedar043').some(item => item.group.endsWith(' · Profile p283')))
+  }
+  other.tenantId = 'elsewhere'
+  assert.equal(directoryHints(state, context).has(adult.id), false)
+  assert.equal(find('Anna Cedar043').length, 1)
+  assert.equal(directoryHints(state, { ...context, tenantId: 'elsewhere' }).size, 0)
+  other.tenantId = context.tenantId
+  for (const projection of ['donor_contact', 'family', 'directory']) {
+    other.projection = projection
+    assert.equal(directoryHints(state, context).has(adult.id), false)
+    assert.doesNotMatch(JSON.stringify(find('Anna Cedar043')), /Born/)
+  }
+  for (const role of ['parishioner', 'operations', 'treasurer', 'ministry_leader', 'council', 'maintenance'] as const) {
+    assert.equal(directoryHints(state, demoContext(role)).size, 0)
+  }
+})
