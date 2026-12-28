@@ -8,6 +8,9 @@ import { useReferenceAccess } from './useReferenceAccess'
 import { ReferenceDisclosure } from './ReferenceDisclosure'
 import ReferenceEditor from './ReferenceEditor'
 import { referenceSubjectHints } from './reference-identity'
+import { ReviewLink, useReviewArrival } from './ReviewNavigation'
+import { savedReviews, reviewPosition, type SavedReview } from './saved-reviews'
+import { dayText } from '../modules/event-calendar'
 import './references.css'
 
 function recordDate(value:string,zone:string) {
@@ -16,12 +19,21 @@ function recordDate(value:string,zone:string) {
 }
 const normalize = (text:string) => text.normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase()
 
+function requestLabel({request}:SavedReview) {
+  const type = human(request.type)
+  try { return type+' · '+dayText(request.scheduleDate || request.requestedDate,{dateStyle:'medium'}) }
+  catch { return type }
+}
+
 export default function ReferenceDesk({profileId}:{profileId?:string}) {
   const {state,context} = useChms()
   const {people,sacramentalReferences} = state.collections
   const clergy = context.role === 'priest'
   const access = useReferenceAccess()
   const hints = useMemo(() => referenceSubjectHints(state, context), [state, context])
+  const saved = useMemo(() => savedReviews(state,context),[state,context])
+  const arrival = useReviewArrival()
+  const desk = profileId ? '/orthodox/references/'+encodeURIComponent(profileId) : '/orthodox/references'
   const [query,search] = useState('')
   const [archive,showArchive] = useState(false)
   const [editor,edit] = useState<'new'|ChmsRow>()
@@ -67,17 +79,32 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
           <h3>{label(id)}</h3>
           {byId.has(id) && <Link href={'/people/' + id}>View profile</Link>}
         </header>
-        <ul>{items.map(row => <li key={row.id}>
+        <ul>{items.map(row => {
+          const reviews = saved.filter(item => item.link.id === row.id)
+          return <li key={row.id}>
           <div>
             <strong>{human(row.type)}</strong>
             <small>{archive ? 'Revoked' : row.visibleToFamily ? 'Shared with household' : 'Priest only'} · {recordDate(archive ? row.history?.at(-1)?.at : row.authorizedAt,state.settings.timezone)}</small>
-            {clergy && row.requestId && <Link href={'/orthodox/' + row.requestId}>Related request</Link>}
+            {clergy && row.requestId && !reviews.some(({request}) => request.id === row.requestId) &&
+              <Link href={'/orthodox/' + row.requestId}>Related request</Link>}
+            {reviews.map(item => {
+              const requestId = item.request.id
+              const name = requestLabel(item)
+              const repeated = reviews.some(other => other !== item && requestLabel(other) === name)
+              const title = name+(repeated ? ' · '+requestId : '')+reviewPosition(saved,item)
+              return <div className="reference-saved" key={requestId} ref={arrival.destination(item)}>
+                <ReviewLink target={{desk,requestId,linkId:row.id}} label={'Saved review · '+title+' · '+label(id)+' · '+human(row.type)}>
+                  Saved review · {title} <span aria-hidden="true">→</span>
+                </ReviewLink>
+              </div>
+            })}
           </div>
           {!archive && <ReferenceDisclosure row={row} access={access} description={human(row.type) + ' · ' + label(id)}/>}
           {!archive && clergy && <Button tone="secondary" size="sm" onClick={() => start(row)}>Revoke access</Button>}
           {clergy && access.selected?.id === row.id && access.selected?.externalId &&
             <p className="reference-reason">Priest authorization · {row.authorizationReason}</p>}
-        </li>)}</ul>
+        </li>
+        })}</ul>
       </article>)}
       {!ordered.length && <div className="reference-empty">
         <ChmsIcon name="book"/>

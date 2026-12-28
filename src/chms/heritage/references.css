@@ -29,6 +29,8 @@
 .reference-person li>div { flex:1 1 190px; }
 .reference-person li strong { font-size:15px; display:block; font-weight:550; }
 .reference-person li small { display:block; font-size:13px; color:var(--rd-muted); padding-top:4px; }
+.reference-saved a { display:inline-block; padding-block:12px; line-height:20px; scroll-margin-block:150px 24px; }
+.reference-saved a:focus { outline:2px solid var(--parish-link); outline-offset:2px; border-radius:5px; }
 .reference-person .reference-identifier,.reference-person [role="alert"],.reference-person .reference-reason {
   order:1; flex-basis:100%; padding:10px; background:var(--rd-soft); border-radius:8px; font-size:14px; margin:0;
 }

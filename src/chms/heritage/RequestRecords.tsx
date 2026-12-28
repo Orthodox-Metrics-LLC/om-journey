@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, type ChmsRow } from '../core'
@@ -7,6 +7,8 @@ import { useReferenceAccess } from './useReferenceAccess'
 import { ReferenceDisclosure } from './ReferenceDisclosure'
 import { recordFamily, requestReferenceTypes, supportsRecords } from './register'
 import RegisterReview from './RegisterReview'
+import { ReviewLink, useReviewArrival } from './ReviewNavigation'
+import { savedReviews, reviewPosition, type SavedReview } from './saved-reviews'
 import './request-records.css'
 
 type RecordProps = { request: ChmsRow; draftQuestion: () => void }
@@ -118,8 +120,31 @@ function SubjectReferences({ subject, request, draftQuestion }: RecordProps & { 
   </>
 }
 
+function SavedReviews({items,names,draftQuestion,arrival}:{
+  items:SavedReview[]; names:Map<string,string>; draftQuestion:() => void; arrival:ReturnType<typeof useReviewArrival>
+}) {
+  const access = useReferenceAccess()
+  return <div className="rr-profile rr-saved">
+    <h3>{items.length === 1 ? 'Saved review' : 'Saved reviews'}</h3>
+    <ul aria-label="Saved reviews for this request">
+      {items.map(item => {
+        const {link,subject,request} = item
+        const name = names.get(subject.id) ?? nameOf(subject)
+        const type = typeName(link.type) + reviewPosition(items,item)
+        return <li key={link.id} ref={arrival.destination(item)}>
+          <div className="rr-ref-name"><strong>{name}</strong><span>{type}</span></div>
+          <RegisterReview request={request} row={link} subject={subject} access={access} draftQuestion={draftQuestion}
+            resume={name+' · '+type}/>
+        </li>
+      })}
+    </ul>
+  </div>
+}
+
 function SubjectPicker({ request, family, applicant, draftQuestion }: RecordProps & { family: ChmsRow[]; applicant: ChmsRow }) {
-  const { busy } = useChms()
+  const { busy, state, context } = useChms()
+  const arrival = useReviewArrival()
+  const saved = useMemo(() => savedReviews(state,context,request.id),[state,context,request.id])
   const [personId, select] = useState('')
   const subject = family.find(row => row.id === personId)
   const options = family.map(person => {
@@ -129,6 +154,11 @@ function SubjectPicker({ request, family, applicant, draftQuestion }: RecordProp
     return { value: person.id, label: ambiguous ? name + ' · ' + person.id + suffix : name }
   })
   return <>
+    {arrival.origin && (saved.some(arrival.returning)
+      ? <div className="rr-return"><ReviewLink target={arrival.origin} back>Back to OM Records</ReviewLink></div>
+      : <div className="rr-return" role="status">This saved review is unavailable. <Link href="/orthodox/references">Back to OM Records</Link></div>)}
+    {!subject && !!saved.length && <SavedReviews items={saved} names={new Map(options.map(row => [row.value,row.label]))}
+      draftQuestion={draftQuestion} arrival={arrival}/>}
     <p>The applicant is {nameOf(applicant)}. Choose whose record to review in this household.</p>
     <Field label="Person named on the record" kind="select" value={personId} disabled={busy}
       options={[{ value: '', label: 'Choose a person' }, ...options]} onChange={event => select(event.target.value)}/>

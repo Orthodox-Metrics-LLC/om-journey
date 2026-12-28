@@ -20,6 +20,11 @@
   border-radius: 12px;
 }
 .rr-profile h3 { margin-bottom: 8px; }
+.rr-saved h3 { font:400 20px/1.2 var(--omj-font-family-heading); margin-top:0; }
+.rr-saved li > button { scroll-margin-block:160px 24px; }
+.rr-saved li > button:focus { outline:2px solid var(--parish-link); outline-offset:2px; }
+.rr-saved li:focus-within > .rr-ref-name strong { color:var(--parish-link); }
+.rr-return a { display:inline-flex; min-height:44px; align-items:center; color:var(--parish-link); font-weight:600; }
 .rr-profile ul { padding: 0; list-style: none; }
 .rr-profile li { padding-block: 8px; border-top: 1px solid var(--omj-color-semantic-border-panel); }
 .rr-profile li:last-child { padding-bottom: 0; }

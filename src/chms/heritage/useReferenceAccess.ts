@@ -154,7 +154,8 @@ export function useReferenceAccess() {
       }
       if (data.id !== id || data.type !== row.type) throw new Error()
       if (review) {
-        if (data.revision !== state.revision || !validPreview(data, row, review)) throw new Error()
+        if (data.revision !== state.revision || !validPreview(data, row, review) ||
+            (row.reviewedFor?.includes(review.id) && !data.previous)) throw new Error()
         setCheck({...target, preview:{card:data.card, previous:data.previous, requestId:review.id}})
       } else {
         if (typeof data.externalId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(data.externalId)) throw new Error()

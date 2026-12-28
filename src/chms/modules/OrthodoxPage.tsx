@@ -2,6 +2,7 @@ import { lazy, useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { previouslyScheduled } from '../member/request-history'
 import ReferenceDesk from '../heritage/ReferenceDesk'
+import { ReviewNavigation } from '../heritage/ReviewNavigation'
 import StaffReview from '../worship/StaffReview'
 import { Withdrawal } from '../worship/RequestDraft'
 import { RequestQueue } from '../worship/RequestQueue'
@@ -104,7 +105,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
       <Link href="/my-parish/requests/service">Request another service</Link>
     </div>
   </MemberResource>
-  return <div key={context.role} className="worship-desk">
+  return <ReviewNavigation path={path} key={context.role}><div className="worship-desk">
     <header className="worship-bar worship-title">
       <div><h1>Orthodox Faith &amp; Worship</h1>
         <p>{clergy ? 'Review requests, confirm services and manage parish records.' :
@@ -227,5 +228,5 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
       ]} empty="No local Orthodox notices are visible to this role." />
       {!notifications.length && <div className="chms-empty-state"><h3>No local notices yet</h3><p>Permitted request and reference updates will appear here. Review the request queue for current statuses.</p><Button tone="secondary" onClick={() => changeView('requests')}>View requests</Button></div>}
     </Panel>}
-  </div>
+  </div></ReviewNavigation>
 }

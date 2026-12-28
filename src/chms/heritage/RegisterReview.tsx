@@ -13,6 +13,7 @@ type ReviewProps = {
   row: ChmsRow
   access: ReturnType<typeof useReferenceAccess>
   draftQuestion: () => void
+  resume?: string
 }
 
 const eventName = {
@@ -96,7 +97,7 @@ function ReviewCard({ preview, subject, request, close, save, draftQuestion, id 
   </section>
 }
 
-export default function RegisterReview({ request, subject, row, access, draftQuestion }: ReviewProps) {
+export default function RegisterReview({ request, subject, row, access, draftQuestion, resume }: ReviewProps) {
   const { command, state, busy, refresh } = useChms()
   const control = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
@@ -105,11 +106,15 @@ export default function RegisterReview({ request, subject, row, access, draftQue
   if (!reviewableLink(row, request)) return null
   const current = access.selected?.id === row.id && access.selected.requestId === request.id ? access.selected : undefined
   const reviewed = row.reviewedFor?.includes(request.id)
-  const title = current?.pending ? 'Checking…' : current?.preview ? 'Hide review' : reviewed ? 'Open review' : 'Review'
+  const title = current?.pending ? 'Checking…' : current?.preview ? 'Hide review' : resume ? 'Resume review' : reviewed ? 'Open review' : 'Review'
   const action = current?.pending ? 'Checking' : current?.preview || reviewed ? title + ' of' : 'Review'
   const close = () => {
     access.hide()
-    requestAnimationFrame(() => { if (control.current?.isConnected) control.current.focus() })
+    requestAnimationFrame(() => {
+      if (!control.current?.isConnected) return
+      control.current.focus({preventScroll:!!resume})
+      if (resume) control.current.closest('li')?.scrollIntoView({block:'center'})
+    })
   }
   async function save(outcome:ReviewOutcome, draft:boolean) {
     if (!current?.preview || pending.current || busy) return
@@ -130,7 +135,7 @@ export default function RegisterReview({ request, subject, row, access, draftQue
   }
   return <>
     <Button size="sm" tone="secondary" disabled={busy} aria-expanded={!!current?.preview}
-      aria-label={action + ' ' + row.type + ' reference'} aria-controls={current?.preview ? id : undefined}
+      aria-label={resume ? title+' · '+resume : action + ' ' + row.type + ' reference'} aria-controls={current?.preview ? id : undefined}
       icon={reviewed && !current ? <ChmsIcon name="book"/> : undefined}
       onClick={event => {
         control.current = event.currentTarget
