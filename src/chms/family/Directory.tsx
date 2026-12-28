@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { can, type ChmsRow } from '../core'
 import { Button, DataTable, Field, nameOf, Panel, StatusBadge } from '../ui'
 import { PERSON_STATUSES } from '../modules/people'
+import { OfficeDownload } from './DirectoryDownload'
 import { Monogram } from './FamilyWelcome'
 import { familyIndex, familyQuery } from './welcome'
 import { householdHints } from './profile-details'
@@ -33,9 +34,23 @@ function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
 const statusName = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 const options = (values: readonly string[]) => values.map(value => ({ value, label: statusName(value) }))
 
-export default function Directory({ select, exports }: { select: SelectPerson; exports: (rows: ChmsRow[]) => ReactNode }) {
+export default function Directory({ select }: { select: SelectPerson }) {
   const { state, context } = useChms()
   const staff = can(context, 'people.manage')
+  const [exporting, showExport] = useState(false)
+  const menu = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!exporting) return
+    function outside(event: Event) {
+      if (menu.current && event.target instanceof Node && !menu.current.contains(event.target)) menu.current.open = false
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+    }
+  }, [exporting])
   const { people, households } = state.collections
   const hints = useMemo(() => directoryHints(state, context), [state, context])
   const [search, setSearch] = useState(''), [status, setStatus] = useState(''), [householdId, setHousehold] = useState('')
@@ -61,10 +76,17 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
         placeholder="Find people" value={search} onChange={e => setSearch(e.target.value)} />
       <Button tone="secondary" title="Membership filters" aria-expanded={more} onClick={() => setMore(!more)}
         icon={<svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>}><span className="family-filter-label">Filters</span>{active > 0 && <span className="family-filter-count">{active}</span>}</Button>
-      <details className="family-exports"><summary title="Export filtered people">
+      <details ref={menu} className="family-exports" onToggle={event => showExport(event.currentTarget.open)}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return
+          event.preventDefault()
+          event.currentTarget.open = false
+          event.currentTarget.querySelector('summary')?.focus()
+        }}>
+        <summary title="Export filtered people">
         <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         <span>Export</span>
-      </summary><div>{exports(filtered)}<small>Only people matching these filters are included.</small></div></details>
+      </summary>{exporting && <OfficeDownload key={JSON.stringify([search,status,householdId,tag,directory])} rows={filtered}/>}</details>
     </div>
     {more && <div className="family-more">
       <p>Find people by name, church name, household, phone, email, tag or a profile field you can see.</p>

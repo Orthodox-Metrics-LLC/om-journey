@@ -141,7 +141,7 @@ try {
   assert.deepEqual(downloads,['parish-directory.csv','parish-directory.xlsx','parish-directory.csv'])
 
   await page.setViewportSize({width:1440,height:960})
-  for (const role of ['treasurer','administrator']) {
+  for (const role of ['council','treasurer','administrator']) {
     const result = page.waitForResponse(res => res.url().endsWith('/api/chms/state') && res.request().headers()['x-om-demo-role'] === role)
     await page.getByLabel('ChMS role preview').selectOption(role)
     await result
@@ -149,6 +149,46 @@ try {
     await page.locator('.family-directory tbody tr').first().waitFor()
     assert.equal(await page.locator('.family-directory tbody tr').count(),25)
     assert.equal(await page.locator('.mdr').count(),0)
+    const menu = page.locator('.family-exports summary')
+    await menu.click()
+    if (role === 'council') {
+      const contacts = await readFile(await download('CSV'),'utf8')
+      assert.match(contacts,/fictional\.person6@example\.invalid/)
+      assert.doesNotMatch(contacts,/household|birth|address|status|person5@|person3@/i)
+      await button('Export filtered CSV').press('Escape')
+      assert.ok(await menu.evaluate(node => document.activeElement === node))
+      await page.locator('.family-search input').fill('Field006')
+      await menu.click()
+      const withdrawal = await page.request.post(base+'/api/chms/command',{
+        headers:{'X-OM-Demo-Role':'secretary'},
+        data:{commandId:'council-directory-sharing',action:'people.savePerson',payload:{id:'p006',directoryContactVisible:false}},
+      })
+      assert.equal(withdrawal.status(),200)
+      const before = downloads.length
+      await button('Export filtered Excel').click()
+      await page.getByText(/The directory changed/).waitFor()
+      assert.equal(downloads.length,before)
+      const updated = new ExcelJS.Workbook()
+      await updated.xlsx.readFile(await download('Excel'))
+      // They share a last name. Anna withdrew sharing, Peter did not.
+      const results = updated.worksheets[0].getSheetValues().slice(2).map(row => row.slice(1))
+      assert.equal(results.length,2)
+      assert.deepEqual(results.find(row => row[0] === 'Anna').slice(0,3),['Anna','Field006','Marina'])
+      assert.ok(results.find(row => row[0] === 'Anna').slice(3).every(cell => !cell))
+      assert.match(JSON.stringify(results.find(row => row[0] === 'Peter')),/fictional\.person126@example\.invalid/)
+      assert.doesNotMatch(JSON.stringify(results),/fictional\.person6@|202-555-0106/)
+      await page.locator('.family-search input').click()
+      await page.locator('.family-download').waitFor({ state:'detached' })
+    } else {
+      const output = await readFile(await download('CSV'),'utf8')
+      if (role === 'treasurer') {
+        assert.doesNotMatch(output,/household|birth|address|status|person4@/i)
+        assert.match(output,/fictional\.person6@example\.invalid/)
+      } else {
+        assert.match(output,/householdId/)
+        assert.equal(output.trim().split('\r\n').length,301)
+      }
+    }
   }
   assert.deepEqual(errors,[])
   console.log('Member directory checks passed. Fully visible listings',{wide,phone,small})

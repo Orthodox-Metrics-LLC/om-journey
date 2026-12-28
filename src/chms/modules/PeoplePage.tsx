@@ -15,13 +15,11 @@ import { profileConnections } from '../family/connections'
 import { go } from '../ui'
 import { lazy, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useChms } from '../api'
-import { can, DEMO_DATE } from '../core'
+import { can } from '../core'
 import type { ChmsRow } from '../core'
-import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
+import { ActionForm, Actions, Button, DataTable, Field, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
 import type { FieldSpec } from '../ui'
-import { exportPeople, PERSON_STATUSES, RELATIONSHIP_KINDS, validatePhoto } from './people'
-import { exportDirectoryWorkbook } from '../people-excel'
-import { download } from '../ui'
+import { PERSON_STATUSES, RELATIONSHIP_KINDS, validatePhoto } from './people'
 const ImportDesk = lazy(() => import('../family/review/ImportDesk'))
 
 const choices = (values: readonly string[]) => values.map(value => ({ value, label: value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase()) }))
@@ -108,10 +106,6 @@ function PhotoForm({ person }: { person: ChmsRow }) {
     {error && <Notice tone="danger">{error}</Notice>}{saved && <Notice tone="success">{saved}</Notice>}
     <Actions><Button type="submit" busy={busy}>Save photo</Button><Button tone="quiet" onClick={() => { setPhoto(''); setSaved('') }} disabled={busy}>Clear photo selection</Button></Actions>
   </form>
-}
-function ExcelExportButton({ people }: { people: ChmsRow[] }) {
-  const [working, setWorking] = useState(false), [error, setError] = useState('')
-  return <><Button tone="secondary" busy={working} onClick={async () => { setWorking(true); setError(''); try { download(`people-${DEMO_DATE}.xlsx`, await exportDirectoryWorkbook(people)) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Excel export failed.') } finally { setWorking(false) } }}>Export filtered Excel</Button>{error && <Notice tone="danger">{error}</Notice>}</>
 }
 function PersonDetail({ person, onClose, fromWelcome }: { person: ChmsRow; onClose: () => void; fromWelcome: boolean }) {
   const { state, context, command, role } = useChms()
@@ -306,10 +300,7 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
         </Button>)}
       </div>
       {requestedId && !selected && <Notice tone="warning">This profile is unavailable. Check your parish role or search again.</Notice>}
-      {view === 'people' && (!requestedId || !selected || directoryPath) && <Directory select={openPerson} exports={filtered => <>
-        <DownloadButton filename={`people-${DEMO_DATE}.csv`} content={() => exportPeople(filtered)}>Export filtered CSV</DownloadButton>
-        <ExcelExportButton people={filtered} />
-      </>} />}
+      {view === 'people' && (!requestedId || !selected || directoryPath) && <Directory select={openPerson} />}
       {view === 'households' && <HouseholdDirectory select={openPerson} />}
       {view === 'follow-ups' && staff && <FollowUpList active={!selected} select={openPerson}/>}
       {view === 'import' && staff && <ImportDesk/>}

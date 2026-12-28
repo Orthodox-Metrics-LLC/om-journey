@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createState, demoContext, projectState } from '../src/chms/core.ts'
-import { directoryListings, filterListings, sharedColumns } from '../src/chms/family/member-directory.ts'
+import { contactColumns, directoryListings, filterListings, sharedColumns } from '../src/chms/family/member-directory.ts'
 import { peopleModule } from '../src/chms/modules/people.ts'
 
 const member = demoContext('parishioner')
@@ -62,4 +62,27 @@ test('identity, roster and tenant checks keep projected directory rows in scope'
   state.collections.households[0].memberIds = ['p249']
   assert.deepEqual(directoryListings(state,member,false),[])
   assert.deepEqual(directoryListings(state,member,true),[])
+})
+
+test('mixed role exports keep private household details out of directory and donor lists', () => {
+  const state = createState([peopleModule])
+  for (const role of ['council','ministry_leader','operations','treasurer'] as const) {
+    const context = demoContext(role)
+    const rows = projectState(state,[peopleModule],context).collections.people
+    const contacts = rows.filter(row => row.projection !== 'family')
+    const grid = contactColumns(rows,context)
+    assert.equal(grid.length,contacts.length + 1)
+    assert.ok(grid[0].every(key => ['First name','Last name','Church name','Phone','Email'].includes(key)))
+    assert.deepEqual(grid,contactColumns(contacts,context))
+    const mixed = [
+      {...rows[0],projection:'family',email:'family@example.invalid'},
+      {...rows[0],projection:'donor_contact',email:'donor@example.invalid'},
+      {...rows[0],projection:'directory',directoryVisible:false,email:'private@example.invalid'},
+      {...rows[0],projection:'directory',directoryVisible:true,directoryContactVisible:false,email:'withheld@example.invalid'},
+      {...rows[0],projection:'directory',tenantId:'other',email:'other@example.invalid'},
+    ]
+    const text = JSON.stringify(contactColumns(mixed,context))
+    assert.doesNotMatch(text,/family@|private@|withheld@|other@/)
+    assert.equal(text.includes('donor@'),role === 'treasurer')
+  }
 })

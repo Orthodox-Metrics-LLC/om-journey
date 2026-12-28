@@ -1,4 +1,4 @@
-import { can, safeCsv, type ChmsContext, type ChmsState } from '../core'
+import { can, safeCsv, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { currentPerson, listedMember } from '../modules/member-scope'
 import { confirmedAdult } from '../modules/people'
 import { XLSX_MIME } from '../people-excel'
@@ -80,7 +80,25 @@ export function filterListings(rows:Listing[], query:string, contact:string, ord
     names.compare(a.last,b.last) || names.compare(a.first,b.first) || a.id.localeCompare(b.id))
 }
 
-export function sharedColumns(entries:Listing[]) {
+// Non-office views can contain both a personal household and parish contacts.
+// A family projection never grants permission to bulk-export that profile.
+export function contactColumns(rows:ChmsRow[], context:ChmsContext) {
+  if (!can(context,'people.directory') || context.role === 'parishioner') return []
+  return sharedColumns(rows.flatMap(row => {
+    if (row.tenantId !== context.tenantId) return []
+    const donor = context.role === 'treasurer' && row.projection === 'donor_contact'
+    const listed = row.projection === 'directory' && row.directoryVisible !== false
+    if (!donor && !listed) return []
+    const contact = donor || row.directoryContactVisible !== false
+    return [{
+      household:false, first:text(row.firstName), last:text(row.lastName),
+      church:listed ? text(row.ecclesiasticalName) : '',
+      email:contact ? text(row.email) : '', phone:contact ? text(row.phone) : '',
+    }]
+  }))
+}
+
+export function sharedColumns(entries:Pick<Listing,'first'|'last'|'church'|'email'|'phone'|'household'>[]) {
   if (!entries.length || entries.some(row => row.household)) return []
   const columns: [string, keyof Pick<Listing,'first'|'last'|'church'|'email'|'phone'>][] = [
     ['First name','first'],['Last name','last'],['Church name','church'],['Email','email'],['Phone','phone'],
