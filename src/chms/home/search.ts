@@ -1,4 +1,5 @@
 import { can, type ChmsContext, type ChmsState } from '../core'
+import { questionText, taskHelp, trackingRequest } from './task-help'
 import { activityTerms } from '../ministries/activities'
 import { directoryHints } from '../family/directory-hints'
 import { familySearch } from '../family/welcome'
@@ -52,8 +53,10 @@ const requests: [ParishService, RegExp][] = [
 export function memberRequest(state: ChmsState, context: ChmsContext, query: string) {
   if (context.role !== 'parishioner' || state.tenantId !== context.tenantId ||
       !can(context,'portal.self') || !can(context,'worship.read')) return
-  const phrase = words(query).filter(word => !['a','an','the'].includes(word)).join(' ')
-    .replace(/^(?:request|ask for|plan|schedule|get|book|prepare for) /, '')
+  if (trackingRequest(query)) return
+  const phrase = words(questionText(query) ?? query).filter(word => !['a','an','the','my'].includes(word)).join(' ')
+    .replace(/^(?:request|ask for|plan|schedule|order|get|book|prepare for) /, '')
+    .replace(/^copy of (?=.+certificates?$)/, '')
   const service = requests.find(([,pattern]) => pattern.test(phrase))?.[0]
   if (!service) return
   return { path:'/my-parish/requests/service', label:human(service), symbol:serviceIcon(service),
@@ -108,8 +111,18 @@ function officeShortcut(query: string): (Result & { capability: string }) | unde
 // Offer direct actions only while searching. No applicant, donor, or private
 // request data is indexed to provide these shortcuts.
 export function workspaceActions(state: ChmsState, context: ChmsContext, query: string): Result[] {
-  if (state.tenantId !== context.tenantId || familySearch(query).length < 2 || context.role === 'parishioner') return []
-  const shortcut = officeShortcut(query)
+  if (state.tenantId !== context.tenantId || familySearch(query).length < 2) return []
+  const question = questionText(query)
+  const tracking = context.role === 'parishioner' && trackingRequest(query)
+  if (question !== undefined || tracking) {
+    // If more than one desk is active, let the operator choose the event.
+    const desks = openDesks(state,context)
+    const current = desks.length === 1 ? {id:desks[0].id,title:desks[0].title} : undefined
+    const topics = taskHelp(context,question ?? '',current,tracking)
+    if (topics.length || !question || context.role === 'parishioner') return topics
+  }
+  if (context.role === 'parishioner') return []
+  const shortcut = officeShortcut(question ?? query)
   if (shortcut) {
     const { capability, ...destination } = shortcut
     return can(context, capability) ? [destination] : []

@@ -58,6 +58,8 @@ try {
   await page.goto(base + '/parish')
   await home.waitFor()
   for (const [query, label, path] of [
+    ['Where can I find a grave?', 'Find a grave', '/remembrance'],
+    ['How do I check in a walk-in?', 'Check in a walk-in', '/events/e010/check-in'],
     ['new event', 'Create event', '/events/new'],
     ['New Year parish fellowship', 'New Year parish fellowship', '/events/e025'],
     ['add a member', 'Welcome a family', '/people/welcome'],
@@ -135,7 +137,51 @@ try {
   await page.getByLabel('ChMS role preview').selectOption('parishioner')
   await page.locator('.member-area').waitFor()
   await page.setViewportSize({width:320,height:640})
+  await button('Search parish').click()
+  const guide = button('How do I…?')
+  await search.fill('Irene')
+  await guide.click()
+  await guide.click()
+  assert.equal(await search.inputValue(),'Irene')
+  await guide.click()
+  assert.equal(await search.inputValue(),'How do I ')
+  assert.ok(await search.evaluate(focused))
+  await results.getByText('Find a giving receipt').waitFor()
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth+1))
+  await search.fill('How do I find a grave?')
+  await results.getByText('Ask the parish office').waitFor()
+  assert.doesNotMatch(await dialog.innerText(),/Open Remembrance|Cedar043|Iris009/)
+  await press('Enter')
+  await page.waitForURL(base+'/my-parish/requests/contact')
+  const question = page.getByLabel(/^Your question/)
+  await question.waitFor()
+  assert.equal(await question.inputValue(),'')
+  assert.equal(await page.locator('.mr-records-topic').count(),0)
+  await page.goBack()
+  await page.locator('.member-area').waitFor()
+  await button('Search parish').click()
+  await search.fill('How do I read someone else’s private record?')
+  await button('All common tasks').click()
+  assert.ok(await search.evaluate(focused))
+  await search.fill('Where is my service request?')
+  await results.getByText('Track a service request').waitFor()
+  assert.equal(await results.count(),1)
+  await press('Enter')
+  await page.waitForURL(base+'/my-parish/requests')
+  await page.getByRole('heading',{name:'Family requests'}).waitFor()
+  assert.equal(await page.locator('.service-choices').count(),0)
+  await page.goBack()
+  await page.locator('.member-area').waitFor()
+  await button('Search parish').click()
+  await search.fill('Where is my donation receipt?')
+  await results.getByText('Find a giving receipt').waitFor()
+  await press('Enter')
+  await page.getByRole('heading',{name:'My giving history'}).waitFor()
+  assert.equal(page.url(),base+'/my-parish/giving')
+  await page.goBack()
+  await page.locator('.member-area').waitFor()
   for (const [query, label, type] of [
+    ['How do I get a copy of my baptismal certificate?','Certificate','certificate'],
     ['baptism certificate','Certificate','certificate'],
     ['baptism','Baptism preparation','baptism_preparation'],
     ['memorial service','Memorial','memorial'],

@@ -3,6 +3,7 @@ import { useChms } from '../chms/api'
 import { can } from '../chms/core'
 import { ChmsIcon } from '../chms/ChmsApp'
 import { useRequestChoice } from '../chms/member/CertificateHandoff'
+import { questionText } from '../chms/home/task-help'
 import { memberRequest, matchesWorkspace, searchParish, searchRank, workspaceActions } from '../chms/home/search'
 import { familySearch } from '../chms/family/welcome'
 
@@ -45,6 +46,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const trigger = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const navigating = useRef(false)
+  const beforeHelp = useRef('')
   const more = useRef<HTMLButtonElement>(null)
   const results = useRef<Array<HTMLButtonElement | null>>([])
   const titleId = useId()
@@ -66,8 +68,15 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     ] : []),
   ]
   const normalized = familySearch(query)
-  const actions: WorkspaceDestination[] = open ? workspaceActions(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
+  const guided = questionText(normalized) !== undefined
   const request = open && normalized ? memberRequest(state, context, normalized) : undefined
+  const actions: WorkspaceDestination[] = open && !request ? workspaceActions(state, context, query)
+    .map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
+  function browseTasks() {
+    if (!guided) beforeHelp.current = query
+    update(guided ? beforeHelp.current : 'How do I ')
+    input.current?.focus()
+  }
   // Keep the current service draft intact. A user already in that editor
   // changes the service with its own confirmation, not by rerouting.
   if (request) {
@@ -114,6 +123,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
       input.current?.focus()
     }
     if (!open && node.open) {
+      beforeHelp.current = ''
       const previous = opener.current
       opener.current = null
       node.close()
@@ -159,7 +169,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
       <span>Search parish</span><kbd aria-hidden="true" data-shortcut="Ctrl K"/>
     </button>
-    <dialog ref={dialog} className="workspace-search-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setOpen(false) }}
+    <dialog ref={dialog} className="workspace-search-dialog" data-guided={guided || undefined} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setOpen(false) }}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
         event.preventDefault()
@@ -167,7 +177,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
         setOpen(false)
       }}>
       <div className="workspace-search-heading">
-        <div><h2 id={titleId}>Find a workspace</h2><p>{context.role === 'parishioner' ? 'Try “prayer card”, “baptism” or a name.' : 'Search people, services, teams or pages you can open.'}</p></div>
+        <div><h2 id={titleId}>{guided ? 'Task help' : 'Find a workspace'}</h2><p>{guided ? 'Choose a task or finish your question.' : context.role === 'parishioner' ? 'Try “prayer card”, “baptism” or a name.' : 'Search people, services, teams or pages you can open.'}</p></div>
+        <button type="button" className="workspace-question" aria-pressed={guided} onClick={browseTasks}>How do I…?</button>
         <button type="button" className="workspace-icon-button" aria-label="Close workspace search" onClick={() => setOpen(false)}>×</button>
       </div>
       <label className="sr-only" htmlFor={titleId + '-input'}>Search workspaces</label>
@@ -206,7 +217,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
             requestAnimationFrame(() => results.current[next]?.focus())
           }}>Show more results</button></li>}
         </ul>
-        {matches.length === 0 && <div className="chms-empty-state"><strong>No matching workspace</strong><p>Try another name or a shorter search.</p></div>}
+        {matches.length === 0 && <div className="chms-empty-state"><strong>No matching workspace</strong><p>{guided ? 'Try fewer words or browse the tasks for your role.' : 'Try another name or a shorter search.'}</p>
+          {guided && <button type="button" className="workspace-question" onClick={() => { update('How do I '); input.current?.focus() }}>All common tasks</button>}</div>}
       </div>
       <div className="workspace-search-footer"><span aria-live="polite">{all.length} {all.length === 1 ? 'result' : 'results'}</span>
         <span>{normalized && needsChoice ? 'Choose a match with ↑ ↓' : '↑ ↓ to move · Enter to open'} · Esc to close</span></div>

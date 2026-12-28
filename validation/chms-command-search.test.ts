@@ -117,3 +117,50 @@ test('member search opens a service choice only for an explicit, matching reques
   assert.equal(memberRequest(state,demoContext('priest'),'baptism'),undefined)
   assert.equal(memberRequest(state,{...context,tenantId:'elsewhere'},'baptism'),undefined)
 })
+
+test('How do I gives a role-specific next step without returning record or household details', () => {
+  const {paths,state,context} = view('parishioner')
+  for (const [query,url] of [
+    ['How do I print a prayer list?', '/my-parish/family/prayer-card'],
+    ['Where are my donation receipts?', '/my-parish/giving'],
+    ['Where can I find a grave?', '/my-parish/requests/contact'],
+    ['How can I update my phone number?', '/my-parish/family'],
+    ['I need a substitute', '/my-parish/serve'],
+    ['Where are my assignments?', '/my-parish/serve'],
+    ['How do I join a ministry?', '/my-parish/serve'],
+    ['How do I ask the office a question?', '/my-parish/requests/contact'],
+    ['Where is my service request?', '/my-parish/requests'],
+    ['How do I request a service?', '/my-parish/requests/service'],
+    ['Where is my baptism certificate?', '/my-parish/requests'],
+    ['How do I see my shared records?', '/orthodox/references'],
+  ]) assert.deepEqual(paths(query),[url],query)
+  assert.equal(memberRequest(state,context,'Where is my baptism certificate?'),undefined)
+  assert.equal(memberRequest(state,context,'How do I get a copy of my baptismal certificate?')?.service,'certificate')
+  assert.equal(memberRequest(state,context,'How do I get a copy of a baptism certificate for John?'),undefined)
+  assert.deepEqual(paths('How do I add a family?'),[])
+  assert.deepEqual(paths('How do I view all private records?'),[])
+  assert.deepEqual(paths('How do I register a walk-in?'),[])
+  for (const role of ['administrator','secretary','priest','treasurer','council','ministry_leader','operations','maintenance','parishioner'] as const) {
+    const {paths,context,state} = view(role)
+    const list = workspaceActions(state,context,'How do I…?')
+    assert.ok(list.length>1)
+    assert.equal(list.length,new Set(list.map(row => row.path)).size)
+    assert.doesNotMatch(JSON.stringify(list),/Iris009|Cedar043|FICTIONAL-OMR|wr-demo|p009|h009/i)
+    assert.deepEqual(workspaceActions(state,{...context,tenantId:'other'},'How do I'),[])
+    assert.deepEqual(paths('How do I print a council report?'), ['administrator','priest','treasurer','council'].includes(role) ? ['/stewardship/finance'] : [])
+    assert.deepEqual(paths('How do I revoke a reference?'), role === 'priest' ? ['/orthodox/references'] : [])
+    assert.deepEqual(paths('How do I print a bulletin?'), ['administrator','secretary','priest'].includes(role) ? ['/communications/bulletin/2026-11-08'] : [])
+  }
+})
+
+test('an active welcome desk is separate from a question about calendar dates', () => {
+  const {state,paths} = view('secretary')
+  assert.deepEqual(paths('Where is the calendar?'),['/events'])
+  assert.deepEqual(paths('Where can I find a grave?'),['/remembrance'])
+  const query = 'How do I check in a walk-in?'
+  assert.deepEqual(paths(query),['/events/e010/check-in'])
+  const event = state.collections.events.find(row => row.id === 'e010')!
+  state.collections.events.push({...event,id:'e099',title:'Another service'})
+  assert.deepEqual(paths(query),['/events'])
+  assert.deepEqual(paths('How do I check in a walk-in named Peter?'),[])
+})
