@@ -6,7 +6,7 @@ import { Button, download, Field, Link, nameOf, Notice, StatusBadge } from '../u
 import { currentYear, filterGifts, giftDate, methodLabel, noFilters, personalGiving, personalHistoryCsv, type Gift, type PersonalGiving } from './giving'
 import { GiftDialog } from './GivingDialog'
 import { takeFundsReceipt, visibleReceipt, type GiftReceipt } from './receipt-focus'
-import { StatementDialog } from './StatementDialog'
+import { StatementDialog, useGivingCopy } from './StatementDialog'
 import './member-giving.css'
 
 const countGifts = (count: number) => count === 1 ? '1 gift' : count + ' gifts'
@@ -51,7 +51,7 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
   const [dialog, show] = useState<'gift' | 'statement' | ''>('')
   const [filters, set] = useState(noFilters)
   const [limit, setLimit] = useState(12)
-  const [error, setError] = useState('')
+  const { checking, error, verify } = useGivingCopy(dialog)
   const [saved, setSaved] = useState('')
   const history = useRef<HTMLHeadingElement>(null)
   const detail = useRef<HTMLDetailsElement>(null)
@@ -61,11 +61,11 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
   const activeFilters = Object.values(filters).some(Boolean)
   const update = (changes: Partial<typeof noFilters>) => { set({ ...filters, ...changes }); setLimit(12); setSaved('') }
   function save() {
-    setError(''); setSaved('')
-    try {
+    setSaved('')
+    void verify(() => {
       download('my-giving-history.csv', personalHistoryCsv(state, context))
       setSaved('Your complete personal history download has started.')
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to download your history.') }
+    })
   }
   useEffect(() => {
     const receipt = takeFundsReceipt(session)
@@ -124,7 +124,7 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
     <section className="mg-history" aria-label="Personal giving history">
       <div className="mg-title">
         <h2 tabIndex={-1} ref={history}>My giving history</h2>
-        <Button tone="quiet" size="sm" onClick={save} disabled={busy || !profile.history.length}
+        <Button tone="quiet" size="sm" onClick={save} busy={checking} disabled={busy || !profile.history.length}
           icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8l4 4 4-4M3 13v4h14v-4"/></svg>}>Download history</Button>
       </div>
       {error && <Notice tone="danger">{error}</Notice>}

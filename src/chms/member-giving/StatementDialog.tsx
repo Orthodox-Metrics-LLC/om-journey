@@ -1,11 +1,70 @@
-import { createPortal } from 'react-dom'
-import { useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { usd } from '../core'
 import { Button, download, Field, nameOf, Notice } from '../ui'
 import { personalStatement } from '../modules/portal'
 import { currentYear, giftDate, type PersonalGiving } from './giving'
 import { GivingDialog } from './GivingDialog'
+
+// An office correction can arrive while a member reviews the previous receipt.
+// Each action needs its own check for this person, screen and statement year.
+export function useGivingCopy(selection: string, inStatement = false) {
+  const { busy, checkWork, context, role } = useChms()
+  const [checking, wait] = useState(false)
+  const [error, explain] = useState('')
+  const pending = useRef<AbortController | null>(null)
+  const path = location.pathname
+  useLayoutEffect(() => {
+    wait(false)
+    explain('')
+    const cancel = () => pending.current?.abort()
+    const hide = () => { if (document.hidden) cancel() }
+    window.addEventListener('pagehide', cancel)
+    window.addEventListener('offline', cancel)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      cancel()
+      pending.current = null
+      window.removeEventListener('pagehide', cancel)
+      window.removeEventListener('offline', cancel)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [selection, path, role, context.role, context.personId, context.actorId, context.tenantId])
+
+  async function verify(makeCopy: () => void) {
+    if (busy || pending.current || document.hidden || context.role !== role) return
+    const controller = new AbortController()
+    const modal = document.querySelector('dialog[open]')
+    if (inStatement ? !modal?.matches('.mg-dialog') : !!modal) return
+    const ready = () => pending.current === controller && !document.hidden &&
+      path === location.pathname && modal === document.querySelector('dialog[open]')
+    pending.current = controller
+    wait(true)
+    explain('')
+    const timeout = window.setTimeout(() => controller.abort(), 15000)
+    try {
+      const status = await checkWork(controller.signal, false, ready)
+      if (pending.current !== controller) return
+      if (controller.signal.aborted) throw new Error()
+      if (status !== 'current' || !ready()) {
+        explain('The parish view changed. Review your giving and try again.')
+        return
+      }
+      try { makeCopy() }
+      catch { explain('Could not create this copy. Check your browser settings and try again.') }
+    } catch {
+      if (pending.current === controller) explain('Could not check your latest gifts. Reconnect and try again.')
+    } finally {
+      window.clearTimeout(timeout)
+      if (pending.current === controller) {
+        pending.current = null
+        wait(false)
+      }
+    }
+  }
+  return { checking, error, verify }
+}
 
 function Acknowledgment({ profile, statement }: { profile: PersonalGiving; statement: ReturnType<typeof personalStatement> }) {
   const { state } = useChms()
@@ -31,7 +90,9 @@ function Acknowledgment({ profile, statement }: { profile: PersonalGiving; state
 export function StatementDialog({ profile, onClose }: { profile: PersonalGiving; onClose: () => void }) {
   const { state, context, busy } = useChms()
   const [year, setYear] = useState(currentYear)
-  const [error, setError] = useState('')
+  const { checking, error, verify } = useGivingCopy(year, true)
+  const [sheet, prepare] = useState<typeof state>()
+  const page = useRef<HTMLDivElement>(null)
   const [saved, setSaved] = useState('')
   let statement, problem = ''
   try { statement = personalStatement(state, context, year) }
@@ -42,26 +103,49 @@ export function StatementDialog({ profile, onClose }: { profile: PersonalGiving;
   }
 
   function save() {
-    try {
-      const annual = personalStatement(state, context, year)
-      download('personal-statement-' + year + '.csv', annual.csv)
-      setError(''); setSaved('Your ' + year + ' statement download has started.')
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to download the statement.') }
+    setSaved('')
+    void verify(() => {
+      download('personal-statement-' + year + '.csv', personalStatement(state, context, year).csv)
+      setSaved('Your ' + year + ' statement download has started.')
+    })
+  }
+  function print() {
+    setSaved('')
+    void verify(() => {
+      const clear = () => flushSync(() => prepare(undefined))
+      const hide = () => { if (document.hidden) clear() }
+      window.addEventListener('afterprint', clear)
+      window.addEventListener('pagehide', clear)
+      document.addEventListener('visibilitychange', hide)
+      try {
+        flushSync(() => prepare(state))
+        if (!page.current?.isConnected || document.hidden) throw new Error()
+        window.print()
+      } finally {
+        window.removeEventListener('afterprint', clear)
+        window.removeEventListener('pagehide', clear)
+        document.removeEventListener('visibilitychange', hide)
+        clear()
+      }
+    })
   }
   const paper = statement && <Acknowledgment statement={statement} profile={profile}/>
   return <GivingDialog title="Personal annual statement" onClose={onClose}>
     <div className="mg-dialog-body">
       <Field label="Statement year" type="number" inputMode="numeric" min={1900} max={currentYear} step="1" value={year}
-        onChange={event => { setYear(event.target.value); setSaved(''); setError('') }}
+        onChange={event => { setYear(event.target.value); setSaved('') }}
         error={problem}/>
       {paper}
-      {error && <Notice tone="danger">{error}</Notice>}
-      {saved && <p role="status" className="mg-muted">{saved}</p>}
       <footer className="mg-actions">
-        <Button disabled={!paper || busy} tone="secondary" onClick={() => window.print()}>Print</Button>
-        <Button disabled={!paper || busy} onClick={save}>Download my annual statement</Button>
+        {checking && <p role="status" className="mg-muted mg-copy-feedback">Checking your latest gifts…</p>}
+        {error && <div className="mg-copy-feedback"><Notice tone="danger">{error}</Notice></div>}
+        {saved && <p role="status" className="mg-muted mg-copy-feedback">{saved}</p>}
+        <Button disabled={!paper || busy || checking} tone="secondary" onClick={print}>Print</Button>
+        <Button disabled={!paper || busy || checking} onClick={save}>Download my annual statement</Button>
       </footer>
     </div>
-    {paper && createPortal(<div className="mg-print" aria-hidden="true">{paper}</div>, document.body)}
+    {createPortal(<div className="mg-print" aria-hidden="true">
+      {sheet === state && paper ? <div ref={page}>{paper}</div> : <p>Choose Print in the annual statement to check your latest gifts.</p>}
+    </div>, document.body)}
   </GivingDialog>
 }

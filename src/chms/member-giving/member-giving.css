@@ -143,6 +143,7 @@
 .mg-paper li > strong { text-align: right; flex-shrink: 0; max-width: 44%; }
 .mg-paper small { display: block; color: var(--mg-muted); font-size: 12px; }
 .mg-paper .mg-total { border-top: 1px solid currentColor; padding-top: 14px; }
+.mg-copy-feedback { flex-basis: 100%; min-width: 0; }
 .mg-print { display: none; }
 @media screen and (min-height: 590px) {
   .mg-dialog-title { position: sticky; top: 0; background: var(--mg-paper); z-index: 1; }
@@ -157,6 +158,7 @@
   .mg-actions button { width: 100%; }
 }
 @media print {
+  .member-giving, dialog.mg-dialog { display: none !important; }
   body:has(> .mg-print) { min-height: 0 !important; }
   body:has(> .mg-print) > :not(.mg-print) { display: none !important; }
   body > .mg-print { display: block !important; --mg-line: #c2cfdb; --mg-muted: #405268; color: #102536; background: #fff; }

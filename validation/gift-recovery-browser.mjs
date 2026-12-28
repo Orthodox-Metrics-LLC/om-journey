@@ -1,6 +1,6 @@
 // Exercise the real one-off gift endpoints using a disposable fictional parish.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -176,6 +176,71 @@ try {
   assert.equal((await history(1821)).length, 1)
   await close()
 
+  // An office correction on another screen invalidates the open statement.
+  // The first attempt updates the member's view. Only a second can make a copy.
+  const adjust = async (cents, amount) => {
+    const [gift] = await history(cents)
+    assert.ok(gift?.id)
+    const response = await fetch(base + '/api/chms/command', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OM-Demo-Role': 'treasurer' },
+      body: JSON.stringify({ action: 'giving.correct', commandId: 'office-adjust-' + cents,
+        payload: {
+          id: gift.id, reason: 'Fictional receipt check', personId: gift.personId, householdId: gift.householdId,
+          date: gift.date, fundId: gift.fundId, method: gift.method, amount,
+          review: { id: gift.id, status: gift.status, amountCents: gift.amountCents, fundId: gift.fundId,
+            personId: gift.personId, householdId: gift.householdId, postedEntryId: gift.postedEntryId || '' },
+        } }),
+    })
+    assert.equal(response.status, 200)
+    const { result } = await response.json()
+    assert.ok(result.record?.receiptNumber)
+    return { prior: gift.receiptNumber, current: result.record.receiptNumber }
+  }
+  const copies = []
+  page.on('download', download => copies.push(download.suggestedFilename()))
+  await page.evaluate(() => {
+    window.printedGifts = []
+    window.print = () => window.printedGifts.push(document.querySelector('body > .mg-print .mg-paper')?.textContent)
+  })
+  await page.setViewportSize({ width: 320, height: 720 })
+  await button('View statement', page).click()
+  await heading('Personal annual statement')
+  const paper = page.locator('body > .mg-print .mg-paper')
+  assert.equal(await paper.count(), 0)
+  const adjusted = await adjust(1328, '13.29')
+  assert.ok((await dialog.innerText()).includes(adjusted.prior))
+  await button('Print').click()
+  await dialog.getByText(/Review your giving/).waitFor()
+  await fits()
+  assert.deepEqual(await page.evaluate(() => window.printedGifts), [])
+  assert.equal(await paper.count(), 0)
+  assert.ok((await dialog.innerText()).includes(adjusted.current))
+  assert.ok(!(await dialog.innerText()).includes(adjusted.prior))
+  await button('Print').click()
+  await page.waitForFunction(() => window.printedGifts.length === 1)
+  const [printed] = await page.evaluate(() => window.printedGifts)
+  assert.ok(printed.includes(adjusted.current) && !printed.includes(adjusted.prior))
+  assert.equal(await paper.count(), 0)
+
+  const annual = button('Download my annual statement')
+  await page.route('**/api/chms/state', route => route.abort('connectionfailed'), { times: 1 })
+  await annual.click()
+  await dialog.getByText(/Could not check your latest gifts/).waitFor()
+  assert.deepEqual(copies, [])
+  const [statement] = await Promise.all([page.waitForEvent('download'), annual.click()])
+  const csv = await readFile(await statement.path(), 'utf8')
+  assert.ok(csv.includes(adjusted.current) && !csv.includes(adjusted.prior))
+  await close()
+  const historyButton = button('Download history', page)
+  await adjust(1821, '18.23')
+  await historyButton.click()
+  await page.getByText(/Review your giving/).waitFor()
+  assert.deepEqual(copies, ['personal-statement-2026.csv'])
+  const [file] = await Promise.all([page.waitForEvent('download'), historyButton.click()])
+  assert.ok((await readFile(await file.path(), 'utf8')).includes('"18.23"'))
+  assert.deepEqual(copies, ['personal-statement-2026.csv', 'my-giving-history.csv'])
+  await page.setViewportSize({ width: 1440, height: 880 })
+
   // Switching roles creates a fresh provider, even on returning to the original role.
   await review('21.73', { name })
   drop = 'after'
@@ -197,7 +262,7 @@ try {
   assert.equal(await button('Retry confirmation').count(), 0)
   assert.equal((await history(2173)).length, 1)
   assert.deepEqual(errors, [])
-  console.log('PASS Gift recovery through Escape, Back and Funds, same-key retry, separate intent, stale history, 320 px and desktop')
+  console.log('PASS Gift recovery through Escape, Back and Funds, same-key retry, separate intent, stale history, corrected statements, verified print and CSV, 320 px and desktop')
 } finally {
   await browser?.close()
   await server?.close()
