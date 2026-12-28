@@ -93,8 +93,8 @@ try {
   await page.waitForURL(base + '/people')
   const field = page.locator('.family-directory input[type="search"]')
   await field.fill('Anna Cedar043')
-  const adult = button('Anna Cedar043 · Born 1981')
-  const child = button('Anna Cedar043 · Born 2015')
+  const adult = button('Anna Cedar043 Born 1981')
+  const child = button('Anna Cedar043 Born 2015')
   for (const entry of [adult, child]) await entry.waitFor()
   await button('Compact rows').click()
   for (const entry of [adult, child]) {

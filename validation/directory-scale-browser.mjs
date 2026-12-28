@@ -61,13 +61,13 @@ try {
   async function roundTrip(item, back) {
     await item.scrollIntoViewIfNeeded()
     await item.focus()
-    const previous = await item.evaluate(node => [node.getAttribute('aria-label'), window.scrollY])
+    const previous = await item.evaluate(node => [node.querySelector('strong').textContent, window.scrollY])
     await page.keyboard.press('Enter')
     await page.locator('.family-person-header h1').waitFor()
     assert.equal(await page.locator('.family-person-header h1').innerText(), previous[0])
     if (back) await page.goBack()
     else await button('Close profile').click()
-    await page.waitForFunction(({ label, y }) => document.activeElement?.getAttribute('aria-label') === label && Math.abs(window.scrollY - y) < 3,
+    await page.waitForFunction(({ label, y }) => document.activeElement?.querySelector('strong')?.textContent === label && Math.abs(window.scrollY - y) < 3,
       { label: previous[0], y: previous[1] })
     assert.ok(await item.evaluate(node => document.activeElement === node))
   }

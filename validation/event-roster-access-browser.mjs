@@ -108,7 +108,7 @@ try {
   assert.equal(moves.length,2)
   assert.equal(await search.inputValue(),'Mira')
   assert.ok(await view.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  const check = (page,first) => page.getByRole('button',{name:new RegExp('^Check in '+first)})
+  const check = (page,first) => page.getByRole('button',{name:new RegExp('^Check in [0-9]+ · '+first)})
   const undo = page => page.getByRole('button',{name:'Undo check-in',exact:true})
   // A cross-tab check-in interrupts the pending download and refreshes in place.
   await delay(view,stateURL,() => download.click(),async () => {

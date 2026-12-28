@@ -19,7 +19,7 @@ function profile(row: ChmsRow, select: SelectPerson, hint?: string) {
   return <div className="family-person-line">
     <Monogram firstName={row.firstName} lastName={row.lastName} photo={row.photoDataUrl} />
     <div>
-      <button type="button" className="family-person" aria-label={[nameOf(row), hint].filter(Boolean).join(' · ')} onClick={event => select(row.id, event.currentTarget)}>
+      <button type="button" className="family-person" onClick={event => select(row.id, event.currentTarget)}>
         <strong>{nameOf(row)}</strong>
         {hint && <small className="family-profile-hint">{hint}</small>}
       </button>

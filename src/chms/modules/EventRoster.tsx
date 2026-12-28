@@ -379,7 +379,7 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
       {!desk && r.feeCents > 0 && <span>{usd(r.feeCents)} · {String(r.paymentStatus).replaceAll('_', ' ')}</span>}
       <div className="ev-guest-actions">
         {desk && open && r.status === 'confirmed' && !needsReview(r) && <Button busy={pending === r.id} disabled={busy || refreshing}
-          aria-label={`Check in ${attendee(r.personId)}, party of ${r.count} · ${r.id}`} onClick={() => void process('checkIn', r)}>Check in {r.count}</Button>}
+          aria-label={`Check in ${r.count} · ${attendee(r.personId)} · ${r.id}`} onClick={() => void process('checkIn', r)}>Check in {r.count}</Button>}
         {!desk && !needsReview(r) && r.paymentStatus === 'due' && ['confirmed', 'checked_in'].includes(r.status) &&
           <Button size="sm" tone="secondary" busy={pending === r.id} disabled={busy} onClick={() => void process('payRegistration', r)}>Simulate fee payment</Button>}
         {!desk && openRegistration && ['confirmed', 'waitlisted'].includes(r.status) &&

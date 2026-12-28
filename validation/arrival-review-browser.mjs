@@ -29,7 +29,7 @@ try {
   const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const desk = page.locator('.ev-desk')
   const find = page.getByLabel('Find a guest')
-  const checkFamily = page.getByRole('button',{name:/Check in Alexis/})
+  const checkFamily = page.getByRole('button',{name:/^Check in 3 · Alexis/})
   const instructions = desk.locator('.ev-review-party summary')
   const names = /Alder001|p001|p121|p241|h001/
   const store = async () => JSON.parse(await readFile(process.env.OM_CHMS_STORAGE_PATH,'utf8'))

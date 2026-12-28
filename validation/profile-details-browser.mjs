@@ -102,8 +102,8 @@ try {
   await button('Close profile').click()
   await button('Households').click()
   await page.getByLabel('Find a household').fill('Cedar043')
-  await button('Anna Cedar043 · Child of Nicholas · Born 2015').waitFor()
-  await button('Anna Cedar043 · Born 1981').click()
+  await button('Anna Cedar043 Child of Nicholas · Born 2015').waitFor()
+  await button('Anna Cedar043 Born 1981').click()
   await page.waitForURL(base + '/people/p163')
   await fits()
 
