@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
-import { useCertificateApplicant } from './CertificateHandoff'
+import { useServiceStart } from './CertificateHandoff'
 import { certificateApplicant } from '../heritage/certificate'
 import { DEMO_DATE } from '../core'
 import { comingSunday, human } from '../home/day'
@@ -51,7 +51,11 @@ const services: Record<ParishService, { action: string; guidance: string; exampl
   },
 }
 
-const sunday = comingSunday()
+function suggestedSundays(preferred?:string) {
+  const next = comingSunday(preferred || DEMO_DATE)
+  const prior = shiftDay(next,-7)
+  return preferred && preferred !== next && prior >= DEMO_DATE ? [prior,next] : [next,shiftDay(next,7)]
+}
 const fullDate = (date: string) => dayText(date, { dateStyle: 'full' })
 const familyRequest = (id: string) => '/my-parish/requests/family/' + encodeURIComponent(id)
 
@@ -62,14 +66,19 @@ export default function ServiceRequest() {
   const options = applicants.map(row => {
     const name = nameOf(row)
     const duplicate = applicants.some(person => person.id !== row.id && nameOf(person) === name)
-    return { value: row.id, label: name + (duplicate ? ' · ' + row.id : '') }
+    const detail = [row.id === context.personId ? 'You' : '',row.birthDate && 'Born ' + row.birthDate.slice(0,4)].filter(Boolean).join(' · ')
+    const sameYear = applicants.some(other => other.id !== row.id && nameOf(other) === name && other.birthDate?.slice(0,4) === row.birthDate?.slice(0,4))
+    const label = duplicate && sameYear ? detail + (detail ? ' · ' : '') + 'Family member ' + (family.indexOf(row)+1) : detail
+    return {value:row.id,label:duplicate && label ? name + ' · ' + label : name}
   })
-  const initial = useCertificateApplicant()
-  const start = initial && certificateApplicant(state, context, initial) ? initial : ''
-  const [type, choose] = useState<ParishService | undefined>(start ? 'certificate' : undefined)
+  const initial = useServiceStart()
+  const start = initial?.kind === 'certificate' && certificateApplicant(state, context, initial.applicant) ? initial.applicant : ''
+  const memorial = initial?.kind === 'memorial' ? initial : undefined
+  const [originDate,suggest] = useState(memorial?.date)
+  const [type, choose] = useState<ParishService | undefined>(start ? 'certificate' : memorial ? 'memorial' : undefined)
   const [personId, person] = useState(start || context.personId)
-  const [date, changeDate] = useState('')
-  const [names, changeNames] = useState('')
+  const [date, changeDate] = useState(memorial?.date || '')
+  const [names, changeNames] = useState(memorial?.name || '')
   const [notes, changeNotes] = useState('')
   const [review, preview] = useState<string[]>()
   const [error, problem] = useState('')
@@ -114,7 +123,7 @@ export default function ServiceRequest() {
     ask(false)
     problem('')
     person(context.personId)
-    changeNames(''); changeNotes(''); changeDate('')
+    changeNames(''); changeNotes(''); changeDate(''); suggest(undefined)
     receipt.current = {key:'',payload:''}
     choose(undefined)
   }
@@ -188,9 +197,9 @@ export default function ServiceRequest() {
         <Field label="Preferred date" type="date" required min={DEMO_DATE} value={date} onChange={e => changeDate(e.target.value)}/>
         {type === 'memorial' && <>
           <div className="chms-field-wide service-sundays" role="group" aria-label="Suggest a Sunday">
-            {[sunday, shiftDay(sunday, 7)].map(day => <button type="button" key={day} aria-pressed={date === day}
+            {suggestedSundays(originDate).map(day => <button type="button" key={day} aria-pressed={date === day}
               onClick={() => { dirty.current = true; changeDate(day); problem('') }}>
-              {dayText(day,{weekday:'short',month:'short',day:'numeric'})}
+              {dayText(day,{weekday:'short',month:'short',day:'numeric',year:day.slice(0,4) === DEMO_DATE.slice(0,4) ? undefined : 'numeric'})}
             </button>)}
           </div>
           <Field className="chms-field-wide" label="Names to remember" kind="textarea" required value={names} maxLength={2000}

@@ -5,6 +5,7 @@ import { ChmsIcon } from '../ChmsApp'
 import { portalSummary } from '../modules/portal'
 import { Button, nameOf, StatusBadge } from '../ui'
 import { dateLabel, detailLabel, directoryStatus, fields, preferences } from './details'
+import { Remember } from './Remember'
 import Editor, { type EditorMode } from './Editor'
 import './member-family.css'
 
@@ -72,6 +73,7 @@ export default function MemberFamily() {
   const people = family.filter(row => !Array.isArray(household.memberIds) || household.memberIds.includes(row.id))
   const person = people.find(row => row.id === selected) || people.find(row => row.id === context.personId)!
   const note = memberNote(person, context.personId, state.collections.relationships)
+  const departed = person.status === 'deceased'
   const pending = corrections.filter(row => row.personId === person.id && row.status === 'pending')
   const directory = directoryStatus(person, person.directoryVisible === true)
   function choose(memberId: string) {
@@ -108,29 +110,30 @@ export default function MemberFamily() {
       <section className="mf-panel mf-profile" tabIndex={-1} ref={profile} id={profileId} aria-label={'Profile for ' + nameOf(person)}>
         <div className="mf-heading" aria-live="polite">
           <div><small>{note}</small><h2>{nameOf(person)}</h2></div>
-          {person.status && <StatusBadge value={person.status}/>}
+          {person.status && !departed && <StatusBadge value={person.status}/>}
         </div>
+        {departed && <Remember key={person.id} person={person} busy={busy}/>}
         <div className="mf-actions">
-          <Button onClick={() => open('correction')} disabled={busy} aria-haspopup="dialog" icon={<ChmsIcon name="forms"/>}>Request a correction</Button>
-          <Button tone="secondary" onClick={() => open('privacy')} disabled={busy} aria-haspopup="dialog">Privacy settings</Button>
+          <Button tone={departed ? 'secondary' : 'primary'} onClick={() => open('correction')} disabled={busy} aria-haspopup="dialog" icon={<ChmsIcon name="forms"/>}>Request a correction</Button>
+          {!departed && <Button tone="secondary" onClick={() => open('privacy')} disabled={busy} aria-haspopup="dialog">Privacy settings</Button>}
         </div>
         <div role="status">{success && <p className="mf-saved" tabIndex={-1} ref={receipt}><ChmsIcon name="check"/>{success}</p>}</div>
         {!success && pending.length > 0 && <p className="mf-pending">
           {pending.length === 1 ? '1 correction is' : pending.length + ' corrections are'} awaiting review. The details below are still on file.
         </p>}
         <dl className="mf-facts mf-profile-facts">
-          {fields.filter(field => field.key !== 'firstName' && field.key !== 'lastName').map(field =>
+          {fields.filter(field => field.key !== 'firstName' && field.key !== 'lastName' && (!departed || field.group !== 0)).map(field =>
             <div key={field.key}><dt>{field.label}</dt><dd>{detailLabel(field.key, person[field.key]) || <span>Not provided</span>}</dd></div>)}
         </dl>
-        <dl className="mf-facts mf-consent">
+        {!departed && <dl className="mf-facts mf-consent">
           {preferences.map(({ key, label }) => <div key={key}><dt>{label}</dt>
             <dd>{key === 'directoryVisible' ? directory.listing : person[key] ? 'Opted in' : 'Off'}
               {key === 'directoryVisible' && person.directoryVisible && directory.listing === 'Hidden' && <small>Opted in for future listing</small>}</dd></div>)}
-        </dl>
+        </dl>}
       </section>
       <History people={people} requests={corrections} />
     </div>
-    {editor && editor.memberId === person.id && <Editor
+    {editor && (!departed || editor.mode !== 'privacy') && editor.memberId === person.id && <Editor
       key={person.id} mode={editor.mode} member={person} memberNote={note} pending={pending}
       close={message => { setEditor(null); setSuccess(message || '') }}
     />}

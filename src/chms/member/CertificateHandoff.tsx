@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MutableRefObject } from 'react'
 
-// One role lifetime, one navigation. Only the applicant crosses the route
-// boundary. No source key, form draft, URL parameter or history state.
-const Applicant = createContext<MutableRefObject<string> | null>(null)
+// One role lifetime and one navigation. No register key, grave location,
+// form draft, URL parameter or history state crosses the route boundary.
+type Start = {kind:'certificate'; applicant:string} | {kind:'memorial'; name:string; date:string}
+const Handoff = createContext<MutableRefObject<Start | undefined> | null>(null)
 
-export function CertificateHandoff({ children }: { children: ReactNode }) {
-  const next = useRef('')
+export function ServiceHandoff({ children }: { children: ReactNode }) {
+  const next = useRef<Start | undefined>(undefined)
   useEffect(() => {
-    const clear = () => { next.current = '' }
+    const clear = () => { next.current = undefined }
     window.addEventListener('omj:before-route', clear)
     window.addEventListener('popstate', clear)
     window.addEventListener('pagehide', clear)
@@ -17,22 +18,29 @@ export function CertificateHandoff({ children }: { children: ReactNode }) {
       window.removeEventListener('pagehide', clear)
     }
   }, [])
-  return <Applicant.Provider value={next}>{children}</Applicant.Provider>
+  return <Handoff.Provider value={next}>{children}</Handoff.Provider>
 }
 
-export function useCertificateStart() {
-  const next = useContext(Applicant)
+function useTransfer() {
+  const next = useContext(Handoff)
   // Called by go() only after any unsaved-work guards have accepted.
-  return (personId: string) => {
+  return (start:Start) => {
     if (!next) return false
-    next.current = personId
+    next.current = start
     return true
   }
 }
-
-export function useCertificateApplicant() {
-  const next = useContext(Applicant)
+export function useCertificateStart() {
+  const transfer = useTransfer()
+  return (applicant:string) => transfer({kind:'certificate',applicant})
+}
+export function useMemorialStart() {
+  const transfer = useTransfer()
+  return (name:string,date:string) => transfer({kind:'memorial',name,date})
+}
+export function useServiceStart() {
+  const next = useContext(Handoff)
   const [initial] = useState(() => next?.current)
-  useLayoutEffect(() => { if (next) next.current = '' }, [next])
+  useLayoutEffect(() => { if (next) next.current = undefined }, [next])
   return initial
 }

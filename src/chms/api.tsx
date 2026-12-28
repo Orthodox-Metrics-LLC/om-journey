@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Button, Notice } from '../components/omj'
 import { type ChmsState, type ChmsContext, type ChmsRole, type CommandResult, ChmsError, DEMO_TENANT, demoContext, ROLE_IDS } from './core'
-import { CertificateHandoff } from './member/CertificateHandoff'
+import { ServiceHandoff } from './member/CertificateHandoff'
 import { notifyReferenceChange } from './reference-channel'
 
 export interface ChmsApi {
@@ -191,5 +191,5 @@ function RoleProvider({ role, updateRole, children }: {
   return <ApiContext.Provider value={{
     ...projection, role, busy, error, notice, command, refresh: load, checkWork, setRole,
     clearNotice: () => { setNotice(''); setError('') },
-  }}><CertificateHandoff>{children}</CertificateHandoff></ApiContext.Provider>
+  }}><ServiceHandoff>{children}</ServiceHandoff></ApiContext.Provider>
 }

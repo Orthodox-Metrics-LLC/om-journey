@@ -86,7 +86,10 @@ function validateStatus(person: Record<string, any>, previous?: ChmsRow) {
   if (person.status === 'transferred' && !person.transferParish) fail('Destination parish is required for transferred status.')
   if (previous?.status === 'deceased' && person.status !== 'deceased') fail('Deceased status is final; use a documented correction process outside this demo.')
 }
-function defaults(fields: Record<string, any>) { return { firstName: '', lastName: '', email: '', phone: '', ecclesiasticalName: '', baptismalName: '', birthDate: '', address: '', photoDataUrl: '', tags: [], customFields: {}, status: 'active', directoryVisible: false, directoryContactVisible: false, emailConsent: false, smsConsent: false, deceasedDate: '', transferParish: '', staffNotes: '', history: [], ...fields } }
+// Historical contact details remain available for permitted corrections.
+// A departed profile cannot carry a current consent or listing preference.
+const noContact = { directoryVisible:false, directoryContactVisible:false, emailConsent:false, smsConsent:false }
+function defaults(fields: Record<string, any>) { return { firstName: '', lastName: '', email: '', phone: '', ecclesiasticalName: '', baptismalName: '', birthDate: '', address: '', photoDataUrl: '', tags: [], customFields: {}, status: 'active', directoryVisible: false, directoryContactVisible: false, emailConsent: false, smsConsent: false, deceasedDate: '', transferParish: '', staffNotes: '', history: [], ...fields, ...(fields.status === 'deceased' ? noContact : {}) } }
 function history(state: ChmsState, context: ChmsContext, person: ChmsRow, priorStatus: string, reason: string) {
   person.history = [...(person.history ?? []), { at: DEMO_NOW, from: priorStatus, to: person.status, actorId: context.actorId, reason }]
   addRow(state, 'memberships', { personId: person.id, householdId: person.householdId, status: person.status, previousStatus: priorStatus, effectiveDate: DEMO_DATE, reason, actorId: context.actorId }, 'mem')
@@ -103,6 +106,7 @@ function save(state: ChmsState, context: ChmsContext, id: unknown, fields: Recor
   const normalized = sanitize(fields)
   const next = { ...person, ...normalized }
   validateStatus(next, person)
+  if (next.status === 'deceased') Object.assign(normalized,noContact)
   if (/^p00[1-9]$/.test(person.id) && next.householdId !== person.householdId) fail('Demo-role family identities must stay in their assigned household.')
   if (normalized.householdId) reference(state, 'households', normalized.householdId, context)
   if (next.householdId !== person.householdId || ['deceased', 'transferred', 'inactive'].includes(next.status)) {
@@ -418,6 +422,7 @@ export const peopleModule: DomainModule = {
     'people.preferences': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context, 'portal.self')
       const person = reference(state, 'people', payload.personId, context)!; own(state, context, person)
+      if (person.status === 'deceased') fail('Communication preferences are unavailable for a departed family member.',409)
       const fields = { directoryVisible: boolean(payload.directoryVisible, 'Directory visibility'), emailConsent: boolean(payload.emailConsent, 'Email consent'), smsConsent: boolean(payload.smsConsent, 'SMS consent') }
       updateRow(state, 'people', person.id, fields, context)
       return { message: 'Directory and communication preferences saved.', record: pick(person, ['firstName', 'lastName', 'directoryVisible', 'emailConsent', 'smsConsent']) }

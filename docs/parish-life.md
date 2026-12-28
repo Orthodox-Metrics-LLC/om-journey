@@ -116,6 +116,10 @@ Visit `/connections` from the sidebar. Clergy can review pending work in OM Reco
 
 ## Prepare a memorial visit
 
+In **My Parish → Family**, choose Irene Iris009 marked **Deceased**, born in 1972. The child with the same name has a separate profile. **Memory eternal** offers a name for prayer and a suggested date based on the parish profile. Select the name as the family would like it read and choose **Request a memorial**. Review the nearby Sundays, edit either field and check the request before submitting. This single-use handoff carries no deceased profile ID, register reference or grave. The office can connect a confirmed identity separately. Reopening the form directly starts fresh.
+
+Departed profiles keep factual corrections available. The app prevents new consent changes and retires directory and messaging preferences when a death is recorded. A link entered by clergy alone cannot establish a verified funeral match or grave placement. The memorial planner requires a current adult on the household roster who can receive the request.
+
 As a priest, open the fictional example at `/remembrance/p043` in the running app. Review the proposed OM Records funeral reference. Only clergy can authorize this link. Compare a case that has no matched grave. ChMS must never guess a burial site. Select a suggested remembrance date, check the calendar and submit a memorial request. Clergy decide the actual service date. Print the visit sheet only for staff who need the included grave locations.
 
 For a memorial already submitted by a household, open its existing request in Faith & Worship. Staff may ask the family a question. It appears in My Parish separately from private staff notes. The reply returns to the office queue for review. Under Remembrance, choose the correct departed household member, check the date, names and any verified grave information, then explicitly confirm the connection. The family’s submitted names and service date remain unchanged. The family sees its question and status updates while the separate profile link and grave stay with staff.

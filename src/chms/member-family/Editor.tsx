@@ -40,8 +40,9 @@ function CorrectionForm({ person, draft, reason, onChange, onReason }: {
   return <>
     <p>Change only what needs correcting. The parish office will review your request.</p>
     {sections.map((title, group) => {
+      if (person.status === 'deceased' && group === 0) return null
       const count = changes.filter(row => row.group === group).length
-      return <details className="mf-group" key={title} open={group === 0 || count > 0}>
+      return <details className="mf-group" key={title} open={group === (person.status === 'deceased' ? 1 : 0) || count > 0}>
         <summary>{title}{!!count && <small>{count} changed</small>}<ChmsIcon name="next" /></summary>
         <div className="mf-fields">
           {fields.filter(field => field.group === group).map(({ key, label, type }) => {

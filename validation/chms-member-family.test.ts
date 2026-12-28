@@ -4,6 +4,7 @@ import { applyCommand, createState, demoContext, projectState } from '../src/chm
 import { peopleModule } from '../src/chms/modules/people.ts'
 import { portalSummary } from '../src/chms/modules/portal.ts'
 import { changesFor, correctionPayload, currentMember, detailLabel, directoryEffect, directoryStatus, privacyPayload, savedSettings } from '../src/chms/member-family/details.ts'
+import { familyRemembrance } from '../src/chms/member-family/family-remembrance.ts'
 
 const modules = [peopleModule]
 const member = demoContext('parishioner')
@@ -81,4 +82,27 @@ test('birth date corrections warn about directory exposure only when listing sta
   assert.match(directoryEffect({ ...person, birthDate: '' }, { birthDate: person.birthDate }), /name, email and phone/)
   assert.equal(directoryEffect({ ...person, directoryVisible: false }, { birthDate: '' }), '')
   assert.equal(directoryEffect(person, { birthDate: '1988-10-18' }), '')
+})
+
+test('the departed profile offers only prayer names and a date, never an external or internal identity', () => {
+  const state = projectState(createState(modules), modules, member)
+  const departed = currentMember(state, member, 'p129')
+  assert.equal(familyRemembrance(currentMember(state, member, 'p249')),undefined)
+  assert.deepEqual(familyRemembrance({...departed, recordId:'private', plot:'private'}),{
+    options:[{name:'Irene',label:'First name'},{name:'Matthew',label:'Church name'}],
+    date:'2027-08-12',label:'First anniversary',needsReview:false,
+  })
+  assert.throws(() => privacyPayload(departed, savedSettings(departed), departed),/departed/)
+  assert.deepEqual(correctionPayload(departed,{firstName:'Irini'},'Name correction',departed).changes,{firstName:'Irini'})
+})
+
+test('a recent death uses the next observance and an ambiguous date waits for parish guidance', () => {
+  const person = currentMember(createState(modules), member, 'p129')
+  const recent = familyRemembrance({...person,deceasedDate:'2026-10-30',ecclesiasticalName:'Two, names',baptismalName:' irene '})
+  assert.deepEqual(recent,{options:[{name:'Irene',label:'First name'}],date:'2026-11-07',label:'9th day',needsReview:false})
+  for (const deceasedDate of ['2024-02-29','2026-09-31','2028-11-10',undefined]) {
+    const uncertain = familyRemembrance({...person,deceasedDate})
+    assert.equal(uncertain?.date,'')
+    assert.equal(uncertain?.needsReview,true)
+  }
 })

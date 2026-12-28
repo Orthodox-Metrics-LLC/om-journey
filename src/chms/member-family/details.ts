@@ -85,6 +85,7 @@ export function correctionPayload(person: ChmsRow, draft: Draft, reason: string,
 }
 
 export function privacyPayload(person: ChmsRow, settings: Settings, current: ChmsRow) {
+  if (current.status === 'deceased') throw new Error('Communication preferences are unavailable for a departed family member.')
   if (person.id !== current.id || [...preferences.map(field => field.key), 'directoryContactVisible', 'status', 'birthDate'].some(key => current[key] !== person[key])) {
     throw new Error('These settings changed while you were editing. Close this draft and check the latest preferences.')
   }

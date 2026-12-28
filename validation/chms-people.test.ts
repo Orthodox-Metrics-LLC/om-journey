@@ -105,8 +105,10 @@ test('direct command handlers recheck role and tenant without relying on applyCo
 })
 test('preferences recheck authoritative own family and reject foreign, spoofed and malformed writes', () => {
   const state = fixture()
-  const changed = command(state, 'people.preferences', { personId: 'p129', directoryVisible: true, emailConsent: false, smsConsent: true }, 'parishioner').state
-  assert.equal(person(changed, 'p129').smsConsent, true)
+  assert.equal(person(state,'p129').status,'deceased')
+  rejects(() => command(state,'people.preferences',{personId:'p129',directoryVisible:true,emailConsent:true,smsConsent:true},'parishioner'),409)
+  const changed = command(state, 'people.preferences', { personId: 'p249', directoryVisible: true, emailConsent: false, smsConsent: true }, 'parishioner').state
+  assert.equal(person(changed, 'p249').smsConsent, true)
   rejects(() => command(state, 'people.preferences', { personId: 'p010', directoryVisible: true, emailConsent: true, smsConsent: true }, 'parishioner'), 403)
   rejects(() => peopleModule.commands['people.preferences'].run(state, { ...demoContext('parishioner'), householdId: 'h010' }, { personId: 'p010', directoryVisible: true, emailConsent: true, smsConsent: true }), 403)
   rejects(() => command(state, 'people.preferences', { personId: 'p009', directoryVisible: 'true', emailConsent: false, smsConsent: false }, 'parishioner'), 400)
@@ -276,4 +278,18 @@ test('treasurer can select a first-time private adult donor and household but no
   const member = projectState(registered.state, [peopleModule], demoContext('parishioner'))
   assert.ok(!member.collections.people.some(row => row.id === parent.id || row.id === childId))
   assert.ok(!member.collections.households.some(row => row.id === parent.householdId))
+})
+
+test('recording a death retires current messaging and directory consent without removing historical facts', () => {
+  const state = fixture()
+  const listed = {directoryVisible:true,directoryContactVisible:true,emailConsent:true,smsConsent:true}
+  Object.assign(person(state,'p011'),listed)
+  const original = person(state,'p011').email
+  const next = command(state,'people.savePerson',{id:'p011',status:'deceased',deceasedDate:'2026-08-01',reason:'Fictional notice'}).state
+  for (const key of Object.keys(listed)) assert.equal(person(next,'p011')[key],false)
+  assert.equal(person(next,'p011').email,original)
+  const edit = command(next,'people.savePerson',{id:'p011',ecclesiasticalName:'Maria',...listed,reason:'Fictional correction'}).state
+  for (const key of Object.keys(listed)) assert.equal(person(edit,'p011')[key],false)
+  assert.equal(person(edit,'p011').ecclesiasticalName,'Maria')
+  rejects(() => command(edit,'people.preferences',{personId:'p011',...listed},'administrator'),409)
 })

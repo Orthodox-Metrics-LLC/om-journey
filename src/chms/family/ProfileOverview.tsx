@@ -111,13 +111,13 @@ export default function ProfileOverview({ person, contacts }: { person: ChmsRow;
   const onFile: Array<[string, unknown]> = [['Email', person.email], ['Phone', person.phone], ['Address', person.address]]
   return <div className="family-overview">
     <div>
-      <ProfileFacts title="Contact" entries={onFile.filter(([label]) => !contacts.some(item => item.label === label))} />
+      {person.status !== 'deceased' && <ProfileFacts title="Contact" entries={onFile.filter(([label]) => !contacts.some(item => item.label === label))} />}
       <ProfileFacts title="Personal details" entries={[
         ['Ecclesiastical name', person.ecclesiasticalName], ['Baptismal name', person.baptismalName],
         ['Birth date', person.birthDate && displayDay(person.birthDate)], ['Date of repose', person.deceasedDate && displayDay(person.deceasedDate)],
         ['Transfer parish', person.transferParish], ['Tags', person.tags?.join(', ')], ...Object.entries(person.customFields ?? {}),
       ]} />
-      {full && <ProfileFacts title="Sharing & consent" entries={[
+      {full && person.status !== 'deceased' && <ProfileFacts title="Sharing & consent" entries={[
         ['Show in directory', person.directoryVisible], ['Share contact details', person.directoryVisible && person.directoryContactVisible],
         ['Parish email', person.emailConsent], ['Parish SMS', person.smsConsent],
       ]} />}

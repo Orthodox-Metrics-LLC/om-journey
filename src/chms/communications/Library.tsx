@@ -113,7 +113,7 @@ export function Templates({ compose }: { compose: (start: Start) => void }) {
 export function Preferences() {
   const { state, context } = useChms()
   const person = state.collections.people.find(row => row.id === context.personId && row.householdId === context.householdId)
-  if (!person) return <Notice tone="warning">Your parish profile is unavailable. Ask the office to verify your household.</Notice>
+  if (!person || person.status === 'deceased') return <Notice tone="warning">Your parish profile is unavailable. Ask the office to verify your household.</Notice>
   return <Consent key={person.id} person={person}/>
 }
 function Consent({ person }: { person: ChmsRow }) {
