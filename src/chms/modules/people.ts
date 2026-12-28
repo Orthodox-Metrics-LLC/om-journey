@@ -1,3 +1,4 @@
+import { currentPerson, listedMember } from './member-scope'
 import { inspectMerge, requireApprovedPair } from './merge-review'
 import { addWelcomeTask, checkContact, checkFields, checkReview, retireWelcomeTask, updateWelcomeTask } from '../family/welcome'
 import { workflowsModule } from './workflows'
@@ -16,7 +17,13 @@ function scope(state: ChmsState, context: ChmsContext, capability: string) { if 
 function own(state: ChmsState, context: ChmsContext, person: ChmsRow) {
   if (can(context, 'people.manage')) return
   const actor = findRow(state, 'people', context.personId, context)
-  if (actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403)
+  const home = rows(state, 'households', context).find(row => row.id === context.householdId)
+  if (!currentPerson(actor) || !listedMember(actor, home) || home?.status !== undefined && home.status !== 'active') {
+    fail('Your family identity does not match the parish record.', 403)
+  }
+  if (!listedMember(person, home) || !currentPerson(person) && person.status !== 'deceased') {
+    fail('This record is outside your permitted family scope.', 403)
+  }
   assertOwn(context, person.id, person.householdId)
 }
 function boolean(value: unknown, label: string): boolean { if (typeof value !== 'boolean') fail(`${label} must be true or false.`); return value }
@@ -191,8 +198,12 @@ export function peopleProjection(state: ChmsState, context: ChmsContext): Partia
   if (state.tenantId !== context.tenantId) fail('Parish scope does not match.', 403)
   if (can(context, 'people.read')) return Object.fromEntries(owned.map(name => [name, structuredClone(rows(state, name, context))])) as Partial<Collections>
   const actor = rows(state, 'people', context).find(person => person.id === context.personId)
-  const familyId = actor?.householdId === context.householdId ? context.householdId : ''
-  const family = new Set(rows(state, 'people', context).filter(person => person.id === context.personId || familyId && person.householdId === familyId).map(person => person.id))
+  const home = rows(state, 'households', context).find(row => row.id === context.householdId)
+  const familyId = currentPerson(actor) && listedMember(actor, home) && (home?.status === undefined || home.status === 'active') ? context.householdId : ''
+  // Keep a person's own profile and family memorial history. Neither a stale
+  // person-side link nor a stale ID left on a roster grants family access.
+  const family = new Set(rows(state, 'people', context).filter(person => person.id === context.personId ||
+    familyId && listedMember(person, home) && (currentPerson(person) || person.status === 'deceased')).map(person => person.id))
   const donors = new Set<string>()
   if (context.role === 'treasurer') for (const name of ['contributions', 'pledges', 'recurringGifts'] as const) for (const row of rows(state, name, context)) if (row.personId) donors.add(row.personId)
   const people = rows(state, 'people', context).flatMap(person => {
@@ -201,8 +212,16 @@ export function peopleProjection(state: ChmsState, context: ChmsContext): Partia
     if (can(context, 'people.directory') && person.directoryVisible === true && confirmedAdult(person) && person.status === 'active') return [{ ...pick(person, ['firstName', 'lastName', 'ecclesiasticalName', ...(person.directoryContactVisible === true ? ['email', 'phone'] : [])]), projection: 'directory' }]
     return []
   })
-  const households = rows(state, 'households', context).filter(row => row.id === familyId || context.role === 'treasurer').map(row => row.id === familyId ? pick(row, ['name', 'anchorPersonId', 'memberIds', 'address', 'status', 'registrationDate']) : { ...pick(row, ['name']), projection: 'donor_household' })
-  return { people, households, relationships: rows(state, 'relationships', context).filter(row => family.has(row.fromPersonId) && family.has(row.toPersonId)).map(row => pick(row, ['fromPersonId', 'toPersonId', 'kind', 'status'])), memberships: rows(state, 'memberships', context).filter(row => family.has(row.personId)).map(row => pick(row, ['personId', 'householdId', 'status', 'previousStatus', 'effectiveDate'])), transfers: rows(state, 'transfers', context).filter(row => family.has(row.personId)).map(row => pick(row, ['personId', 'householdId', 'direction', 'parish', 'effectiveDate', 'status'])), corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && row.householdId === familyId && family.has(row.personId)).map(row => pick(row, ['personId', 'changes', 'reason', 'status', 'requestedBy', 'reviewReason', 'reviewedAt'])) }
+  const households = rows(state, 'households', context).filter(row => row.id === familyId || context.role === 'treasurer').map(row => {
+    if (row.id !== familyId) return { ...pick(row, ['name']), projection: 'donor_household' }
+    const record = pick(row, ['name', 'anchorPersonId', 'memberIds', 'address', 'status', 'registrationDate'])
+    record.memberIds = record.memberIds.filter((id: string) => family.has(id))
+    if (!family.has(record.anchorPersonId)) delete record.anchorPersonId
+    return record
+  })
+  // A new household does not inherit the previous home's membership or transfer history.
+  const familyHistory = (row: ChmsRow) => family.has(row.personId) && row.householdId === familyId
+  return { people, households, relationships: rows(state, 'relationships', context).filter(row => family.has(row.fromPersonId) && family.has(row.toPersonId)).map(row => pick(row, ['fromPersonId', 'toPersonId', 'kind', 'status'])), memberships: rows(state, 'memberships', context).filter(familyHistory).map(row => pick(row, ['personId', 'householdId', 'status', 'previousStatus', 'effectiveDate'])), transfers: rows(state, 'transfers', context).filter(familyHistory).map(row => pick(row, ['personId', 'householdId', 'direction', 'parish', 'effectiveDate', 'status'])), corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && row.householdId === familyId && family.has(row.personId)).map(row => pick(row, ['personId', 'changes', 'reason', 'status', 'requestedBy', 'reviewReason', 'reviewedAt'])) }
 }
 export function exportPeople(people: ChmsRow[]): string {
   const keys = ['id', 'firstName', 'lastName', 'ecclesiasticalName', 'email', 'phone', 'householdId', 'status', 'birthDate', 'address', 'tags', 'directoryVisible', 'emailConsent', 'smsConsent']
@@ -259,7 +278,8 @@ export const peopleModule: DomainModule = {
     } },
     'people.welcomeHousehold': { capability: 'people.manage', run(state, context, payload) {
       scope(state, context, 'people.manage')
-      checkFields(payload, ['personId', 'householdId', 'members', 'reviewedMatchIds', 'welcomeTask', 'submissionId', 'completionNotes'])
+      checkFields(payload, ['personId', 'householdId', 'members', 'reviewedMatchIds', 'welcomeTask', 'submissionId', 'completionNotes', 'expectedHistoryLength'])
+      if (!payload.submissionId && 'expectedHistoryLength' in payload) fail('Choose an intake request for the history check.')
       const person = reference(state, 'people', payload.personId, context)!
       const household = reference(state, 'households', payload.householdId, context)!
       checkContact(person, household)
@@ -273,7 +293,7 @@ export const peopleModule: DomainModule = {
         if (intake.formType !== 'new-member' || intake.personId !== person.id || intake.householdId !== household.id) fail('Choose the household and person named on the family request.', 409)
         // Reuse all workflow guards, history and notification handling within this atomic command.
         const closed = workflowsModule.commands['workflows.complete'].run(state, context, {
-          id: intake.id, relatedRecordId: person.id, notes: payload.completionNotes,
+          id: intake.id, relatedRecordId: person.id, notes: payload.completionNotes, expectedHistoryLength: payload.expectedHistoryLength,
         })
         ids.push(...(closed.ids ?? []))
       }

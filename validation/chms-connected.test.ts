@@ -333,9 +333,9 @@ test('workflow 08: memorial request persists administrative triage and priest-on
   const h = harness()
   rejects(() => h.run('orthodox.submitRequest', { type: 'memorial', personId: 'p129', requestedDate: '2026-11-08', names: 'Fictional departed Anna' }, member), 400)
   const id = recordId(h.run('orthodox.submitRequest', { type: 'memorial', personId: 'p009', requestedDate: '2026-11-08', names: ['Fictional departed Anna'], notes: 'Local test request' }, member))
-  h.run('orthodox.reviewRequest', { id, decision: 'triage', notes: 'Administrative completeness checked' }, demoContext('secretary'))
+  h.run('orthodox.reviewRequest', { id, expectedHistoryLength: 1, decision: 'triage', notes: 'Administrative completeness checked' }, demoContext('secretary'))
   for (const role of ROLE_IDS.filter(r => r !== 'priest')) rejects(() => h.run('orthodox.reviewRequest', { id, decision: 'approve', notes: 'Not clergy' }, demoContext(role)), 403)
-  h.run('orthodox.reviewRequest', { id, decision: 'approve', scheduleDate: '2026-11-08', notes: 'Fictional priest authorization' }, demoContext('priest'))
+  h.run('orthodox.reviewRequest', { id, expectedHistoryLength: 2, decision: 'approve', scheduleDate: '2026-11-08', notes: 'Fictional priest authorization' }, demoContext('priest'))
   assert.equal(row(h.state, 'worshipRequests', id).status, 'scheduled')
   assert.equal(row(h.state, 'worshipRequests', id).approvedBy, 'demo-chms:priest')
   assert.deepEqual(row(h.state, 'worshipRequests', id).history.map((e: any) => e.decision), ['submit', 'triage', 'approve'])
@@ -501,7 +501,7 @@ const formAnswers: Record<string, Record<string, any>> = {
   visitor: { firstName: 'Peter', lastName: 'Iris009', email: 'connected@example.invalid', visitDate: '2026-11-08', interest: 'Visiting' },
   stewardship: { amount: '50.01', frequency: 'Monthly', fundId: 'f001', startDate: DEMO_DATE },
   volunteer: { ministryId: 'm001', availability: 'Sunday mornings', consent: true },
-  'baptism-wedding': { requestType: 'Baptism', preferredDate: '2026-11-22', ecclesiasticalName: 'Peter', sponsorPersonId: 'p129', notes: 'Fictional preparation intake' },
+  'baptism-wedding': { requestType: 'Baptism', preferredDate: '2026-11-22', ecclesiasticalName: 'Irene', sponsorPersonId: 'p009', notes: 'Fictional preparation intake' },
   memorial: { deceasedName: 'Fictional Anna', memorialDate: '2026-11-08', observance: 'Annual' },
   'sunday-school': { ministryId: 'm005', grade: 'Elementary', schoolYear: '2026-2027', emergencyContact: 'Fictional parent 202-555-0199', consent: true },
   'facility-rental': { facilityId: '102', startDate: '2026-11-28', endDate: '2026-11-28', attendees: 10, purpose: 'Fictional request', consent: true },
@@ -516,7 +516,7 @@ for (const type of WORKFLOW_TYPES) test(`reusable form ${type}: isolated persist
     h.state.settings.operationsCatalog = { facilities: eventsOperationsCatalog.facilities.map(r => ({ id: r.id, tenant_id: r.tenantId, name: r.name, status: r.status })), assets: eventsOperationsCatalog.assets.map(r => ({ id: r.id, tenant_id: r.tenantId, name: r.name, status: r.status, facility_id: r.facilityId })) }
   }
   const ownerCounts = Object.fromEntries(COLLECTION_NAMES.filter(n => !['submissions', 'workflowRuns'].includes(n)).map(n => [n, h.state.collections[n].length]))
-  const applicant = type === 'sunday-school' ? 'p249' : 'p009'
+  const applicant = type === 'sunday-school' || type === 'baptism-wedding' ? 'p249' : 'p009'
   const id = recordId(h.run('workflows.submit', { formId: `form-${type}`, personId: applicant, data: formAnswers[type] }, member))
   const submitted = row(h.state, 'submissions', id), runId = submitted.workflowRunId
   assert.equal(row(h.state, 'workflowRuns', runId).submissionId, id)
@@ -524,8 +524,8 @@ for (const type of WORKFLOW_TYPES) test(`reusable form ${type}: isolated persist
   h.run('workflows.assign', { id, assigneeRole: reviewer.role }, reviewer)
   h.run('workflows.startReview', { id }, reviewer)
   h.run('workflows.note', { id, notes: 'Private connected verification note', visibility: 'staff' }, reviewer)
-  h.run('workflows.review', { id, decision: 'approve', reason: 'Intake reviewed, domain authority remains separate' }, reviewer)
-  h.run('workflows.complete', { id, notes: 'Local intake completed; no domain mutation claimed' }, reviewer)
+  h.run('workflows.review', { id, expectedHistoryLength: 4, decision: 'approve', reason: 'Intake reviewed, domain authority remains separate' }, reviewer)
+  h.run('workflows.complete', { id, expectedHistoryLength: 5, notes: 'Local intake completed; no domain mutation claimed' }, reviewer)
   assert.equal(row(h.state, 'submissions', id).status, 'completed')
   assert.equal(row(h.state, 'workflowRuns', runId).status, 'completed')
   assert.ok(row(h.state, 'workflowRuns', runId).history.length >= 6)
@@ -541,9 +541,9 @@ for (const type of WORKFLOW_TYPES) test(`reusable form ${type}: isolated persist
 
 test('connected intake completion links the actual ministry application as a separate explicit command', () => {
   const h = harness(), id = recordId(h.run('workflows.submit', { formId: 'form-volunteer', personId: 'p009', data: { ministryId: 'm008', availability: 'Saturday outreach', consent: true } }, member))
-  h.run('workflows.review', { id, decision: 'approve', reason: 'Intake approval only' }, demoContext('secretary'))
+  h.run('workflows.review', { id, expectedHistoryLength: 1, decision: 'approve', reason: 'Intake approval only' }, demoContext('secretary'))
   const applicationId = recordId(h.run('ministries.apply', { ministryId: 'm008', personId: 'p009', availability: 'Saturday outreach' }, member))
-  h.run('workflows.complete', { id, relatedRecordId: applicationId, notes: 'Actual ministry application linked' })
+  h.run('workflows.complete', { id, expectedHistoryLength: 2, relatedRecordId: applicationId, notes: 'Actual ministry application linked' })
   assert.equal(row(h.state, 'submissions', id).relatedRecordId, applicationId)
   assert.equal(row(h.state, 'submissions', id).relatedCollection, 'ministryApplications')
   assert.equal(row(h.state, 'ministryApplications', applicationId).status, 'pending')

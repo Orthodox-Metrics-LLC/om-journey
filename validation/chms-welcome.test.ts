@@ -121,10 +121,10 @@ test('a move or change to deceased status retires pending outreach', () => {
 
 test('approved intake links the actual family, closes the workflow and schedules follow-up atomically', () => {
   const source = createState(modules)
-  const intake = { ...existing, submissionId: 'sub0001', welcomeTask: reminder, members: [child], completionNotes: 'Your family registration is complete.' }
+  const intake = { ...existing, submissionId: 'sub0001', expectedHistoryLength: 2, welcomeTask: reminder, members: [child], completionNotes: 'Your family registration is complete.' }
   rejects(() => run(source, 'people.welcomeHousehold', intake), 409)
   assert.equal(source.collections.people.length, 300)
-  const review = run(source, 'workflows.review', { id: intake.submissionId, decision: 'approve', reason: 'Confirmed by staff' })
+  const review = run(source, 'workflows.review', { id: intake.submissionId, expectedHistoryLength: 1, decision: 'approve', reason: 'Confirmed by staff' })
   rejects(() => run(review.state, 'people.welcomeHousehold', { ...intake, completionNotes: '' }), 400)
   rejects(() => run(review.state, 'people.welcomeHousehold', { ...intake, personId: 'p129' }), 409)
   assert.equal(review.state.collections.people.length, 300)
@@ -139,7 +139,7 @@ test('approved intake links the actual family, closes the workflow and schedules
   assert.equal(state.collections.households[8].welcomeTask.title, reminder.title)
   assert.equal(state.collections.notifications.length, 0)
   // The original completion route also validates and links the canonical target.
-  const legacy = run(review.state, 'workflows.complete', { id: intake.submissionId, notes: intake.completionNotes })
+  const legacy = run(review.state, 'workflows.complete', { id: intake.submissionId, expectedHistoryLength: 2, notes: intake.completionNotes })
   assert.equal(legacy.state.collections.submissions[0].relatedRecordId, 'p009')
   assert.ok(!projectState(review.state, modules, demoContext('operations')).collections.submissions.some(r => r.id === intake.submissionId))
 })
@@ -198,4 +198,19 @@ test('My Parish keeps prior household requests out of the new home for members a
       assert.ok(!items.some(row => row.id === 'previous'))
     }
   }
+})
+
+test('a family reply after approval blocks a stale registration and all household changes', () => {
+  const id = 'sub0001'
+  const submitted = createState(modules)
+  const approved = run(submitted, 'workflows.review', { id, expectedHistoryLength: 1, decision: 'approve', reason: 'Ready to register.' }).state
+  const state = run(approved, 'workflows.note', { id, notes: 'Update from the family' }, 'late', demoContext('parishioner')).state
+  const payload = { ...existing, submissionId: id, members: [child], welcomeTask: reminder, completionNotes: 'Registration complete.' }
+  const before = structuredClone(state)
+  rejects(() => run(state, 'people.welcomeHousehold', payload), 400)
+  rejects(() => run(state, 'people.welcomeHousehold', { ...payload, expectedHistoryLength: 2 }), 409)
+  assert.deepEqual(state, before)
+  const result = run(state, 'people.welcomeHousehold', { ...payload, expectedHistoryLength: 3 }).state
+  assert.equal(result.collections.submissions[0].status, 'completed')
+  assert.equal(result.collections.people.length, 301)
 })

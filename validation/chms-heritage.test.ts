@@ -108,7 +108,7 @@ test('A staff memorial reaches clergy review, is idempotent and projects no dece
   const family = projectState(result.state, modules, demoContext('parishioner')).collections.worshipRequests.find(row => row.id === record.id)!
   assert.deepEqual(family.names, ['Irene'])
   assert.equal('departedPersonId' in family, false)
-  const approve = { id: record.id, decision: 'approve', notes: 'Reviewed', scheduleDate: '2026-11-12' }
+  const approve = { id: record.id, expectedHistoryLength: record.history.length, decision: 'approve', notes: 'Reviewed', scheduleDate: '2026-11-12' }
   const decision = (state: ChmsState) => applyCommand(state, modules, demoContext('priest'), 'orthodox.reviewRequest', approve, 'approval')
   const moved = structuredClone(result.state)
   moved.collections.people.find(person => person.id === 'p129')!.householdId = 'h008'

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import ReferenceDesk from '../heritage/ReferenceDesk'
 import StaffReview from '../worship/StaffReview'
+import { Withdrawal } from '../worship/RequestDraft'
 import { RequestQueue } from '../worship/RequestQueue'
 import FamilyReply from '../member/FamilyReply'
 import { can, DEMO_DATE } from '../core'
@@ -162,10 +163,8 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
           </Panel>}
           <RequestHistory request={selected}/>
         </>}
-        {!closed.includes(selected.status) && (clergy || family.some(person => person.id === selected.personId)) && <details className="worship-withdraw"><summary>Withdraw request</summary><Panel title="Withdrawal">
-          <p className="chms-inline-note">Cancellation closes this request and retains its history. It does not change an external appointment.</p>
-          <ActionForm key={selected.id} title="Withdraw this request" action="orthodox.cancelRequest" initialValues={{ id: selected.id }} fields={[{ key: 'notes', label: 'Cancellation reason', required: true, kind: 'textarea' }]} submitLabel="Cancel request, retain history" />
-        </Panel></details>}
+        {(clergy || family.some(person => person.id === selected.personId)) &&
+          <Withdrawal key={'withdraw-' + selected.id} request={selected} closed={closed.includes(selected.status)}/>}
       </section>}
     </>}
 

@@ -22,7 +22,7 @@ export function useIntake(dirty: boolean) {
       window.removeEventListener('beforeunload', unload)
     }
   }, [])
-  async function save(action: string, payload: Record<string, unknown>) {
+  async function save(action: string, payload: Record<string, unknown>, handleError?: (error: unknown) => boolean) {
     if (pending.current || busy) return
     pending.current = true
     problem('')
@@ -35,6 +35,7 @@ export function useIntake(dirty: boolean) {
       attempts.current.delete(action)
       return result
     } catch (reason) {
+      if (handleError?.(reason)) return
       problem(reason instanceof Error ? reason.message : 'Your change could not be confirmed. Please try again.')
     } finally { pending.current = false }
   }

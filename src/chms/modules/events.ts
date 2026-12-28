@@ -1,3 +1,4 @@
+import { currentPerson, listedMember } from './member-scope'
 import { checkInOpen, parishInput, parishInstant, shiftDay, shiftMonth } from './event-calendar'
 import originalSeed from '../../../data/seed.json'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, usd } from '../core'
@@ -54,31 +55,30 @@ function recurrence(value: unknown, start: string) {
   if (until && until < start.slice(0, 10)) fail('Recurrence end cannot precede the first occurrence.'); return { frequency: input.frequency, interval, until }
 }
 function isHouseholdMember(person: ChmsRow | undefined, household: ChmsRow | undefined): boolean {
-  return Boolean(person && household && household.status === 'active' && household.tenantId === person.tenantId &&
-    person.householdId === household.id && Array.isArray(household.memberIds) && household.memberIds.includes(person.id))
+  return household?.status === 'active' && listedMember(person, household)
 }
-function familyId(state: ChmsState, context: ChmsContext): string {
+function familyHome(state: ChmsState, context: ChmsContext) {
   const actor = reference(state, 'people', context.personId, context)!
   const household = rows(state, 'households', context).find(h => h.id === context.householdId)
-  if (!isHouseholdMember(actor, household)) fail('Your family identity does not match the parish record.', 403)
-  return context.householdId
+  if (!currentPerson(actor) || !isHouseholdMember(actor, household)) fail('Your family identity does not match the parish record.', 403)
+  return household
 }
 
 // One test for both the projected roster and command authorization. A family booking
 // belongs to its original household. An individual registration follows its attendee.
-function registrationAccess(state: ChmsState, context: ChmsContext): (registration: ChmsRow) => boolean {
-  if (can(context, 'events.manage')) return () => true
+function registrationAccess(state: ChmsState, context: ChmsContext, personal = false): (registration: ChmsRow) => boolean {
+  if (!personal && can(context, 'events.manage')) return () => true
   const people = new Map(rows(state, 'people', context).map(p => [p.id, p]))
   const actor = people.get(context.personId)
   const household = rows(state, 'households', context).find(h => h.id === context.householdId)
-  const verified = isHouseholdMember(actor, household)
+  const verified = currentPerson(actor) && isHouseholdMember(actor, household)
   return registration => {
     const ids = registration.participantIds ?? [registration.personId]
-    if (!actor || !Array.isArray(ids) || ids[0] !== registration.personId || ids.length !== registration.count || new Set(ids).size !== ids.length) return false
+    if (!actor || !verified || !Array.isArray(ids) || ids[0] !== registration.personId || ids.length !== registration.count || new Set(ids).size !== ids.length) return false
     if (!registration.householdId) {
-      return ids.length === 1 && (registration.personId === actor.id || verified && isHouseholdMember(people.get(registration.personId), household))
+      return ids.length === 1 && (registration.personId === actor.id || isHouseholdMember(people.get(registration.personId), household))
     }
-    return verified && registration.householdId === household?.id && ids.every(id => isHouseholdMember(people.get(id), household))
+    return registration.householdId === household?.id && Array.from(ids).every(id => isHouseholdMember(people.get(id), household))
   }
 }
 function ownRegistration(state: ChmsState, context: ChmsContext, registration: ChmsRow) {
@@ -102,7 +102,7 @@ function inScope(state: ChmsState, event: ChmsRow, person: ChmsRow, role?: strin
 export function eventInvitesPerson(state: ChmsState, context: ChmsContext, event: ChmsRow, personId: string): boolean {
   if (state.tenantId !== context.tenantId || event.tenantId !== context.tenantId) return false
   const person = rows(state, 'people', context).find(p => p.id === personId)
-  if (!person || !['active', 'visitor', 'catechumen'].includes(person.status)) return false
+  if (!person || !currentPerson(person)) return false
   return person.id === context.personId ? inScope(state, event, person, context.role, context.householdId) : inScope(state, event, person)
 }
 export function eventVisible(state: ChmsState, context: ChmsContext, event: ChmsRow): boolean {
@@ -155,7 +155,7 @@ function currentParty(state: ChmsState, context: ChmsContext) {
     for (const id of participantIds) {
       if (typeof id !== 'string' || !id) return false
       const person = people.get(id)
-      if (!person || !['active','visitor','catechumen'].includes(person.status) ||
+      if (!person || !currentPerson(person) ||
         (household && !isHouseholdMember(person, household))) return false
       const role = id === roleHolder && ROLE_IDS.includes(registration.audienceRole) ? registration.audienceRole : undefined
       if (!inScope(state, event, person, role)) return false
@@ -187,13 +187,19 @@ export function eventsProjection(state: ChmsState, context: ChmsContext): Partia
   // A registration reference and seat count let the office locate a booking
   // without presenting former family members as today's party. Keep the
   // stored booking and any past attendance intact for review and undo.
-  const review = new Set(manager ? registrations.filter(row => !eligible(row, calendar.get(row.eventId)!)).map(row => row.id) : [])
+  const familyAccess = manager ? registrationAccess(state, context, true) : allowed
+  // Cancelling a booking or ending an event must not reveal the identities
+  // hidden while the party was awaiting review.
+  const review = new Set(registrations.filter(row => !eligible(row, calendar.get(row.eventId)!)).map(row => row.id))
   return {
     events: eventRows.map(e => ({ ...pick(e, ['title', 'description', 'start', 'end', 'facilityId', 'assetIds', 'capacity', 'visibility', 'type', 'recurrence', 'seriesId', 'status', 'feeCents', ...(manager ? ['vendorId', 'invitedPersonIds', 'invitedHouseholdIds', 'allowedRoles', 'ministryIds', 'deliveryHistory', 'websiteAdapter', 'createdBy'] : [])]), ...{ ...(e.visibility === 'private' ? { personallyInvited: eventInvitesPerson(state, context, e, context.personId) } : {}), occupied: eventTotals(state, e.id).occupied, waitlisted: eventTotals(state, e.id).waitlisted, checkedIn: eventTotals(state, e.id).checkedIn }, ...(manager ? { finances: eventTotals(state, e.id) } : {}) })),
     registrations: registrations.map(row => ({
       ...pick(row, ['eventId', 'count', 'status', 'queueOrder', 'feeCents', 'paymentStatus', 'paymentReference', 'paymentAt',
         'promotedAt', 'cancelledAt', 'refundReference', ...(review.has(row.id) ? [] : ['personId', 'householdId', 'participantIds'])]),
-      ...(review.has(row.id) ? { requiresParticipantReview: true } : {}),
+      ...(review.has(row.id) ? { requiresParticipantReview: true,
+        // Only the original, still-authorized family can release its seats.
+        // No attendee identity or old invitation is needed for this action.
+        ...(familyAccess(row) ? { familyReview: true } : {}) } : {}),
     })),
     reservations: manager ? rows(state, 'reservations', context).filter(r => eventIds.has(r.eventId)).map(r => pick(r, ['eventId', 'facilityId', 'assetId', 'start', 'end', 'status', 'source'])) : [],
     attendance: rows(state, 'attendance', context).filter(row => eventIds.has(row.eventId) && (manager || registrationIds.has(row.registrationId)))
@@ -271,7 +277,11 @@ export const eventsModule: DomainModule = {
       if (['deceased', 'transferred', 'inactive'].includes(person.status)) fail('This person is not eligible for a new event registration.')
       if (household && !isHouseholdMember(person, household)) fail('The person must belong to the selected active family.')
       if (!household && count !== 1) fail('Family registration requires a household reference.')
-      if (!can(context, 'events.manage')) { familyId(state, context); assertOwn(context, person.id, person.householdId) }
+      if (!can(context, 'events.manage')) {
+        const home = familyHome(state, context)
+        assertOwn(context, person.id, person.householdId)
+        if (!isHouseholdMember(person, home)) fail('This person is outside your permitted family scope.', 403)
+      }
       const actorId = !can(context, 'events.manage') ? context.personId : ''
       if (!inScope(state, event, person, person.id === actorId ? context.role : undefined)) fail('This participant is outside the private event invitation scope.', 403)
       const members = household ? rows(state, 'people', context).filter(p => isHouseholdMember(p, household) && !['deceased', 'transferred', 'inactive'].includes(p.status)).sort((a, b) => a.id === person.id ? -1 : b.id === person.id ? 1 : a.id.localeCompare(b.id)) : [person]
@@ -345,6 +355,7 @@ export const eventsModule: DomainModule = {
       if (!['confirmed', 'checked_in'].includes(registration.status) || event.status !== 'published' || !registration.feeCents) fail('This registration does not have a payable event fee.', 409)
       if (registration.paymentStatus === 'paid_simulated') return { message: 'Simulated fee payment already recorded.', ids: [registration.id] }
       if (registration.paymentStatus !== 'due') fail('Only due fees can receive a simulated payment.', 409)
+      if (!currentParty(state, context)(registration, event)) fail('Ask the parish office to review this booking before recording a simulated payment.', 409)
       if (payload.amount !== undefined && moneyCents(payload.amount) !== registration.feeCents) fail('Payment amount must exactly match the linked registration fee.')
       registration.paymentStatus = 'paid_simulated'; registration.paymentReference = `SIM-${registration.id}`; registration.paymentAt = DEMO_NOW; touch(registration)
       return { message: `${usd(registration.feeCents)} simulated payment linked to ${registration.id}. No charge or ledger posting occurred.`, ids: [registration.id, event.id], simulated: true }

@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { assertUtcTimestamp, dateInTimeZone } from '../../domain/dates'
 import { can, ChmsError, DEMO_NOW, rows, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { currentOperationsCatalog, eventVisible } from '../modules/events'
+import { currentPerson } from '../modules/member-scope'
 import { portalSummary } from '../modules/portal'
 
 export interface CalendarFile { filename: string; content: string; count: number }
@@ -132,9 +133,11 @@ function schedule(state: ChmsState, context: ChmsContext, personal: boolean): Ca
 
   const registered = new Set<string>(), shifts = new Map<string, Set<string>>()
   if (personal) {
+    const family = new Set(summary.family.filter(currentPerson).map(person => person.id))
     for (const row of summary.registrations) {
+      if (row.status !== 'confirmed' || row.requiresParticipantReview) continue
       const participants = row.participantIds ?? row.personIds ?? [row.personId]
-      if (row.status === 'confirmed' && participants.includes(context.personId)) registered.add(row.eventId)
+      if (participants.includes(context.personId) && participants.every((id: string) => family.has(id))) registered.add(row.eventId)
     }
     for (const row of summary.assignments) {
       if (row.status !== 'accepted' || row.personId !== context.personId) continue

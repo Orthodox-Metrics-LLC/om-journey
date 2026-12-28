@@ -144,7 +144,7 @@ test('the current assigned Sunday school leader loses access on reassignment, ro
   const payload = {id,notes:'DEMO-PRIVATE-LEADER',visibility:'staff'}
   const active = run(assigned.state,leader,'note',payload,'leader-note').state
   const reassigned = run(active,office,'assign',{id,assigneeRole:'secretary'},'reassign').state
-  const closed = run(active,office,'review',{id,decision:'reject',reason:publicNote}).state
+  const closed = run(active,office,'review',{id,expectedHistoryLength:active.collections.workflowRuns.find(row => row.submissionId===id)!.history.length,decision:'reject',reason:publicNote}).state
   const changed = structuredClone(active), inactive = structuredClone(active)
   changed.collections.ministries.find(row => row.id === leader.ministryId)!.leaderPersonId = 'p012'
   inactive.collections.ministries.find(row => row.id === leader.ministryId)!.status = 'inactive'
@@ -165,7 +165,7 @@ test('event access needs stay out of general reviewers’ screens, audit, notifi
   }}
   const first = run(createState(CHMS_MODULES),member,'submit',payload)
   const id = first.result.record!.id
-  const {state} = run(first.state,office,'review',{id,decision:'approve',reason:publicNote})
+  const {state} = run(first.state,office,'review',{id,expectedHistoryLength:1,decision:'approve',reason:publicNote})
   clean(state.collections.workflowRuns.find(row => row.submissionId === id)!.notifications)
   clean(workflowExport(state.collections))
   for (const role of ROLE_IDS) {

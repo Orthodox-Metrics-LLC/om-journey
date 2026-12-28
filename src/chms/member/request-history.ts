@@ -1,5 +1,6 @@
 import { businessDate, DEMO_DATE, type ChmsRow } from '../core'
 import { dayText } from '../modules/event-calendar'
+import { currentPerson, listedMember } from '../modules/member-scope'
 import type { PortalSummary } from '../modules/portal'
 
 function validDate(value: unknown): value is string {
@@ -27,9 +28,9 @@ export function dateForForm(record: ChmsRow) {
 // Private date-only reminders for the current household. Never add them to the
 // event collection, downloadable schedules, or shared parish calendars.
 export function scheduledServices(summary: PortalSummary, today = DEMO_DATE) {
-  const { household, family, requests } = summary
-  const members = new Set(family.filter(person => person.tenantId === household.tenantId &&
-    person.householdId === household.id && !['deceased','transferred'].includes(person.status)).map(person => person.id))
+  const { person, household, family, requests } = summary
+  if (household.status !== 'active' || !currentPerson(person) || !listedMember(person, household)) return []
+  const members = new Set(family.filter(row => currentPerson(row) && listedMember(row, household)).map(row => row.id))
   return requests.filter(request => request.status === 'scheduled' && request.tenantId === household.tenantId &&
     request.householdId === household.id && members.has(request.personId) &&
     validDate(request.scheduleDate) && request.scheduleDate >= today)

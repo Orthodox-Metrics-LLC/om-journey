@@ -95,7 +95,7 @@ try {
   await button('Go back').click()
   await visibility('hidden')
   await submit('workflows.note',{id,notes:'The secretary is looking into it.'},'secretary')
-  await submit('workflows.review',{id,decision:'answer',reason:answer},'secretary')
+  await submit('workflows.review',{id,decision:'answer',reason:answer,expectedHistoryLength:4},'secretary')
   const beforeResume = reads
   await visibility('visible')
   const updates = area.getByRole('region',{name:'New request updates'})

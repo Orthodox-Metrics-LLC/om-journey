@@ -1,3 +1,4 @@
+import { currentPerson } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import { eventVisible, eventInvitesPerson } from './events'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
@@ -33,6 +34,23 @@ function assignmentView(row: ChmsRow, context?: ChmsContext): ChmsRow {
   return view
 }
 export function memberAssignment(row: ChmsRow) { return assignmentView(row) }
+
+// Keep completed and past service history when a member leaves the roster.
+// An outstanding duty needs today's membership in the very same team. This
+// check is shared by the member projection and staff's personal My Parish tab.
+export function personalDuties(state: ChmsState, context: ChmsContext, today = DEMO_DATE) {
+  const person = rows(state, 'people', context).find(row => row.id === context.personId)
+  const groups = new Set(rows(state, 'ministries', context).filter(group => group.status === 'active').map(group => group.id))
+  const roster = new Map(rows(state, 'volunteers', context)
+    .filter(row => row.personId === context.personId).map(row => [row.id, row]))
+  return (row: ChmsRow) => {
+    const volunteer = roster.get(row.volunteerId)
+    if (row.personId ? row.personId !== context.personId : !volunteer) return false
+    if (!row.date || row.date < today || ['completed', 'cancelled', 'substituted'].includes(row.status)) return true
+    return currentPerson(person) && groups.has(row.ministryId) &&
+      volunteer?.status === 'active' && volunteer.ministryId === row.ministryId
+  }
+}
 function ministry(state: ChmsState, context: ChmsContext, id: unknown, manage = false): ChmsRow {
   const row = reference(state, 'ministries', id, context)!
   if (context.role === 'ministry_leader' && (context.ministryId !== 'm001' || row.id !== context.ministryId || row.leaderPersonId !== context.personId)) fail('This ministry is outside your leadership scope.', 403)
@@ -42,7 +60,7 @@ function ministry(state: ChmsState, context: ChmsContext, id: unknown, manage = 
 function activeMinistry(row: ChmsRow) { if (row.status !== 'active') fail('This ministry is not accepting applications or assignments.', 409) }
 function eligiblePerson(state: ChmsState, context: ChmsContext, id: unknown): ChmsRow {
   const person = reference(state, 'people', id, context)!
-  if (!['active', 'visitor', 'catechumen'].includes(person.status)) fail('This parishioner is not currently eligible for a ministry assignment.', 409)
+  if (!currentPerson(person)) fail('This parishioner is not currently eligible for a ministry assignment.', 409)
   return person
 }
 function ownPerson(context: ChmsContext, id: string) {
@@ -301,7 +319,11 @@ const commands: DomainModule['commands'] = {
       row.status = 'substituted'; row.response = response; row.substitutePersonId = nomineeId; row.replacementAssignmentId = replacement.id; touch(row)
       return { message: 'Substitute assigned; the replacement must confirm separately.', record: assignmentView(row, context), ids: [row.id, replacement.id] }
     }
-    activeVolunteer(state, context, group.id, row.personId)
+    const volunteer = activeVolunteer(state, context, group.id, row.personId)
+    if (volunteer.id !== row.volunteerId) fail('Your ministry roster changed. Ask the ministry leader to review this assignment.', 409)
+    if (row.personId === context.personId && !eventInvitesPerson(state, context, event, row.personId)) {
+      fail('This assignment is outside your permitted event scope.', 403)
+    }
     if (response === 'substitute') {
       if (!['pending', 'accepted'].includes(row.status)) fail('Only an open assignment can request a substitute.', 409)
       const nominee = text(payload.substitutePersonId, 'Substitute parishioner', false, 100)
@@ -344,10 +366,11 @@ export function ministriesProjection(state: ChmsState, context: ChmsContext): Pa
   const ids = new Set(groups.map(row => row.id))
   const visibleEvents = new Set(rows(state, 'events', context).filter(event => eventVisible(state, context, event)).map(event => event.id))
   const authorized = (row: ChmsRow) => ids.has(row.ministryId) && (manager || leader || row.personId === context.personId)
+  const ownDuty = personalDuties(state, context)
   return {
     ministries: groups.map(row => pick(row, ministryFields)),
     volunteers: rows(state, 'volunteers', context).filter(authorized).map(row => pick(row, volunteerFields)),
-    assignments: rows(state, 'assignments', context).filter(row => authorized(row) && visibleEvents.has(row.eventId)).map(row => assignmentView(row, context)),
+    assignments: rows(state, 'assignments', context).filter(row => authorized(row) && visibleEvents.has(row.eventId) && (manager || leader || ownDuty(row))).map(row => assignmentView(row, context)),
     ministryApplications: rows(state, 'ministryApplications', context).filter(authorized).map(row => pick(row, applicationFields)),
   }
 }

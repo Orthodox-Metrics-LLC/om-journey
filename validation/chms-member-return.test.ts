@@ -36,7 +36,7 @@ test('member updates are grouped per request, without exposing personal content 
   f.send('startReview',{id})
   assert.deepEqual(updates(f.state),[])
   f.send('note',{id,notes:'DEMO-PRIVATE-REPLY'})
-  f.send('review',{id,decision:'answer',reason:'DEMO-PRIVATE-ANSWER'})
+  f.send('review',{id,expectedHistoryLength:6,decision:'answer',reason:'DEMO-PRIVATE-ANSWER'})
   const signals = updates(f.state)
   assert.deepEqual(signals.map(item=>item.id),[id])
   assert.ok(signals[0].officeReply)
@@ -74,7 +74,7 @@ test('a family change or read acknowledgement removes an update and an interveni
   const id = f.send('submit',{formId:'form-sunday-school',personId:'p249',data:{
     ministryId:'m005',grade:'Elementary',schoolYear:'2026-27',emergencyContact:'DEMO-PRIVATE-CARE',consent:true,
   }},member).record!.id
-  f.send('review',{id,decision:'approve',reason:'DEMO-PRIVATE-REVIEW'})
+  f.send('review',{id,expectedHistoryLength:1,decision:'approve',reason:'DEMO-PRIVATE-REVIEW'})
   const first = notices(f.state,id)[0]
   assert.equal(first.event,'review_approved')
   assert.doesNotMatch(JSON.stringify(updates(f.state)),/DEMO-PRIVATE|sunday-school|p249|family/i)

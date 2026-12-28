@@ -108,3 +108,28 @@
   .wr-decision, .wr-next, .wr-shortcuts, .wr-back, .wr-related, .wr-summary button { display:none; }
   .wr-work { display:block; }
 }
+.wr-conversation .family-reply { margin:0; }
+.wr-conversation .wr-back { margin:4px 0 0; }
+.wr-staff .wr-conversation .family-reply li { background:var(--w-surface); scroll-margin-top:80px; }
+.wr-staff .wr-conversation .family-reply li[data-kind="question"] { background:color-mix(in srgb,var(--parish-gold) 8%,transparent); }
+.wr-conversation time { color:var(--w-text); }
+.wr-conversation .family-reply li p { font-size:15px; }
+.wr-change {
+  padding:14px;
+  background:color-mix(in srgb,var(--parish-gold) 9%,transparent);
+  border-inline-start:4px solid var(--parish-gold);
+  border-radius:9px;
+  overflow-wrap:anywhere;
+}
+.wr-change > strong { font-size:17px; }
+.wr-change > p { margin:5px 0 9px; font-size:14px; line-height:1.45; }
+.wr-editor .wr-change { scroll-margin-top:144px; }
+.wr-change-note { border-inline-start:2px solid var(--parish-gold); padding-inline-start:10px; font-size:13px; }
+.wr-change-note p { margin:3px 0; white-space:pre-wrap; color:inherit; font-size:14px; line-height:1.45; }
+.wr-change .wr-back { margin:0; }
+.wr-change .omj-button { margin:4px 4px 0 0; }
+.wr-change:focus { outline:2px solid var(--parish-link); outline-offset:2px; }
+.worship-withdraw .wr-editor textarea { scroll-margin-top:140px; }
+@media print {
+  .worship-withdraw { display:none; }
+}

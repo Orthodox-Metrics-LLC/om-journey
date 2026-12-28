@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { Button, download, Field, Link, nameOf, Notice, Panel, StatusBadge } from '../ui'
-import { type ChmsRow, DEMO_NOW, usd } from '../core'
+import { ChmsError, type ChmsRow, DEMO_NOW, usd } from '../core'
 import { portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine } from './member-week'
 import { human } from '../home/day'
@@ -19,10 +19,17 @@ import { upcomingCalendarFile } from '../calendar-export/calendar'
 import '../modules/events.css'
 import './bookings.css'
 
-function Registration({ booking, event, grouped = false }: {booking: ChmsRow; event?: ChmsRow; grouped?:boolean}) {
+function Registration({ booking, event, grouped = false, onChanged }: {
+  booking: ChmsRow; event?: ChmsRow; grouped?:boolean; onChanged: () => void
+}) {
   const { state, command, busy } = useChms()
   const partyLabel = useId()
-  const [confirm, setConfirm] = useState('')
+  const [pending, setConfirm] = useState('')
+  const masked = booking.requiresParticipantReview === true
+  const cancel = event && ['confirmed','waitlisted'].includes(booking.status) && Date.parse(event.end) > Date.parse(DEMO_NOW)
+  const review = masked && cancel
+  const pay = !masked && booking.paymentStatus === 'due' && ['confirmed','checked_in'].includes(booking.status)
+  const confirm = pending === 'pay' && pay || pending === 'cancel' && cancel ? pending : ''
   const [error, setError] = useState('')
   const action = async () => {
     if (busy || !confirm) return
@@ -31,18 +38,22 @@ function Registration({ booking, event, grouped = false }: {booking: ChmsRow; ev
       if (confirm === 'cancel') await command('events.cancelRegistration', {id:booking.id})
       else if (confirm === 'pay') await command('events.payRegistration', {registrationId:booking.id})
       setConfirm('')
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to update this booking.') }
+    } catch (reason) {
+      if (reason instanceof ChmsError && [403,404,409].includes(reason.status)) {
+        setConfirm('')
+        onChanged()
+      } else setError(reason instanceof Error ? reason.message : 'Unable to update this booking.')
+    }
   }
   const people = state.collections.people
-  const party = (booking.participantIds ?? [booking.personId]).map((id:string) => people.find(person => person.id === id)).filter(Boolean).map(nameOf).join(', ')
-  const cancel = event && ['confirmed','waitlisted'].includes(booking.status) && Date.parse(event.end) > Date.parse(DEMO_NOW)
-  const pay = booking.paymentStatus === 'due' && ['confirmed','checked_in'].includes(booking.status)
+  const party = masked ? 'Party of ' + booking.count : (booking.participantIds ?? [booking.personId]).map((id:string) => people.find(person => person.id === id)).filter(Boolean).map(nameOf).join(', ')
   return <article className="member-booking" aria-labelledby={partyLabel}>
-    <div className="member-row"><strong id={partyLabel}>{grouped ? party || 'Your family' : event?.title || 'Event unavailable'}</strong><StatusBadge value={booking.status}/></div>
+    <div className="member-row"><strong id={partyLabel}>{grouped ? party || 'Your family' : event?.title || 'Event unavailable'}</strong>{review ? <StatusBadge tone="warning" label="Needs review"/> : <StatusBadge value={booking.status}/>}</div>
+    {review && <p>Ask the parish office to check the participants on booking {booking.id} before you attend.</p>}
     {!grouped && <p>{event && dayText(eventSpan(event,state.settings.timezone).first,{dateStyle:'medium'})} · {party || 'Your family'}</p>}
     {booking.feeCents > 0 && <p>{usd(booking.feeCents)} · {String(booking.paymentStatus).replaceAll('_',' ')} · Simulation</p>}
     {confirm ? <>
-      <p>{confirm === 'cancel' ? 'Cancel this booking for everyone listed? This releases the whole party’s places.' : 'Record a simulated fee payment for this party? No money will move.'}</p>
+      <p>{confirm === 'cancel' && review ? 'Cancel this booking for the whole party? This releases all its places.' : confirm === 'cancel' ? 'Cancel this booking for everyone listed? This releases the whole party’s places.' : 'Record a simulated fee payment for this party? No money will move.'}</p>
       <div className="member-buttons">
         <Button busy={busy} aria-describedby={partyLabel} onClick={() => void action()}>{confirm === 'cancel' ? 'Yes, cancel booking' : 'Confirm simulated payment'}</Button>
         <Button tone="secondary" disabled={busy} onClick={() => setConfirm('')}>Go back</Button>
@@ -56,7 +67,7 @@ function Registration({ booking, event, grouped = false }: {booking: ChmsRow; ev
 }
 
 export default function MemberCalendar() {
-  const {state, context, busy} = useChms()
+  const {state, context, busy, refresh} = useChms()
   const summary = portalSummary(state,context)
   const origin = useEventReturn()
   const services = scheduledServices(summary)
@@ -87,6 +98,16 @@ export default function MemberCalendar() {
     link?.scrollIntoView({block:'center'})
   }
   const draft = useRef(false)
+  const [sync, setSync] = useState<'checking'|'offline'|'updated'|''>('')
+  const checking = sync === 'checking' || sync === 'offline'
+  async function verifyPlans() {
+    // A party or private invitation can change while the confirmation is open.
+    // Hide stale names, calendar downloads and actions until a new read succeeds.
+    setSync('checking')
+    if (!draft.current) select('')
+    try { await refresh(); setSync('updated') }
+    catch { setSync('offline') }
+  }
   const onDirtyChange = useCallback((dirty:boolean) => { draft.current = dirty },[])
   const mayClose = useCallback(() => !draft.current ||
     (!busy && window.confirm('Discard the unsaved choices for this family registration?')), [busy])
@@ -122,7 +143,13 @@ export default function MemberCalendar() {
   }
   return <div className="member-columns">
     <div ref={plans} className="member-plans">
-      <Panel title="My plans" action={<Button tone="quiet" onClick={() => {
+      {sync === 'updated' && <Notice onDismiss={() => setSync('')}>Your booking changed. We refreshed your plans.</Notice>}
+      {checking ? <Panel title="My plans">
+        {sync === 'checking' ? <p role="status">Checking your booking…</p> :
+          <Notice tone="warning" action={<Button tone="secondary" onClick={verifyPlans}>Refresh my plans</Button>}>
+            We couldn’t verify your booking. Refresh your plans before trying again.
+          </Notice>}
+      </Panel> : <Panel title="My plans" action={<Button tone="quiet" onClick={() => {
         const input = finder.current?.querySelector('input')
         input?.focus({preventScroll:true})
         input?.scrollIntoView({block:'center'})
@@ -153,21 +180,21 @@ export default function MemberCalendar() {
                 <time dateTime={event.start}>{dayText(eventSpan(event,zone).first,{weekday:'short',month:'short',day:'numeric'})} · {clockText(event.start,zone)}</time>
               </span><ChmsIcon name="next"/>
             </MemberEventLink></h3>}
-            {parties.map(row => <Registration key={row.id} booking={row} event={event} grouped={!!event}/>)}
+            {parties.map(row => <Registration key={row.id} onChanged={verifyPlans} booking={row} event={event} grouped={!!event}/>)}
           </section>)}
         </div>}
         {!active.length && !duties.length && !services.length && <p>Your confirmed duties and family bookings will appear here.</p>}
         <PersonalCalendarDownload/>
         {previous.length > 0 && <details><summary>Past and cancelled bookings ({previous.length})</summary>
-          {previous.map(row => <Registration key={row.id} booking={row} event={events.get(row.eventId)}/>)}</details>}
+          {previous.map(row => <Registration key={row.id} onChanged={verifyPlans} booking={row} event={events.get(row.eventId)}/>)}</details>}
         <details className="member-export"><summary>Download the parish calendar</summary>
         <p>All upcoming events visible to you, including private invitations. Keep this file personal.</p>
         <Button tone="secondary" disabled={!upcoming.length} onClick={exportAll}>Download all upcoming events</Button>
         {error && <Notice tone="danger">{error}</Notice>}
         </details>
-      </Panel>
+      </Panel>}
     </div>
-    <div ref={finder} className="member-event-search">
+    {(!checking || draft.current) && <div ref={finder} className="member-event-search" style={checking ? {display:'none'} : undefined}>
       <Panel title="Find an event" action={<Button tone="quiet" aria-pressed={mine} onClick={() => applyFilter(query,!mine)}>{mine ? 'All events' : 'Family bookings'}</Button>}>
         <Field label="Search parish events" type="search" placeholder="Name, weekday or date" value={query} onChange={e => applyFilter(e.target.value,mine)}/>
         <p role="status">{visible.length} {visible.length === 1 ? 'event' : 'events'} · Parish time</p>
@@ -190,6 +217,6 @@ export default function MemberCalendar() {
         })}
         {!visible.length && <p>{mine ? 'No upcoming family bookings match.' : 'No upcoming events match.'}</p>}
       </Panel>
-    </div>
+    </div>}
   </div>
 }

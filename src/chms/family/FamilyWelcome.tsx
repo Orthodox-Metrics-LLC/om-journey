@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, DEMO_DATE, type ChmsRow } from '../core'
+import { ReviewActivity, useRequestReview } from '../intake/ReviewActivity'
 import { Button, Field, go, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
 import { daysAfter, familyIndex, familyQuery, familySearch, possibleMatches, WELCOME_TASKS, type WelcomePlan } from './welcome'
 import { useDirectoryPages } from './DirectoryPages'
@@ -83,7 +84,13 @@ export default function FamilyWelcome({ path, arrival }: { path: string; arrival
   const { state, context, command, busy, clearNotice } = useChms()
   const { people, households, submissions, relationships } = state.collections
   const route = path.split('/')
-  const request = route[3] === 'request' ? submissions.find(r => r.id === route[4] && r.formType === 'new-member' && r.status === 'approved') : undefined
+  const intake = route[3] === 'request' ? submissions.find(r => r.id === route[4] && r.formType === 'new-member') : undefined
+  // If another reviewer completes an open registration, keep this draft
+  // available to read in this editor. Never turn it into an unlinked save.
+  const openedApproved = useRef(intake?.status === 'approved')
+  const request = openedApproved.current ? intake : undefined
+  const checkpoint = useRequestReview(request)
+  const reviewRequired = checkpoint.blocked || !!request && request.status !== 'approved'
   const fixedId = request?.personId ?? (route[3] === 'person' ? route[4] : '')
   const [selectedId, select] = useState<string>(fixedId)
   const [search, setSearch] = useState('')
@@ -173,7 +180,7 @@ export default function FamilyWelcome({ path, arrival }: { path: string; arrival
     requestAnimationFrame(() => document.getElementById('member-' + key)?.querySelector('input')?.focus())
   }
   async function submit() {
-    if (busy || draft.current.submitting || !canAdd || (matchIds.length && !reviewed)) return
+    if (busy || reviewRequired || draft.current.submitting || !canAdd || (matchIds.length && !reviewed)) return
     if (arrival && current && !scheduled && !members.length) {
       draft.current.dirty = false
       arrival.onSelect(current.id)
@@ -186,7 +193,9 @@ export default function FamilyWelcome({ path, arrival }: { path: string; arrival
     }
     const action = current ? 'people.welcomeHousehold' : 'people.createFamily'
     const payload = current
-      ? { ...shared, personId: current.id, householdId: current.householdId, ...(request ? { submissionId: request.id, completionNotes: notes } : {}) }
+      ? { ...shared, personId: current.id, householdId: current.householdId, ...(request ? {
+        submissionId: request.id, completionNotes: notes, expectedHistoryLength: checkpoint.expectedHistoryLength,
+      } : {}) }
       : { ...shared, ...primary, address, householdName: name }
     // Retry a dropped response with the original command ID. Edits get their own request.
     const signature = JSON.stringify({ action, payload })
@@ -204,6 +213,7 @@ export default function FamilyWelcome({ path, arrival }: { path: string; arrival
       go(result.record ? `/people/${result.record.id}` : '/people')
     } catch (reason) {
       draft.current.submitting = false
+      if (request && checkpoint.conflict(reason)) return
       setError(reason instanceof Error ? reason.message : 'Registration failed. Check the form and try again.')
     }
   }
@@ -214,7 +224,7 @@ export default function FamilyWelcome({ path, arrival }: { path: string; arrival
       breadcrumb={arrival ? <Link href={arrival.returnTo}>← Register a walk-in</Link> : <nav className="chms-breadcrumb" aria-label="Registration"><Link href="/people">People & Households</Link><span aria-hidden="true">/</span>{request ? <Link href={`/forms/${request.id}`}>Family request</Link> : 'Family registration'}</nav>}
       subtitle={arrival ? `For ${arrival.title} · Save the household here, then choose who is attending.` : request ? 'Confirm the family on this approved request before closing it.' : 'Start with one person. You can add relatives and plan a first visit in the same step.'} />
     <form autoComplete="off" onSubmit={e => { e.preventDefault(); void submit() }}>
-      <fieldset disabled={busy} className="welcome-layout">
+      <fieldset disabled={busy || reviewRequired} className="welcome-layout">
         <div ref={editor}>
           <Panel title="Household contact" action={!fixedId && <div className="welcome-days" role="group" aria-label="Registration type">
             <button type="button" aria-pressed={newFamily && !finding} onClick={() => choose('')}>New household</button>
@@ -290,10 +300,13 @@ export default function FamilyWelcome({ path, arrival }: { path: string; arrival
         <label className="welcome-check"><input type="checkbox" checked={reviewed} disabled={busy} onChange={event => setReviewed(event.target.checked)} />I reviewed the matches. These are different people.</label>
       </Panel>}
       {error && <Notice tone="danger">{error}</Notice>}
+      {request && <ReviewActivity review={checkpoint} onAccept={() => {
+        requestAnimationFrame(() => editor.current?.querySelector('textarea')?.focus())
+      }}/>}
       {canAdd && <div className="welcome-submit">
         <span aria-live="polite">{matches.length && !reviewed ? 'Review possible matches above' : !canSave ? 'Add a member or a follow-up to continue' : `${profileCount} new ${profileCount === 1 ? 'profile' : 'profiles'} · ${scheduled ? '1 staff reminder' : 'No new reminder'}`}</span>
         <Button tone="quiet" disabled={busy} onClick={() => go(arrival?.returnTo ?? (request ? `/forms/${request.id}` : '/people'))}>Cancel</Button>
-        <Button type="submit" busy={busy} disabled={!canSave}>{arrival
+        <Button type="submit" busy={busy} disabled={!canSave || reviewRequired}>{arrival
           ? profileCount || scheduled ? 'Save & choose attendees' : 'Choose attendees'
           : request ? 'Link household & complete' : newFamily ? 'Register family' : 'Update household'}</Button>
       </div>}

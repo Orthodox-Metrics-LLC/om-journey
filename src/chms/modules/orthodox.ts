@@ -1,3 +1,4 @@
+import { listedMember, requestMember } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 import { currentReferenceSubject } from '../heritage/certificate'
@@ -30,20 +31,22 @@ function scope(state: ChmsState, context: ChmsContext, capability: string) {
 function priest(context: ChmsContext) { if (context.role !== 'priest') fail('Only the priest may make an ecclesiastical decision or authorize an OM Records reference. Administrator wildcard and automated assistants do not confer clergy authority.', 403) }
 function keys(payload: Record<string, any>, allowed: string[]) { for (const key of Object.keys(payload)) if (!allowed.includes(key)) fail(`Unsupported Orthodox field: ${key}.`) }
 function queue(context: ChmsContext): boolean { return queueRoles.includes(context.role) && can(context, 'worship.read') }
-function familyIds(state: ChmsState, context: ChmsContext, forReferences = false): Set<string> {
+function familyIds(state: ChmsState, context: ChmsContext): Set<string> {
   const household = rows(state,'households',context).find(row => row.id === context.householdId && row.status === 'active')
   if (!household) return new Set()
-  // Older parish data has only the person-side association. When a roster
-  // exists, both sides must agree, even for an individual's own account.
-  const members = rows(state,'people',context).filter(person =>
-    person.householdId === household.id && person.status !== 'transferred' &&
-    (!forReferences || currentReferenceSubject(person)) &&
-    (household.memberIds === undefined || Array.isArray(household.memberIds) && household.memberIds.includes(person.id)))
-  if (!members.some(person => person.id === context.personId && person.status !== 'deceased')) return new Set()
+  const members = rows(state,'people',context).filter(person => requestMember(person, household))
+  if (!members.some(person => person.id === context.personId)) return new Set()
   return new Set(members.map(person => person.id))
 }
 function assertFamily(state: ChmsState, context: ChmsContext, person: ChmsRow) {
-  if (!familyIds(state, context).has(person.id)) fail('This request is outside your authoritative own-household scope.', 403)
+  const members = familyIds(state, context)
+  // The family may already know a departed profile. Keep the helpful
+  // applicant error without revealing anyone outside its current roster.
+  if (person.status === 'deceased' && members.has(context.personId) &&
+      listedMember(person, rows(state, 'households', context).find(row => row.id === context.householdId))) {
+    fail('Requests require a living parish-connected applicant. Enter memorial names separately.')
+  }
+  if (!members.has(person.id)) fail('This request is outside your authoritative own-household scope.', 403)
   assertOwn(context, person.id, person.householdId)
 }
 function validPerson(state: ChmsState, context: ChmsContext, id: unknown): ChmsRow {
@@ -78,6 +81,15 @@ function notify(record: ChmsRow, recipient: 'family' | 'queue' | 'priest', messa
   const n = (record.notifications ?? []).length + 1
   record.notifications = [...(record.notifications ?? []), { id: `${record.id}:notification:${n}`, at: DEMO_NOW, recipient, message, channel: 'local_in_app', readBy: [] }]
 }
+// Every decision, question, answer and memorial connection appends to this
+// request's history. Reading a notice or editing another family does not.
+export const REQUEST_CHANGED = 'This request changed. Review the latest activity before saving.'
+function requireCurrentRequest(record: ChmsRow, length: unknown) {
+  if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0) {
+    fail('Open the request again to review the current history before saving.')
+  }
+  if (length !== (record.history?.length ?? 0)) fail(REQUEST_CHANGED,409)
+}
 function event(record: ChmsRow, context: ChmsContext, decision: string, from: string, notes = '') {
   record.history = [...(record.history ?? []), { at: DEMO_NOW, actorId: context.actorId, role: context.role, decision, from, to: record.status, notes }]
   touch(record)
@@ -92,8 +104,7 @@ function visibleNotifications(row: ChmsRow, context: ChmsContext, isFamily: bool
 // applicant's verified, original household can read and reply as family.
 function householdAccess(state:ChmsState, context:ChmsContext) {
   const family = familyIds(state,context)
-  const eligible = new Set(rows(state,'people',context).filter(row => family.has(row.id) && row.status !== 'deceased').map(row => row.id))
-  return (record:ChmsRow) => record.householdId === context.householdId && eligible.has(record.personId)
+  return (record:ChmsRow) => record.householdId === context.householdId && family.has(record.personId)
 }
 function correspondence(record: ChmsRow, kind: 'question' | 'answer', message: string) {
   const prior = record.correspondence ?? []
@@ -126,7 +137,7 @@ function sharedWithHousehold(row: ChmsRow, context: ChmsContext) {
 export function orthodoxProjection(state: ChmsState, context: ChmsContext): Partial<Collections> {
   if (state.tenantId !== context.tenantId) fail('Parish scope does not match.', 403)
   if (!can(context, 'worship.read')) return { worshipRequests: [], sacramentalReferences: [], councilMembers: [] }
-  const family = familyIds(state, context, true)
+  const family = familyIds(state, context)
   // Moving a person never transfers their prior family's requests to a new household.
   const ownRequest = householdAccess(state, context)
   const requests = rows(state, 'worshipRequests', context)
@@ -234,7 +245,7 @@ export const orthodoxModule: DomainModule = {
       return {message:'Your answer is ready for parish review.',record:projectedRequest(record,context,true)}
     } },
     'orthodox.reviewRequest': { capability: 'worship.read', run(state, context, payload) {
-      scope(state, context, 'worship.read'); keys(payload, ['id', 'decision', 'scheduleDate', 'notes', 'question'])
+      scope(state, context, 'worship.read'); keys(payload, ['id', 'decision', 'scheduleDate', 'notes', 'question', 'expectedHistoryLength'])
       if (!queue(context)) fail('Only parish queue staff can process requests.', 403)
       const decision = text(payload.decision, 'Decision', true, 40)
       if (!administrativeDecisions.includes(decision) && !clergyDecisions.includes(decision)) fail('Choose a valid request decision.')
@@ -243,6 +254,7 @@ export const orthodoxModule: DomainModule = {
       const person = validPerson(state, context, record.personId)
       if (record.householdId !== person.householdId) fail('Applicant household changed; reconcile the request before processing.', 409)
       if (['approve', 'schedule'].includes(decision) && ['deceased', 'transferred'].includes(person.status)) fail('Applicant is no longer living and parish-connected; approval or scheduling requires reconciliation.', 409)
+      requireCurrentRequest(record, payload.expectedHistoryLength)
       if (terminal.includes(record.status)) fail('This request is already closed.', 409)
       const notes = text(payload.notes, 'Review notes', true, 2000)
       if (decision !== 'request_information' && 'question' in payload) fail('Only a request for information can include a family question.')
@@ -272,12 +284,13 @@ export const orthodoxModule: DomainModule = {
       return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.cancelRequest': { capability: 'worship.read', run(state, context, payload) {
-      scope(state, context, 'worship.read'); keys(payload, ['id', 'notes'])
+      scope(state, context, 'worship.read'); keys(payload, ['id', 'notes', 'expectedHistoryLength'])
       const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context), person = validPerson(state, context, record.personId)
       if (context.role !== 'priest') {
         assertFamily(state, context, person)
         if (!householdAccess(state,context)(record)) fail('This request belongs to another household.', 403)
       }
+      requireCurrentRequest(record, payload.expectedHistoryLength)
       if (terminal.includes(record.status)) fail('This request is already closed.', 409)
       const notes = text(payload.notes, 'Cancellation reason', true, 1000), from = record.status
       record.status = 'cancelled'; event(record, context, 'cancel', from, notes)
@@ -382,7 +395,7 @@ export const orthodoxModule: DomainModule = {
       const record = findRow(state, collection, text(payload.id, 'Record', true), context)
       const person = validPerson(state, context, record.personId)
       const isFamily = collection === 'worshipRequests' ? householdAccess(state,context)(record) :
-        familyIds(state,context,true).has(person.id) && sharedWithHousehold(record,context)
+        familyIds(state,context).has(person.id) && sharedWithHousehold(record,context)
       if (collection === 'worshipRequests' && !queue(context) && !isFamily || collection === 'sacramentalReferences' && context.role !== 'priest' && !(record.status === 'linked' && record.visibleToFamily === true && isFamily)) fail('This notification is outside your permitted scope.', 403)
       const notificationId = text(payload.notificationId, 'Notification', true, 180)
       if (!visibleNotifications(record, context, isFamily).some((notice: any) => notice.id === notificationId)) fail('This notification is unavailable to your role.', 404)

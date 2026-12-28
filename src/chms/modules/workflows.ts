@@ -1,3 +1,4 @@
+import { requestMember } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, updateRow, usd } from '../core'
 import { careField, privateIntake, privateUpdate, schoolRequest } from '../intake/privacy'
 import type { ChmsContext, ChmsRole, ChmsRow, ChmsState, CollectionName, Collections, DomainModule } from '../core'
@@ -31,7 +32,13 @@ function fail(message: string, status = 400): never { throw new ChmsError(status
 function plain(value: unknown, label: string): Record<string, any> { if (!value || typeof value !== 'object' || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail(`${label} must be a plain object.`); return value as Record<string, any> }
 function keys(payload: Record<string, any>, allowed: string[]) { plain(payload, 'Action'); for (const key of Object.keys(payload)) if (!allowed.includes(key)) fail(`Unsupported action field: ${key}.`) }
 function scope(state: ChmsState, context: ChmsContext, capability = 'portal.self') { if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403); requireCapability(context, capability); const actor = findRow(state, 'people', context.personId, context); if (!context.actorId || actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403); if (context.role === 'ministry_leader') { const ministry = reference(state, 'ministries', context.ministryId, context)!; if (ministry.leaderPersonId !== context.personId || ministry.status !== 'active') fail('Your ministry leadership identity does not match the parish record.', 403) } }
-function family(state: ChmsState, context: ChmsContext, person: ChmsRow) { const actor = findRow(state, 'people', context.personId, context); if (actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403); assertOwn(context, person.id, person.householdId); reference(state, 'households', person.householdId, context) }
+function family(state: ChmsState, context: ChmsContext, person: ChmsRow) {
+  const actor = findRow(state, 'people', context.personId, context)
+  assertOwn(context, person.id, person.householdId)
+  const home = reference(state, 'households', person.householdId, context)!
+  if (actor.householdId !== context.householdId || !can(context, 'people.manage') &&
+      (!requestMember(actor, home) || !requestMember(person, home))) fail('Your family identity does not match the parish record.', 403)
+}
 function sensitivity(type: WorkflowType): 'standard' | 'finance' | 'clergy' | 'school' { return type === 'sunday-school' ? 'school' : ['stewardship', 'reimbursement'].includes(type) ? 'finance' : ['baptism-wedding', 'memorial'].includes(type) ? 'clergy' : 'standard' }
 function typeOf(form: ChmsRow): WorkflowType { if (!WORKFLOW_TYPES.includes(form.type)) fail('This form has an unsupported workflow type.'); return form.type }
 export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { if (type === 'new-member' || type === 'office-inquiry' || type === 'sunday-school') return can(context, 'forms.read') && can(context, 'people.manage'); const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
@@ -54,8 +61,8 @@ function currentSchoolAssignment(state: ChmsState, context: ChmsContext, record:
     run.id === record.workflowRunId && run.submissionId === record.id && run.formId === record.formId &&
     run.status === record.status && run.assigneeRole === context.role && run.personId === record.personId &&
     run.householdId === record.householdId && run.requesterPersonId === record.requesterPersonId)
-  return current && rows(state, 'people', context).some(person => person.id === record.personId &&
-    person.householdId === record.householdId && !['deceased', 'transferred'].includes(person.status)) &&
+  const home = rows(state, 'households', context).find(group => group.id === record.householdId)
+  return current && requestMember(rows(state, 'people', context).find(person => person.id === record.personId), home) &&
     rows(state, 'ministries', context).some(row => row.id === context.ministryId && row.status === 'active' &&
       row.leaderPersonId === context.personId && /sunday school/i.test(row.name))
 }
@@ -79,8 +86,23 @@ function submission(state: ChmsState, context: ChmsContext, id: unknown): ChmsRo
   return record
 }
 function requireManager(context: ChmsContext, record: ChmsRow) { if (!workflowCanManage(context, record)) fail('This submission is outside your workflow role and assignment.', 403) }
-function requireRequester(context: ChmsContext, record: ChmsRow) { if (record.requesterPersonId !== context.personId || record.requesterActorId !== context.actorId) fail('Only the original requester may perform this action.', 403) }
+function requireRequester(state: ChmsState, context: ChmsContext, record: ChmsRow) {
+  if (record.requesterPersonId !== context.personId || record.requesterActorId !== context.actorId ||
+      !workflowStaffAccess(context, record.formType) && !ownProjection(state, context, record)) {
+    fail('Only the original requester may perform this action.', 403)
+  }
+}
 function runOf(state: ChmsState, context: ChmsContext, record: ChmsRow): ChmsRow { const run = reference(state, 'workflowRuns', record.workflowRunId, context)!; if (run.submissionId !== record.id || run.requesterPersonId !== record.requesterPersonId || run.formId !== record.formId) fail('Workflow linkage is invalid.'); return run }
+// Only staff decisions use this precondition. Their linked, role-projected run
+// includes every history entry, even when the text itself is withheld. Read
+// receipts, edits on other requests and the fixed demo clock cannot change it.
+export const INTAKE_CHANGED = 'This request has changed. Review the latest activity before continuing.'
+function requireCurrentReview(state: ChmsState, context: ChmsContext, record: ChmsRow, expected: unknown) {
+  if (!Number.isSafeInteger(expected) || Number(expected) < 0) fail('Check the current request history before continuing.')
+  const run = runOf(state, context, record)
+  if (run.personId !== record.personId || run.householdId !== record.householdId ||
+    !Array.isArray(run.history) || run.history.length !== expected) fail(INTAKE_CHANGED, 409)
+}
 function history(state: ChmsState, context: ChmsContext, record: ChmsRow, event: string, from: string, notes: string, visibility: 'requester' | 'staff' = 'requester') { const run = runOf(state, context, record); const entry = { sequence: (run.history ?? []).length + 1, at: DEMO_NOW, event, from, to: record.status, actorId: context.actorId, actorRole: context.role, notes, visibility }; run.history = [...(run.history ?? []), entry]; run.status = record.status; run.assigneeRole = record.assigneeRole; run.updatedAt = DEMO_NOW; record.updatedAt = DEMO_NOW; if (visibility === 'requester') notify(run, event, privateIntake(record) ? privateUpdate : notes || `Request ${record.status.replaceAll('_', ' ')}.`, { recipientPersonId: record.requesterPersonId }); if (record.assigneeRole) notify(run, event, `Request ${record.id}: ${event.replaceAll('_', ' ')}.`, { recipientRole: record.assigneeRole }); return run }
 function notify(run: ChmsRow, event: string, message: string, recipient: Record<string, string>) { const list = run.notifications ?? []; run.notifications = [...list, { id: `${run.id}-n${list.length + 1}`, at: DEMO_NOW, event, message, ...recipient, readByActorIds: [] }] }
 function transition(state: ChmsState, context: ChmsContext, record: ChmsRow, next: string, event: string, notes: string) { const from = record.status; updateRow(state, 'submissions', record.id, { status: next }, context); return history(state, context, record, event, from, notes) }
@@ -190,7 +212,13 @@ function projectSubmission(row: ChmsRow, staff: boolean): ChmsRow {
   if (staff) result.requesterActorId = row.requesterActorId
   return result
 }
-function ownProjection(state: ChmsState, context: ChmsContext, row: ChmsRow) { const actor = rows(state, 'people', context).find(person => person.id === context.personId), person = rows(state, 'people', context).find(person => person.id === row.personId); return row.requesterPersonId === context.personId && row.requesterActorId === context.actorId && actor?.householdId === context.householdId && person?.householdId === row.householdId && (person?.id === context.personId || person?.householdId === context.householdId) }
+function ownProjection(state: ChmsState, context: ChmsContext, row: ChmsRow) {
+  if (row.requesterPersonId !== context.personId || row.requesterActorId !== context.actorId || row.householdId !== context.householdId) return false
+  const home = rows(state, 'households', context).find(group => group.id === context.householdId)
+  const people = rows(state, 'people', context)
+  return requestMember(people.find(person => person.id === context.personId), home) &&
+    requestMember(people.find(person => person.id === row.personId), home)
+}
 // Each requester-visible history entry generates one personal notice. Match
 // in creation order (the demo clock can give multiple entries the same time).
 // Only expose a signal, never a staff identity or the text in a role notice.
@@ -305,7 +333,8 @@ export const workflowsModule: DomainModule = {
     } },
     'workflows.startReview': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id']); const record = submission(state, context, payload.id); requireManager(context, record); if (!['submitted', 'assigned'].includes(record.status)) fail('Review can start only for submitted or assigned requests.', 409); transition(state, context, record, 'in_review', 'review_started', 'Staff review started.'); return { message: 'Request is now in review.', ids: [record.id, record.workflowRunId] } } },
     'workflows.review': { capability: 'portal.self', run(state, context, payload) {
-      scope(state, context); keys(payload, ['id', 'decision', 'reason']); const record = submission(state, context, payload.id); requireManager(context, record)
+      scope(state, context); keys(payload, ['id', 'decision', 'reason', 'expectedHistoryLength']); const record = submission(state, context, payload.id); requireManager(context, record)
+      requireCurrentReview(state, context, record, payload.expectedHistoryLength)
       if (!['submitted', 'assigned', 'in_review'].includes(record.status)) fail('This request has already been reviewed or closed.', 409)
       if (record.formType === 'office-inquiry' && payload.decision === 'answer') {
         const answer = text(payload.reason, 'Office reply', true, 2000)
@@ -319,7 +348,9 @@ export const workflowsModule: DomainModule = {
       return { message: payload.decision === 'approve' ? 'Intake review approved. The relevant domain must still authorize and perform any sensitive decision.' : 'Request rejected with the reason visible to its requester.', ids: [record.id, record.workflowRunId] }
     } },
     'workflows.complete': { capability: 'portal.self', run(state, context, payload) {
-      scope(state, context); keys(payload, ['id', 'notes', 'relatedRecordId']); const record = submission(state, context, payload.id); requireManager(context, record); if (record.status !== 'approved') fail('Only an approved intake request may be completed.', 409)
+      scope(state, context); keys(payload, ['id', 'notes', 'relatedRecordId', 'expectedHistoryLength']); const record = submission(state, context, payload.id); requireManager(context, record)
+      requireCurrentReview(state, context, record, payload.expectedHistoryLength)
+      if (record.status !== 'approved') fail('Only an approved intake request may be completed.', 409)
       const notes = text(payload.notes, 'Completion notes', true, 2000), id = text(payload.relatedRecordId, 'Related record identifier', false, 150), handoff = WORKFLOW_HANDOFFS[record.formType as WorkflowType]
       // New-member intake already has a canonical person and household. Never close it unlinked.
       const relatedId = record.formType === 'new-member' ? id || record.personId : id
@@ -327,9 +358,9 @@ export const workflowsModule: DomainModule = {
       updateRow(state, 'submissions', record.id, { relatedRecordId: relatedId, relatedCollection: relatedId ? handoff.collection : '', completedAt: DEMO_NOW }, context); transition(state, context, record, 'completed', 'completed', notes)
       return { message: 'Intake workflow completed. No external approval, posting or live delivery was performed.', ids: [record.id, record.workflowRunId] }
     } },
-    'workflows.note': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'notes', 'visibility']); const record = submission(state, context, payload.id), manager = workflowCanManage(context, record); if (!manager) requireRequester(context, record); if (finalStatuses.includes(record.status)) fail('Closed requests do not accept new notes.', 409); const visibility = payload.visibility ?? 'requester'; if (!['requester', 'staff'].includes(visibility)) fail('Choose requester-visible or staff-only notes.'); if (visibility === 'staff' && !manager) fail('Only authorized staff may add private notes.', 403); history(state, context, record, 'note_added', record.status, text(payload.notes, 'Note', true, 2000), visibility); return { message: visibility === 'staff' ? 'Private staff note recorded.' : 'Request note and local notification recorded.', ids: [record.id, record.workflowRunId] } } },
-    'workflows.cancel': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'reason']); const record = submission(state, context, payload.id); requireRequester(context, record); if (!['submitted', 'assigned', 'in_review'].includes(record.status)) fail('Only a request awaiting review may be withdrawn.', 409); transition(state, context, record, 'cancelled', 'cancelled', text(payload.reason, 'Withdrawal reason', true, 2000)); return { message: 'Your request was withdrawn.', ids: [record.id, record.workflowRunId] } } },
-    'workflows.acknowledge': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'notificationId']); const record = submission(state, context, payload.id), run = runOf(state, context, record), manager = workflowCanManage(context, record) || workflowStaffAccess(context, record.formType); if (!manager) requireRequester(context, record); const notification = (run.notifications ?? []).find((entry: any) => entry.id === text(payload.notificationId, 'Notification', true)); if (!notification || !(notification.recipientPersonId === context.personId || manager && notification.recipientRole === context.role)) fail('This notification is unavailable.', 404); notification.readByActorIds = [...new Set([...(notification.readByActorIds ?? []), context.actorId])]; run.updatedAt = DEMO_NOW; return { message: 'Local notification marked read.', ids: [record.id, run.id] } } },
+    'workflows.note': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'notes', 'visibility']); const record = submission(state, context, payload.id), manager = workflowCanManage(context, record); if (!manager) requireRequester(state, context, record); if (finalStatuses.includes(record.status)) fail('Closed requests do not accept new notes.', 409); const visibility = payload.visibility ?? 'requester'; if (!['requester', 'staff'].includes(visibility)) fail('Choose requester-visible or staff-only notes.'); if (visibility === 'staff' && !manager) fail('Only authorized staff may add private notes.', 403); history(state, context, record, 'note_added', record.status, text(payload.notes, 'Note', true, 2000), visibility); return { message: visibility === 'staff' ? 'Private staff note recorded.' : 'Request note and local notification recorded.', ids: [record.id, record.workflowRunId] } } },
+    'workflows.cancel': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'reason']); const record = submission(state, context, payload.id); requireRequester(state, context, record); if (!['submitted', 'assigned', 'in_review'].includes(record.status)) fail('Only a request awaiting review may be withdrawn.', 409); transition(state, context, record, 'cancelled', 'cancelled', text(payload.reason, 'Withdrawal reason', true, 2000)); return { message: 'Your request was withdrawn.', ids: [record.id, record.workflowRunId] } } },
+    'workflows.acknowledge': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'notificationId']); const record = submission(state, context, payload.id), run = runOf(state, context, record), manager = workflowCanManage(context, record) || workflowStaffAccess(context, record.formType); if (!manager) requireRequester(state, context, record); const notification = (run.notifications ?? []).find((entry: any) => entry.id === text(payload.notificationId, 'Notification', true)); if (!notification || !(notification.recipientPersonId === context.personId || manager && notification.recipientRole === context.role)) fail('This notification is unavailable.', 404); notification.readByActorIds = [...new Set([...(notification.readByActorIds ?? []), context.actorId])]; run.updatedAt = DEMO_NOW; return { message: 'Local notification marked read.', ids: [record.id, run.id] } } },
     'workflows.saveForm': { capability: 'forms.manage', run(state, context, payload) {
       scope(state, context, 'forms.manage'); keys(payload, ['id', 'type', 'title', 'description', 'fields', 'isPublic', 'assigneeRole']); if (!WORKFLOW_TYPES.includes(payload.type)) fail('Choose a supported workflow type.'); const type = payload.type as WorkflowType
       if (!workflowStaffAccess(context, type)) fail('You cannot design sensitive forms outside your domain authority.', 403)

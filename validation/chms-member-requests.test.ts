@@ -87,7 +87,7 @@ test('only authorized office staff see and answer inquiries, with private notes 
   }
   const before = structuredClone(state.collections.messages)
   const id = execute('workflows.submit',payload,'new-question',member).record!.id
-  const answer = {id, decision:'answer', reason:'Join us for coffee hour in the hall.'}
+  const answer = {id, decision:'answer', reason:'Join us for coffee hour in the hall.', expectedHistoryLength:1}
   assert.throws(() => execute('workflows.review',{...answer,id:'sub0001'},'wrong-request'))
   assert.throws(() => execute('workflows.review',{...answer,reason:' '},'empty-reply'))
   assert.throws(() => execute('workflows.review',answer,'self-reply',member))
@@ -98,6 +98,7 @@ test('only authorized office staff see and answer inquiries, with private notes 
     assert.throws(() => execute('workflows.review',answer,'deny-'+role,context))
   }
   execute('workflows.note',{id,notes:'Staff-only note',visibility:'staff'},'private-note')
+  answer.expectedHistoryLength = 2
   execute('workflows.review',answer,'answer')
   const revision = state.revision
   execute('workflows.review',answer,'answer')

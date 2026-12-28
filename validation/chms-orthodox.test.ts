@@ -21,7 +21,7 @@ function rejects(fn: () => unknown, status: number) { assert.throws(fn, (error: 
 const submit = { type: 'memorial', personId: 'p009', requestedDate: '2026-11-08', names: ['Fictional Anna', 'Fictional Peter'], notes: 'Fictional request' }
 const link = { personId: 'p009', recordSystem: 'OM Records', externalId: 'FICTIONAL-TEST-REF', type: 'baptism', authorizationReason: 'Priest verified fictional profile access', visibleToFamily: true }
 const councilInput = { personId: 'p022', position: 'member', termStart: '2026-01-01', termEnd: '2026-12-31', status: 'active', notes: 'Fictional term' }
-function review(state: ChmsState, decision: string, role: ChmsContext['role'] = 'priest', extras: Record<string, any> = {}) { return command(state, 'orthodox.reviewRequest', { id: 'wr-demo-001', decision, notes: 'Fictional review reason', ...extras }, role) }
+function review(state: ChmsState, decision: string, role: ChmsContext['role'] = 'priest', extras: Record<string, any> = {}) { return command(state, 'orthodox.reviewRequest', { id: 'wr-demo-001', expectedHistoryLength: state.collections.worshipRequests[0].history.length, decision, notes: 'Fictional review reason', ...extras }, role) }
 
 test('module seeds and projects exactly its three owned collections with fictional references', () => {
   const state = fixture()
@@ -114,9 +114,9 @@ test('closed rejected or cancelled requests cannot be reprocessed', () => {
   const rejected = review(fixture(), 'reject').state
   assert.equal(rejected.collections.worshipRequests[0].status, 'rejected')
   rejects(() => review(rejected, 'approve'), 409)
-  const cancelled = command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-001', notes: 'Household withdrew' }).state
+  const cancelled = command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-001', expectedHistoryLength: 1, notes: 'Household withdrew' }).state
   assert.equal(cancelled.collections.worshipRequests[0].status, 'cancelled')
-  rejects(() => command(cancelled, 'orthodox.cancelRequest', { id: 'wr-demo-001', notes: 'Repeat' }), 409)
+  rejects(() => command(cancelled, 'orthodox.cancelRequest', { id: 'wr-demo-001', expectedHistoryLength: 2, notes: 'Repeat' }), 409)
   rejects(() => command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-004', notes: 'Unrelated' }), 403)
   rejects(() => command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-001', notes: 'Staff cannot withdraw another family' }, 'secretary'), 403)
 })

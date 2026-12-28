@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
-import { can, DEMO_NOW, decimal, safeCsv, type ChmsRow } from '../core'
+import { can, ChmsError, DEMO_NOW, decimal, safeCsv, type ChmsRow } from '../core'
 import { Button, DownloadButton, Field, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
 import { checkInOpen, clockText, dayText, eventSpan, matchesSearch } from './event-calendar'
 import { ARRIVAL_REVIEW_MESSAGE } from './events'
@@ -82,8 +82,8 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
   const partyNames = (ids: string[]) => ids.map(id => names.get(id)).join(', ')
   const options = walkIn ? [] : eligible.filter(p => !enrolled.has(p.id) && (!query || p.id === primary || matchesSearch(query, [nameOf(p), p.id])))
     .map(p => ({ value: p.id, label: manager ? nameOf(p) + ' · ' + p.id : names.get(p.id)! }))
-  const booking = registrations.find(row => row.id === saved && row.eventId === event.id && row.status !== 'cancelled')
-  const booked = booking && !booking.requiresParticipantReview ? booking.participantIds ?? [booking.personId] : []
+  const booking = registrations.find(row => row.id === saved && row.eventId === event.id && row.status !== 'cancelled' && !row.requiresParticipantReview)
+  const booked = booking ? booking.participantIds ?? [booking.personId] : []
   const bookedNames = booked.length && booked.every((id: string) => names.has(id)) ? partyNames(booked) : ''
   function choose(id: string) {
     const next = changeFirst(choice,id)
@@ -201,7 +201,7 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
   const [onHold, hold] = useState<string[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
-  const needsReview = (row: ChmsRow) => manager && (row.requiresParticipantReview === true || onHold.includes(row.id))
+  const needsReview = (row: ChmsRow) => row.requiresParticipantReview === true || onHold.includes(row.id)
   const search = useRef<HTMLInputElement>(null)
   const people = new Map(state.collections.people.map(p => [p.id, nameOf(p)]))
   const families = new Map(state.collections.households.map(h => [h.id, nameOf(h)]))
@@ -243,7 +243,7 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
     } finally { setRefreshing(false) }
   }
   const process = async (action: 'checkIn' | 'payRegistration' | 'cancelRegistration', registration: ChmsRow) => {
-    if (busy || pending || refreshing || (action === 'checkIn' && needsReview(registration))) return
+    if (busy || pending || refreshing || (action !== 'cancelRegistration' && needsReview(registration))) return
     setError(''); setRefreshed(false); setChecked(undefined); setHighlight(undefined); setPending(registration.id)
     try {
       const result = action === 'cancelRegistration'
@@ -261,7 +261,8 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'Could not update the registration.'
       setError(message)
-      if (action === 'checkIn') {
+      if (action === 'checkIn' || reason instanceof ChmsError && [403,404,409].includes(reason.status)) {
+        setCancel(null)
         // A household can change in a second session after the roster loads.
         // Mask this party immediately, including when the refresh is offline.
         hold(previous => [...previous, registration.id])
@@ -323,11 +324,11 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
       {needsReview(r) ? <div className="ev-guest-name ev-review-party">
         <strong>Party of {r.count}</strong>
         <small>Registration {r.id}</small>
-        <details>
+        {r.status !== 'cancelled' && <details>
           <summary>Review participants</summary>
           <p>We can’t verify everyone on this booking. Ask the parish office to check the participants and their invitations using the registration reference.</p>
           <Button size="sm" tone="secondary" disabled={busy} busy={refreshing} onClick={() => void refreshList(true)}>Refresh guest list</Button>
-        </details>
+        </details>}
       </div> : <div className="ev-guest-name">
         {selected === r && <span role="status" className="ev-picked-note">{r.status === 'confirmed'
           ? 'Confirm the whole party is here' : r.status === 'waitlisted'
@@ -337,12 +338,13 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
         <small>{r.id} · {r.count} {r.count === 1 ? 'seat' : 'seats'}</small>
         {desk && r.paymentStatus === 'due' && <small>{usd(r.feeCents)} due · Simulation</small>}
       </div>}
-      {(!desk || r.status !== 'confirmed') && <StatusBadge value={r.status} tone={r.status === 'checked_in' ? 'success' : undefined} />}
+      {!manager && openRegistration && needsReview(r) && ['confirmed','waitlisted'].includes(r.status) ? <StatusBadge tone="warning" label="Needs review"/> :
+        (!desk || r.status !== 'confirmed') && <StatusBadge value={r.status} tone={r.status === 'checked_in' ? 'success' : undefined} />}
       {!desk && r.feeCents > 0 && <span>{usd(r.feeCents)} · {String(r.paymentStatus).replaceAll('_', ' ')}</span>}
       <div className="ev-guest-actions">
         {desk && open && r.status === 'confirmed' && !needsReview(r) && <Button busy={pending === r.id} disabled={busy || refreshing}
           aria-label={`Check in ${attendee(r.personId)}, party of ${r.count} · ${r.id}`} onClick={() => void process('checkIn', r)}>Check in {r.count}</Button>}
-        {!desk && r.paymentStatus === 'due' && ['confirmed', 'checked_in'].includes(r.status) &&
+        {!desk && !needsReview(r) && r.paymentStatus === 'due' && ['confirmed', 'checked_in'].includes(r.status) &&
           <Button size="sm" tone="secondary" busy={pending === r.id} disabled={busy} onClick={() => void process('payRegistration', r)}>Simulate fee payment</Button>}
         {!desk && openRegistration && ['confirmed', 'waitlisted'].includes(r.status) &&
           <Button size="sm" tone="quiet" disabled={busy} onClick={() => { setError(''); setCancel(r) }}>Cancel registration</Button>}
