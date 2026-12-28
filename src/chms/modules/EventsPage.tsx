@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { EventCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
@@ -10,6 +10,8 @@ import { EventRoster, RegistrationForm } from './EventRoster'
 import { checkInOpen } from './event-calendar'
 import { currentOperationsCatalog, publicWebsiteExport } from './events'
 import './events.css'
+
+const FamilyWelcome = lazy(() => import('../family/FamilyWelcome'))
 
 function EventOverview({ event, showDesk, open }: { event: ChmsRow; showDesk: boolean; open: boolean }) {
   const { context, state, command, busy } = useChms()
@@ -76,6 +78,17 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
   const desk = manager && checkInOpen(event)
   const { facilities } = currentOperationsCatalog(state)
   const room = facilities.find(r => r.tenantId === context.tenantId && r.id === event.facilityId)
+  const walkIn = desk && accepts && event.visibility === 'public' && can(context, 'people.manage')
+  const arrivalUrl = url + '/arrival'
+  const deskUrl = url + '/check-in'
+  // Keep only the next selection, for this event and actor. A copied address or a
+  // reload opens the blank form. Nothing personal goes into browser history.
+  const [contact, selectContact] = useState('')
+  const [booking, selectBooking] = useState('')
+  useEffect(() => {
+    if (!walkIn || section !== 'arrival') selectContact('')
+    if (!walkIn || section !== 'check-in') selectBooking('')
+  }, [section, walkIn])
   const sections = [
     { id: 'overview', label: 'Overview' },
     { id: 'guests', label: manager ? 'Guests' : 'My registrations' },
@@ -86,10 +99,23 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
   ]
   const page = section && sections.some(s => s.id === section) ? section : !manager && accepts ? 'register' : 'overview'
   const parishTime = (value: string) => formatParishDate(value, state.settings.timezone)
+  if (walkIn && section === 'welcome') return <FamilyWelcome path="/people/welcome" arrival={{
+    title: event.title, returnTo: arrivalUrl,
+    onSelect: id => go(arrivalUrl, () => { selectContact(id); return true }),
+  }} />
+  if (walkIn && section === 'arrival') return <div className="ev-arrival">
+    <PageHeader title={event.title} breadcrumb={<Link href={deskUrl}>← Welcome desk</Link>}
+      subtitle={`${parishTime(event.start)} · ${room?.name ?? 'Parish venue'}`} />
+    <RegistrationForm event={event} registrations={registrations} arrival={{
+      contact, onWelcome: () => go(url + '/welcome'),
+      onBooked: id => go(deskUrl, () => { selectBooking(id); return true }),
+    }} />
+  </div>
   if (page === 'check-in' && desk) return <>
     <PageHeader title={event.title} breadcrumb={<Link href={url}>← Event details</Link>}
       subtitle={`${parishTime(event.start)} · ${room?.name ?? 'Parish venue'} · Demo clock`} />
-    <EventRoster event={event} registrations={registrations} desk onRegister={() => go(`${url}/register`)} />
+    <EventRoster event={event} registrations={registrations} desk recentBooking={walkIn ? booking : ''}
+      onRegister={() => go(walkIn ? arrivalUrl : url + '/register')} />
   </>
   return <>
     <PageHeader title={event.title} breadcrumb={<Link href="/events">← Parish calendar</Link>}
@@ -132,7 +158,7 @@ export default function EventsPage({ path = '/events' }: { path?: string }) {
   const event = state.collections.events.find(e => e.id === id)
   return <div className="ev-page">
     {id === 'new' && can(context, 'events.manage') ? <NewEvent day={filters.day} /> :
-      event ? <EventDetails key={event.id} event={event} section={section} /> :
+      event ? <EventDetails key={context.actorId + ':' + event.id} event={event} section={section} /> :
         <>
           {id && <Notice tone="warning">That event is unavailable for your parish role or invitation.</Notice>}
           <EventCalendar filters={filters} onChange={setFilters} />

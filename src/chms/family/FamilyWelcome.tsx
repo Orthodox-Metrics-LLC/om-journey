@@ -77,8 +77,10 @@ function RequestComparison({ request, person }: { request: ChmsRow; person: Chms
   </div>
 }
 
-export default function FamilyWelcome({ path }: { path: string }) {
-  const { state, context, command, busy } = useChms()
+type EventArrival = { title: string; returnTo: string; onSelect: (personId: string) => void }
+
+export default function FamilyWelcome({ path, arrival }: { path: string; arrival?: EventArrival }) {
+  const { state, context, command, busy, clearNotice } = useChms()
   const { people, households, submissions, relationships } = state.collections
   const route = path.split('/')
   const request = route[3] === 'request' ? submissions.find(r => r.id === route[4] && r.formType === 'new-member' && r.status === 'approved') : undefined
@@ -93,7 +95,7 @@ export default function FamilyWelcome({ path }: { path: string }) {
   const [address, setAddress] = useState('')
   const [members, setMembers] = useState<Member[]>([])
   const [plan, setPlan] = useState<WelcomePlan>({ title: WELCOME_TASKS[0], assigneeRole: 'secretary', dueDate: daysAfter(DEMO_DATE, 1) })
-  const [schedule, setSchedule] = useState(true)
+  const [schedule, setSchedule] = useState(!arrival)
   const [reviewed, setReviewed] = useState(false)
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
@@ -172,6 +174,11 @@ export default function FamilyWelcome({ path }: { path: string }) {
   }
   async function submit() {
     if (busy || draft.current.submitting || !canAdd || (matchIds.length && !reviewed)) return
+    if (arrival && current && !scheduled && !members.length) {
+      draft.current.dirty = false
+      arrival.onSelect(current.id)
+      return
+    }
     const shared = {
       members: members.map(({ key, ...entry }) => entry),
       reviewedMatchIds: matchIds,
@@ -189,6 +196,11 @@ export default function FamilyWelcome({ path }: { path: string }) {
       const result = await command(action, payload, draft.current.key)
       draft.current.dirty = false
       draft.current.submitting = false
+      if (arrival && result.record) {
+        clearNotice()
+        arrival.onSelect(result.record.id)
+        return
+      }
       go(result.record ? `/people/${result.record.id}` : '/people')
     } catch (reason) {
       draft.current.submitting = false
@@ -196,11 +208,11 @@ export default function FamilyWelcome({ path }: { path: string }) {
     }
   }
   const profileCount = members.length + Number(newFamily)
-  const canSave = canAdd && (newFamily || members.length > 0 || scheduled || Boolean(request)) && (!matchIds.length || reviewed)
+  const canSave = canAdd && (arrival || newFamily || members.length > 0 || scheduled || Boolean(request)) && (!matchIds.length || reviewed)
   return <div className="family-welcome">
     <PageHeader title={request ? 'Review the household' : 'Welcome a family'}
-      breadcrumb={<nav className="chms-breadcrumb" aria-label="Registration"><Link href="/people">People & Households</Link><span aria-hidden="true">/</span>{request ? <Link href={`/forms/${request.id}`}>Family request</Link> : 'Family registration'}</nav>}
-      subtitle={request ? 'Confirm the family on this approved request before closing it.' : 'Start with one person. You can add relatives and plan a first visit in the same step.'} />
+      breadcrumb={arrival ? <Link href={arrival.returnTo}>← Register a walk-in</Link> : <nav className="chms-breadcrumb" aria-label="Registration"><Link href="/people">People & Households</Link><span aria-hidden="true">/</span>{request ? <Link href={`/forms/${request.id}`}>Family request</Link> : 'Family registration'}</nav>}
+      subtitle={arrival ? `For ${arrival.title} · Save the household here, then choose who is attending.` : request ? 'Confirm the family on this approved request before closing it.' : 'Start with one person. You can add relatives and plan a first visit in the same step.'} />
     <form autoComplete="off" onSubmit={e => { e.preventDefault(); void submit() }}>
       <fieldset disabled={busy} className="welcome-layout">
         <div ref={editor}>
@@ -280,8 +292,10 @@ export default function FamilyWelcome({ path }: { path: string }) {
       {error && <Notice tone="danger">{error}</Notice>}
       {canAdd && <div className="welcome-submit">
         <span aria-live="polite">{matches.length && !reviewed ? 'Review possible matches above' : !canSave ? 'Add a member or a follow-up to continue' : `${profileCount} new ${profileCount === 1 ? 'profile' : 'profiles'} · ${scheduled ? '1 staff reminder' : 'No new reminder'}`}</span>
-        <Button tone="quiet" disabled={busy} onClick={() => go(request ? `/forms/${request.id}` : '/people')}>Cancel</Button>
-        <Button type="submit" busy={busy} disabled={!canSave}>{request ? 'Link household & complete' : newFamily ? 'Register family' : 'Update household'}</Button>
+        <Button tone="quiet" disabled={busy} onClick={() => go(arrival?.returnTo ?? (request ? `/forms/${request.id}` : '/people'))}>Cancel</Button>
+        <Button type="submit" busy={busy} disabled={!canSave}>{arrival
+          ? profileCount || scheduled ? 'Save & choose attendees' : 'Choose attendees'
+          : request ? 'Link household & complete' : newFamily ? 'Register family' : 'Update household'}</Button>
       </div>}
     </form>
     {proposedId !== null && <ConfirmDialog open title="Review family relationships"

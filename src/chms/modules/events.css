@@ -285,3 +285,53 @@
 }
 .ev-review-party details p { max-width: 55ch; line-height: 1.55; margin: 0 0 10px; font-size: 14px; }
 .ev-desk :is(.ev-review-banner, .ev-review-party) .omj-button { min-height: 44px; }
+
+/* Walk-ins stay in a single reading column within the active event. */
+.ev-arrival { max-width: 760px; margin-inline: auto; }
+.ev-party-fields { display: grid; gap: 14px; padding: 0; margin: 0; min-width: 0; border: 0; }
+.ev-picker { min-width: 0; display: grid; gap: 10px; }
+.ev-picker .omj-field__control { min-height: 46px; }
+.ev-picked, .ev-picker-new, .ev-pick-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 15px 18px;
+  border: 1px solid var(--ev-line);
+  border-radius: 13px;
+  background: var(--ev-soft);
+  color: inherit;
+  text-align: left;
+}
+.ev-picker-new { margin-top: 10px; }
+.ev-first-visit { display: flex; align-items: center; gap: 14px; flex: 1 1 280px; }
+.ev-first-visit svg { flex: none; color: var(--ev-gold); }
+@container events (max-width: 380px) {
+  .ev-first-visit { gap: 10px; }
+  .ev-first-visit svg { width: 36px; height: auto; }
+}
+.ev-picker-new p { margin: 4px 0 0; color: var(--ev-muted); }
+.ev-picker-new strong, .ev-picked strong { display: block; font: 500 23px/1.2 var(--ev-serif); }
+.ev-pick-row { background: var(--ev-surface); min-height: 52px; font-size: 14px; cursor: pointer; }
+.ev-pick-row:is(:hover, :focus-visible), .ev-picked { background: var(--ev-hover); }
+.ev-pick-row small { display: block; margin-top: 3px; color: var(--ev-muted); font-size: 12px; }
+.ev-picked span, .ev-pick-row > span + span, .ev-desk .ev-guest-name .ev-picked-note {
+  color: var(--ev-gold);
+  font-size: 12px;
+  font-weight: 650;
+}
+.ev-desk .ev-guest.ev-selected {
+  background: var(--ev-hover);
+  border: 1px solid var(--ev-line);
+  border-inline-start: 4px solid var(--ev-gold);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 8px 0 14px;
+}
+.ev-walkin .ev-options label, .ev-walkin .omj-button { min-height: 44px; }
+@container events (max-width: 450px) {
+  .ev-picked, .ev-pick-row, .ev-picker-new { padding: 12px; }
+  .ev-picked .omj-button, .ev-picker-new .omj-button, .ev-walkin .ev-footer .omj-button { width: 100%; }
+  .ev-picker .omj-field__control { font-size: 16px; }
+}

@@ -40,6 +40,8 @@ The Sunday plan separates the service schedule, team coverage and unconfirmed re
 
 From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible. If a party member has moved households or lost eligibility, the desk hides the names and shows a booking reference so the office can review the party before admitting anyone.
 
+As secretary at the Wednesday gathering, choose **Register walk-in**. Find an existing guest or select **Welcome a new family**. The household is saved separately so you can choose who is attending. Confirm the seats, then verify the whole party has arrived before checking them in. A full event keeps a family together on the waitlist. The selection lasts only for this handoff. A reload opens a clean desk.
+
 ## Fill a vacancy and prepare the bulletin
 
 In **Ministries & Volunteers**, open a waiting assignment. Record the volunteer’s decline and return to **Need cover**. The new volunteer receives a separate pending assignment. Verify the replacement before treating the duty as filled. When creating a rota, check the proposed dates and resolve any conflicts before saving.
