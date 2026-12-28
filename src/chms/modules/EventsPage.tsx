@@ -2,6 +2,7 @@ import { lazy, useEffect, useState } from 'react'
 import { assertBusinessDate, formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { EventCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
+import { previousViews } from '../member/CalendarSwitch'
 import { EventBreadcrumb } from '../member/EventBreadcrumb'
 import FamilyEvent from '../member/FamilyEvent'
 import { can, DEMO_NOW, type ChmsRow } from '../core'
@@ -191,8 +192,14 @@ function arrivingCalendar(zone:string, path:string):CalendarFilters {
 }
 
 export default function EventsPage({ path = '/events' }: { path?: string }) {
-  const { state, context } = useChms()
-  const [filters, setFilters] = useState(() => arrivingCalendar(state.settings.timezone,path))
+  const { state, context, refresh } = useChms()
+  const [filters, setFilters] = useState(() => {
+    if (path === '/events' && context.role === 'parishioner') {
+      const prior = previousViews(refresh)?.parish
+      if (prior) return prior
+    }
+    return arrivingCalendar(state.settings.timezone,path)
+  })
   const [, id, section] = path.split('/').filter(Boolean)
   const update = (next:CalendarFilters) => {
     const url = new URL(location.href)

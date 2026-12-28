@@ -9,6 +9,7 @@ import { personalCoverUpdate } from '../ministries/service'
 import { scheduledServices } from './request-history'
 import './requests.css'
 import { MemberEvent, SundayPlanLink } from './MemberHome'
+import CalendarSwitch, { previousViews } from './CalendarSwitch'
 import { FamilyServiceLink, MemberEventLink, useEventReturn } from './EventBreadcrumb'
 import { bookingGroups } from './bookings'
 import { ChmsIcon } from '../ChmsApp'
@@ -68,11 +69,16 @@ function Registration({ booking, event, grouped = false, onChanged }: {
 export default function MemberCalendar() {
   const {state, context, busy, refresh} = useChms()
   const summary = portalSummary(state,context)
-  const origin = useEventReturn()
+  const origin = useEventReturn() ?? previousViews(refresh)?.plans
   const services = scheduledServices(summary)
   const duties = currentDuties(summary, state.collections.events, state.settings.timezone, true)
     .filter(({row}) => row.status === 'accepted' || personalCoverUpdate(row))
-  const [query, search] = useState(() => origin && (!origin.eventId || summary.upcoming.some(row => row.id === origin.eventId)) ? origin.query ?? '' : '')
+  const [query, search] = useState(() => {
+    if (!origin) return ''
+    if ('eventId' in origin && origin.eventId && !summary.upcoming.some(row => row.id === origin.eventId)) return ''
+    if ('serviceId' in origin && origin.serviceId && !services.some(row => row.id === origin.serviceId)) return ''
+    return origin.query ?? ''
+  })
   const [id, select] = useState('')
   const [mine,setMine] = useState(origin?.mine ?? false)
   const upcoming = summary.upcoming
@@ -131,7 +137,9 @@ export default function MemberCalendar() {
     setMine(familyOnly)
     search(term)
   }
-  return <div className="member-columns">
+  return <>
+    {context.role === 'parishioner' && <CalendarSwitch plans={{query,mine}}/>}
+    <div className="member-columns">
     <div ref={plans} className="member-plans">
       {sync === 'updated' && <Notice onDismiss={() => setSync('')}>Your booking changed. We refreshed your plans.</Notice>}
       {checking ? <Panel title="My plans">
@@ -205,5 +213,6 @@ export default function MemberCalendar() {
         {!visible.length && <p>{mine ? 'No upcoming family bookings match.' : 'No upcoming events match.'}</p>}
       </Panel>
     </div>}
-  </div>
+    </div>
+  </>
 }

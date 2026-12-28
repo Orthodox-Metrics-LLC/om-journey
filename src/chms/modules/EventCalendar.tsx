@@ -1,4 +1,7 @@
 import { useId, useMemo, useState } from 'react'
+import CalendarSwitch from '../member/CalendarSwitch'
+import { MemberHeader } from '../member/MemberHome'
+import { portalIdentity } from './portal'
 import { MemberEventLink, useEventReturn } from '../member/EventBreadcrumb'
 import type { ChmsRow } from '../core'
 import { useChms } from '../api'
@@ -154,11 +157,19 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
     groups.get(key)!.push(entry)
   }
   const outside = entries.length - results.length
+  let member = context.role === 'parishioner'
+  if (member) {
+    try { portalIdentity(state,context) }
+    catch { member = false }
+  }
   return <>
-    <PageHeader title="Parish calendar" className="ev-schedule-heading"
+    {member ? <div className="member-area">
+      <MemberHeader section="resource" title="Parish calendar"/>
+      <CalendarSwitch parish={filters}/>
+    </div> : <PageHeader title="Parish calendar" className="ev-schedule-heading"
       subtitle={dayText(defaults.day,{weekday:'short',month:'short',day:'numeric'})+' · Demo clock · '+timezone.replaceAll('_',' ')}
       primaryAction={manager && <Button onClick={() => go('/events/new')}>Create event</Button>}
-      secondaryActions={<Button tone="secondary" onClick={() => showExport(true)}>Export</Button>} />
+      secondaryActions={<Button tone="secondary" onClick={() => showExport(true)}>Export</Button>} />}
     {exporting && <CalendarExport heading={rangeHeading(filters)} events={results.map(item => item.event)}
       filtered={filtered} close={() => showExport(false)}/>}
     {lead && <NowAtParish event={lead.event} location={lead.location}/>}

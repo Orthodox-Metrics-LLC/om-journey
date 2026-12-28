@@ -48,6 +48,14 @@ try {
     assert.equal(await nav.locator('[aria-current=page]').count(),1)
     assert.equal(await jump(name,nav).getAttribute('aria-current'),'page')
   }
+  await page.keyboard.press('Control+k')
+  const workspaceSearch = page.getByLabel('Search workspaces')
+  await workspaceSearch.fill('calendar')
+  const results = page.locator('.workspace-search-results')
+  for (const name of ['My plans','Browse events','Church dates']) {
+    await results.getByText(name,{exact:true}).waitFor()
+  }
+  await page.keyboard.press('Escape')
   const card = area.locator('.member-unread')
   assert.match(await card.innerText(),/2 unread\s*1 personal message · 1 announcement/)
   assert.equal(await jump('All events').getAttribute('href'),'/events')
