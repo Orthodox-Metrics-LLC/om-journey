@@ -20,6 +20,20 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
   const [nominee, pick] = useState('')
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState('')
+  const reviewId = useId()
+  const questionId = reviewId + '-question'
+  function review(reply: 'accept' | 'decline' | '') {
+    if (busy) return
+    // The two sets of buttons replace one another. Focus the question first,
+    // then the exact control that opened it when the volunteer cancels.
+    const target = reply ? reviewId : reviewId + '-' + confirm
+    setConfirm(reply)
+    requestAnimationFrame(() => {
+      const node = document.getElementById(target)
+      node?.focus({preventScroll:true})
+      node?.scrollIntoView({block:'center'})
+    })
+  }
   const manager = desk.manager
   const own = row.personId === context.personId
   const originalDate = eventSpan(event, state.settings.timezone).first
@@ -52,13 +66,17 @@ export default function ServiceAssignment({ duty, desk }: { duty: Duty; desk: Mi
       {open && (own || manager) && ['pending','accepted','declined'].includes(status) && <>
         {!own && <p>{status === 'declined' ? 'Only record an acceptance if the volunteer has changed their reply.' :
           'Record the volunteer’s response after speaking with them.'}</p>}
-        {confirm ? <div className="chms-inline-note">
-          <p>{confirm === 'accept' ? 'Confirm this assignment' : 'Record a decline'} for <PersonName id={row.personId}/>?</p>
-          <Actions><Button busy={busy} onClick={() => void respond(confirm)}>Save response</Button><Button disabled={busy} tone="quiet" onClick={() => setConfirm('')}>Cancel</Button></Actions>
+        {confirm ? <div className="chms-inline-note" id={reviewId} role="group" tabIndex={-1}
+          aria-labelledby={questionId} onKeyDown={e => { if (e.key === 'Escape') review('') }}>
+          <p id={questionId}>{confirm === 'accept' ? 'Confirm this assignment' : 'Record a decline'} for <PersonName id={row.personId}/>?</p>
+          <Actions>
+            <Button aria-describedby={questionId} busy={busy} onClick={() => void respond(confirm)}>Save response</Button>
+            <Button aria-describedby={questionId} disabled={busy} tone="quiet" onClick={() => review('')}>Cancel</Button>
+          </Actions>
         </div> : <Actions>
-          {status !== 'accepted' && <Button tone={status === 'declined' && manager ? 'secondary' : 'primary'} disabled={busy}
-            onClick={() => own ? void respond('accept') : setConfirm('accept')}>{own ? 'I can serve' : 'Record acceptance'}</Button>}
-          {status !== 'declined' && <Button disabled={busy} tone="secondary" onClick={() => setConfirm('decline')}>{own ? 'I can’t serve' : 'Record decline'}</Button>}
+          {status !== 'accepted' && <Button id={reviewId+'-accept'} tone={status === 'declined' && manager ? 'secondary' : 'primary'} disabled={busy}
+            onClick={() => own ? void respond('accept') : review('accept')}>{own ? 'I can serve' : 'Record acceptance'}</Button>}
+          {status !== 'declined' && <Button id={reviewId+'-decline'} disabled={busy} tone="secondary" onClick={() => review('decline')}>{own ? 'I can’t serve' : 'Record decline'}</Button>}
           {status !== 'declined' && <Button tone="quiet" busy={busy} onClick={() => void respond('substitute')}>Request a substitute</Button>}
         </Actions>}
       </>}

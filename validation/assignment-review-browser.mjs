@@ -29,6 +29,29 @@ try {
     return page
   }
   const button = (area,name) => area.getByRole('button',{name,exact:true})
+  const checkConfirmation = async (page,trigger,question,submit='Save response',cancel='Cancel') => {
+    const opener = button(page,trigger)
+    const group = page.getByRole('group',{name:question})
+    const focused = node => node.and(page.locator(':focus')).waitFor()
+    await opener.press('Enter')
+    await focused(group)
+    const label = await group.getAttribute('aria-labelledby')
+    assert.ok(label)
+    for (const action of [submit,cancel]) {
+      await page.keyboard.press('Tab')
+      const control = button(group,action)
+      await focused(control)
+      assert.equal(await control.getAttribute('aria-describedby'),label)
+    }
+    await page.keyboard.press('Enter')
+    await focused(opener)
+    await page.keyboard.press('Enter')
+    await focused(group)
+    await page.keyboard.press('Escape')
+    await focused(opener)
+    assert.equal(await group.count(),0)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
   const save = async (page,target,version,status,match) => {
     const response = page.waitForResponse(r => r.url() === base + '/api/chms/command' && r.request().postDataJSON().action === 'ministries.respond')
     await target.click()
@@ -62,10 +85,20 @@ try {
 
   // The leader's confirmation was open when Peter declined from his phone.
   const leader = await open('ministry_leader',duty,1320)
+  await checkConfirmation(leader,'Record acceptance',/Confirm this assignment for Peter Iris009/)
+  await checkConfirmation(leader,'Record decline',/Record a decline for Peter Iris009/)
   await button(leader,'Record acceptance').click()
   const home = await open('parishioner','/parish',320)
+  const personal = ['I can’t make it',/Your ministry leader will see that you need cover/, 'Decline invitation','Go back']
+  await checkConfirmation(home,...personal)
   await button(home,'I can’t make it').click()
-  const member = await open('parishioner','/my-parish/serve',375)
+  const member = await open('parishioner',duty,320)
+  await checkConfirmation(member,'I can’t serve',/Record a decline for Peter Iris009/)
+  await member.keyboard.press('Tab')
+  assert.equal(await button(member,'Request a substitute').evaluate(node => node === document.activeElement),true)
+  await member.setViewportSize({width:375,height:812})
+  await member.goto(base+'/my-parish/serve')
+  await checkConfirmation(member,...personal)
   await button(member,'I can’t make it').click()
   await save(member,button(member,'Decline invitation'),0,'pending','declined')
   await save(leader,button(leader,'Save response'),0,'pending',/invitation was declined/)
@@ -105,7 +138,7 @@ try {
   await member.getByText('Duty reassigned',{exact:true}).waitFor()
   assert.equal(await member.getByRole('link',{name:/Open replacement/}).count(),0)
   assert.deepEqual(errors,[])
-  console.log('PASS Concurrent volunteer reply, intentional change, cancellation and fresh cover review after a repeated request.')
+  console.log('PASS Keyboard confirmation and return, concurrent volunteer reply, intentional change, cancellation and fresh cover review after a repeated request.')
 } finally {
   await browser?.close()
   await server?.close()

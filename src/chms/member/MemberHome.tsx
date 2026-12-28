@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { Button, Link, Notice, Panel, StatusBadge } from '../ui'
@@ -65,6 +65,17 @@ function InvitationReview({row, event, inSchedule, query, expanded}: InvitationP
   const {state, context, command, busy} = useChms()
   const [declining, decline] = useState(false)
   const [error, setError] = useState('')
+  const reviewId = useId()
+  const questionId = reviewId + '-question'
+  function review(open: boolean) {
+    if (busy) return
+    decline(open)
+    requestAnimationFrame(() => {
+      const node = document.getElementById(open ? reviewId : reviewId + '-decline')
+      node?.focus({preventScroll:true})
+      node?.scrollIntoView({block:'center'})
+    })
+  }
   const submit = async (answer: 'accept' | 'decline') => {
     if (busy) return
     try {
@@ -94,19 +105,18 @@ function InvitationReview({row, event, inSchedule, query, expanded}: InvitationP
       Need cover? Open your assignment to request a substitute.
     </p>}
     {error && <Notice tone="danger">{error}</Notice>}
-    {row.status === 'pending' ? <>
-      {declining && <p>Your ministry leader will see that you need cover. Decline this invitation?</p>}
+    {row.status === 'pending' ? declining ? <div id={reviewId} tabIndex={-1} role="group"
+      aria-labelledby={questionId} onKeyDown={e => { if (e.key === 'Escape') review(false) }}>
+      <p id={questionId}>Your ministry leader will see that you need cover. Decline this invitation?</p>
       <div className="member-buttons">
-        {declining ? <>
-          <Button disabled={busy} onClick={() => void submit('decline')}>Decline invitation</Button>
-          <Button disabled={busy} tone="secondary" onClick={() => decline(false)}>Go back</Button>
-        </> : <>
-          <Button disabled={busy} onClick={() => void submit('accept')}>I can serve</Button>
-          <Button disabled={busy} tone="secondary" onClick={() => decline(true)}>I can’t make it</Button>
-          {!inSchedule && <MemberEventLink eventId={event.id} assignment={row} query={query} expanded={expanded}>View assignment</MemberEventLink>}
-        </>}
+        <Button aria-describedby={questionId} disabled={busy} onClick={() => void submit('decline')}>Decline invitation</Button>
+        <Button aria-describedby={questionId} disabled={busy} tone="secondary" onClick={() => review(false)}>Go back</Button>
       </div>
-    </> : <div className="member-buttons">
+    </div> : <div className="member-buttons">
+      <Button disabled={busy} onClick={() => void submit('accept')}>I can serve</Button>
+      <Button id={reviewId+'-decline'} disabled={busy} tone="secondary" onClick={() => review(true)}>I can’t make it</Button>
+      {!inSchedule && <MemberEventLink eventId={event.id} assignment={row} query={query} expanded={expanded}>View assignment</MemberEventLink>}
+    </div> : <div className="member-buttons">
       {(!update || row.status === 'accepted') && <StatusBadge value={row.status}/>}
       <MemberEventLink eventId={event.id} assignment={row} query={query} expanded={expanded}>View assignment</MemberEventLink>
     </div>}
