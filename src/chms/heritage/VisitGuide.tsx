@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Button, nameOf } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
-import { graveLabel, placementKey, readableDate, type GraveLocation } from './remembrance'
+import { placementKey, readableDate, type GraveLocation } from './remembrance'
 import './visit.css'
 import SectionPlan from './SectionPlan'
+import { sectionGroups } from './section-stops'
+import { SectionStops } from './SectionStops'
 
-type Stop = {
+export type Stop = {
   key:string
   name:string
   location:GraveLocation
@@ -55,6 +57,8 @@ export default function VisitGuide({entries,progress,setProgress,resume,toSheet,
   const index = current ? stops.indexOf(current) : -1
   const others = stops.slice(index+1).concat(stops.slice(0,index)).filter(item => !visited(item))
   const count = stops.length-remaining.length
+  const groups = sectionGroups(stops)
+  const mapped = groups.some(group => group.drawing)
   const display = (item?:Stop) => setProgress({...progress,current:item?.key,overview:!item,changed:false})
   const mark = (item:Stop) => {
     if (visited(item)) setProgress({...progress,visited:progress.visited.filter(key => key !== item.key)})
@@ -93,15 +97,13 @@ export default function VisitGuide({entries,progress,setProgress,resume,toSheet,
         <Button onClick={() => mark(current)}>{visited(current) ? 'Undo visit' : 'Mark visited'}</Button>
         {others.length > 0 && <Button tone="secondary" onClick={() => display(others[0])}>Skip for now</Button>}
       </div>
-      <button className="visit-overview" type="button" onClick={() => display()}>All stops{unplaced ? ' · '+unplaced+' without a location' : ''}</button>
+      <button className="visit-overview" type="button" onClick={() => display()}>{mapped ? 'All stops and section map' : 'All stops'}{unplaced ? ' · '+unplaced+' without a location' : ''}</button>
     </> : <div className="visit-list">
       <h2 tabIndex={-1} ref={heading}>{!stops.length ? 'No confirmed locations' : !remaining.length ? 'All confirmed stops visited' : 'Choose a stop'}</h2>
       {progress.changed && <p role="status">A location changed. Check the list again. Only marks at unchanged stops were kept.</p>}
-      <p>Grouped by section, row and plot. Marks stay here until you close this sheet.</p>
-      {stops.map(item => <button key={item.key} type="button" onClick={() => display(item)}>
-        <span><strong>{item.name}</strong><small>{graveLabel(item.location)}</small></span>
-        <span>{visited(item) ? 'Visited' : 'View'}</span>
-      </button>)}
+      <p>{mapped ? 'Select a number or name. Closing the sheet clears your marks.' :
+        'Grouped by section, row and plot. Marks stay here until you close this sheet.'}</p>
+      {groups.map(group => <SectionStops key={group.section} {...group} showCount={groups.length > 1} visited={visited} display={display}/>)}
       {!!unplaced && <p>{unplaced} {unplaced === 1 ? 'name has' : 'names have'} no confirmed grave. Check the visit sheet before leaving.</p>}
     </div>}
     <footer>
