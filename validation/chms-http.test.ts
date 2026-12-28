@@ -3,8 +3,13 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { get } from 'node:http'
+import { gunzipSync } from 'node:zlib'
+import { readReference } from '../server/reference-access'
+import { readRemembrance } from '../server/heritage'
+import { CHMS_MODULES } from '../src/chms/registry'
 import { createChmsTestServer, createChmsService } from '../server/chms-api'
-import { addRow, assertOwn, can, ChmsError, demoContext, findRow, makeRow, type DomainModule } from '../src/chms/core'
+import { addRow, assertOwn, can, ChmsError, demoContext, findRow, makeRow, ROLE_IDS, type DomainModule } from '../src/chms/core'
 const module: DomainModule = {
   id: 'http-test', collections: ['people'],
   seed: () => ({ people: [makeRow('p009', { firstName: 'Fictional', lastName: 'Member', householdId: 'h009' }), makeRow('p010', { firstName: 'Protected', lastName: 'Member', householdId: 'h010' })] }),
@@ -24,7 +29,7 @@ async function fixture() {
   const request = async (pathname: string, options: RequestInit = {}) => { const response = await fetch(base + pathname, options); return { status: response.status, data: await response.json() } }
   const command = (action: string, payload: Record<string, any>, id = 'cmd-1', role = 'administrator', extra: Record<string, string> = {}) => request('/api/chms/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OM-Demo-Role': role, 'X-OM-Tenant': '1', ...extra }, body: JSON.stringify({ action, payload, commandId: id }) })
   const dispose = async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); await rm(directory, { recursive: true, force: true }) }
-  return { request, command, dispose, directory, storagePath, service }
+  return { base, request, command, dispose, directory, storagePath, service }
 }
 
 test('HTTP default role is parishioner; health clearly disclaims production authentication', async () => {
@@ -139,5 +144,92 @@ test('OM Records identifiers require a fresh read, active link and authorized ro
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()))
     await rm(folder,{recursive:true,force:true})
+  }
+})
+
+test('large API responses negotiate gzip without changing projected JSON or compressing small replies', async () => {
+  const f = await fixture()
+  const url = f.base + '/api/chms/'
+  const raw = (encoding?: string) => new Promise<Buffer>((resolve, reject) => {
+    // Use the HTTP client directly so the raw wire size stays observable.
+    const headers = encoding === undefined ? {} : { 'accept-encoding': encoding }
+    get(url + 'state', { headers }, async response => {
+      try {
+        const parts: Buffer[] = []
+        for await (const part of response) parts.push(part)
+        assert.equal(response.statusCode, 200)
+        assert.equal(response.headers['cache-control'], 'no-store')
+        assert.match(response.headers.vary ?? '', /accept-encoding/i)
+        const bytes = Buffer.concat(parts)
+        assert.equal(response.headers['content-encoding'], bytes[0] === 0x1f ? 'gzip' : undefined)
+        resolve(bytes)
+      } catch (error) { reject(error) }
+    }).on('error', reject)
+  })
+  try {
+    const small = await fetch(url + 'health', { headers: { 'accept-encoding': 'gzip' } })
+    assert.equal(small.headers.get('content-encoding'), null)
+    await small.json()
+    const data = { action: 'test.own', commandId: 'compressed', payload: { personId: 'p009', firstName: 'Δοκιμή '.repeat(3000) } }
+    const response = await fetch(url + 'command', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'gzip' }, body: JSON.stringify(data),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-encoding'), 'gzip')
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const command = await response.json()
+    assert.equal(command.result.record.firstName, data.payload.firstName)
+    const plain = await raw()
+    assert.deepEqual(JSON.parse(plain.toString()), { context: command.context, state: command.state })
+    assert.doesNotMatch(plain.toString(), /Protected/)
+    for (const header of ['gzip', 'br, GZip ; Q=0.6', 'deflate, *;q=0.7']) {
+      const compressed = await raw(header)
+      assert.ok(compressed.length < plain.length / 2)
+      assert.deepEqual(gunzipSync(compressed), plain)
+    }
+    for (const header of ['', 'identity', 'xgzip', 'br', 'gzip;q=0', 'gzip ; q = 0.000, *', '*;q=0', 'identity;q=1, gzip;q=0.2']) {
+      assert.deepEqual(await raw(header), plain)
+    }
+  } finally { await f.dispose() }
+})
+
+test('scoped reads match the full authorized projection for every role and skip unrelated modules', async () => {
+  await mkdir('validation/.tmp', { recursive: true })
+  const folder = await mkdtemp(path.resolve('validation/.tmp/scoped-http-'))
+  const calls: string[] = []
+  const modules = CHMS_MODULES.map<DomainModule>(owner => ({
+    ...owner,
+    project(state, context) { calls.push(owner.id); return owner.project(state, context) },
+  }))
+  const { server, service } = createChmsTestServer({ storagePath: path.join(folder, 'parish.json'), modules })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/chms/'
+  try {
+    for (const role of ROLE_IDS) {
+      const context = demoContext(role)
+      const full = await service.snapshot(context)
+      for (const id of ['sr-demo-001', 'sr-demo-002', 'sr-demo-003', 'missing', null]) {
+        const source = id ? 'reference' : 'remembrance'
+        let status = 200, expected: unknown
+        try { expected = id ? readReference(full, context, id) : readRemembrance(full, context) }
+        catch (error) {
+          if (!(error instanceof ChmsError)) throw error
+          status = error.status
+          expected = { error: error.message }
+        }
+        calls.length = 0
+        const res = await fetch(url + source, { headers: {
+          'x-om-demo-role': role, 'accept-encoding': 'gzip', ...(id ? { 'x-om-reference': id } : {}),
+        } })
+        assert.equal(res.status, status, role + ' ' + source)
+        assert.equal(res.headers.get('cache-control'), 'no-store')
+        assert.equal(res.headers.get('content-encoding'), null)
+        assert.deepEqual(await res.json(), expected)
+        assert.deepEqual(calls, id ? ['orthodox'] : role === 'priest' ? ['people', 'orthodox'] : ['people'])
+      }
+    }
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()))
+    await rm(folder, { recursive: true, force: true })
   }
 })

@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdir, readFile, open, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import type { Plugin } from 'vite'
 import { ChmsError, type ChmsState, type DomainModule, type ChmsContext, type ChmsRole, COLLECTION_NAMES, ROLE_IDS, applyCommand, can, createState, demoContext, projectState } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
@@ -40,7 +42,44 @@ function contextFor(request: IncomingMessage): ChmsContext {
   // Explicit DEMO identity adapter. Do not copy this into production auth.
   return demoContext(role as ChmsRole)
 }
-function respond(response: ServerResponse, status: number, value: unknown) { response.statusCode = status; response.setHeader('Content-Type', 'application/json; charset=utf-8'); response.setHeader('Cache-Control', 'no-store'); response.setHeader('X-Content-Type-Options', 'nosniff'); response.end(JSON.stringify(value)) }
+const compress = promisify(gzip)
+function acceptsGzip(header = '') {
+  const quality = new Map<string, number>()
+  for (const part of header.toLowerCase().split(',')) {
+    const [coding, ...params] = part.trim().split(/\s*;\s*/)
+    if (!['gzip', 'identity', '*'].includes(coding)) continue
+    const match = /^q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.exec(params.join(';'))
+    const weight = params.length ? Number(match?.[1] ?? 0) : 1
+    quality.set(coding, Math.min(weight, quality.get(coding) ?? 1))
+  }
+  // An explicit gzip refusal takes precedence over a wildcard.
+  const gzipWeight = quality.get('gzip') ?? quality.get('*') ?? 0
+  return gzipWeight > 0 && gzipWeight >= (quality.get('identity') ?? 0)
+}
+
+function respond(response: ServerResponse, status: number, value: unknown) {
+  if (response.destroyed) return
+  const json = JSON.stringify(value)
+  response.statusCode = status
+  response.setHeader('Content-Type', 'application/json; charset=utf-8')
+  response.setHeader('Cache-Control', 'no-store')
+  response.setHeader('X-Content-Type-Options', 'nosniff')
+  response.appendHeader('Vary', 'Accept-Encoding')
+  if (status !== 200 || json.length < 16_384 || !acceptsGzip(response.req.headers['accept-encoding'])) {
+    response.end(json)
+    return
+  }
+  // Only compress the final role-filtered JSON, outside the write queue.
+  return compress(json, { level: 1 }).then(bytes => {
+    if (response.destroyed) return
+    response.setHeader('Content-Encoding', 'gzip')
+    response.end(bytes)
+  }, () => {
+    // Compression failure should not turn a committed change into a retry.
+    if (!response.destroyed) response.end(json)
+  })
+}
+
 async function body(request: IncomingMessage): Promise<any> {
   if (!String(request.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) throw new ChmsError(415, 'Use JSON for parish service commands.')
   let bytes = 0; const chunks: Buffer[] = []
@@ -49,6 +88,11 @@ async function body(request: IncomingMessage): Promise<any> {
 }
 export function createChmsService(options: ApiOptions = {}) {
   const modules = options.modules ?? CHMS_MODULES
+  // Each source read still runs its owners' authorization and projection
+  // against the current parish. Other modules can contain thousands of gifts.
+  const references = modules.filter(owner => owner.collections.includes('sacramentalReferences'))
+  const people = modules.filter(owner => owner.collections.includes('people'))
+  const clergy = modules.filter(owner => people.includes(owner) || references.includes(owner))
   const filename = options.storagePath ?? process.env.OM_CHMS_STORAGE_PATH ?? path.resolve(process.cwd(), '.data/chms-demo.json')
   let state: ChmsState | null = null
   let initialized: Promise<void> | null = null
@@ -57,7 +101,12 @@ export function createChmsService(options: ApiOptions = {}) {
     try { state = JSON.parse(await readFile(filename, 'utf8')); validateStoredState(state!) }
     catch (reason) { if ((reason as NodeJS.ErrnoException).code !== 'ENOENT') throw reason; state = createState(modules); validateStoredState(state); await atomicWrite(filename, state) }
   })()
-  async function snapshot(context: ChmsContext) { await initialize(); await queue; return projectState(state!, modules, context) }
+  async function project(context: ChmsContext, owners: DomainModule[]) {
+    await initialize()
+    await queue
+    return projectState(state!, owners, context)
+  }
+  const snapshot = (context: ChmsContext) => project(context, modules)
   async function execute(context: ChmsContext, action: string, payload: Record<string, any>, commandId: string) {
     await initialize()
     const pending = queue.then(async () => {
@@ -94,9 +143,12 @@ export function createChmsService(options: ApiOptions = {}) {
       if (request.method === 'GET' && pathname === '/api/chms/health') return respond(response, 200, { status: 'ok', demo: true, authentication: 'FICTIONAL ROLE PREVIEW — NOT PRODUCTION AUTHENTICATION', storage: 'Local atomic JSON', tenant: context.tenantId })
       if (request.method === 'GET' && pathname === '/api/chms/state') return respond(response, 200, { context, state: browserProjection(await snapshot(context)) })
       if (request.method === 'GET' && pathname === '/api/chms/reference') {
-        return respond(response, 200, readReference(await snapshot(context), context, request.headers['x-om-reference']))
+        return respond(response, 200, readReference(await project(context, references), context, request.headers['x-om-reference']))
       }
-      if (request.method === 'GET' && pathname === '/api/chms/remembrance') return respond(response, 200, readRemembrance(await snapshot(context), context))
+      if (request.method === 'GET' && pathname === '/api/chms/remembrance') {
+        const view = await project(context, context.role === 'priest' ? clergy : people)
+        return respond(response, 200, readRemembrance(view, context))
+      }
       if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
         if (!can(context, definition.capability)) return false
         if (['orthodox.linkReference', 'orthodox.revokeReference'].includes(action)) return context.role === 'priest'
