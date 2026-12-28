@@ -1,5 +1,6 @@
 import { can, ChmsError, decimal, DEMO_DATE, moneyCents, requireCapability, rows, safeCsv, usd } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState } from '../core'
+import type { ChmsApi } from '../api'
 import { exactTotal, personalStatement, portalIdentity, portalPaymentPayload, portalSummary } from '../modules/portal'
 
 export const currentYear = DEMO_DATE.slice(0, 4)
@@ -83,4 +84,45 @@ export function reviewGift(state: ChmsState, context: ChmsContext, draft: GiftDr
     gift.method === 'simulated_online' && gift.fundId === fund.id && gift.amountCents === amountCents &&
     (gift.campaignId || '') === payload.campaignId && normalize(gift.memorialName || '') === normalize(payload.memorialName))
   return { payload, amountCents, fundName: String(fund.name), campaignName: String(campaign?.name ?? ''), matching }
+}
+
+// Both entry points share the role provider's lifetime. Only unresolved confirmations
+// survive closing a dialog. Never put gifts, dedications or keys in browser storage.
+type GiftSession = ChmsApi['refresh']
+type GiftPayload = ReturnType<typeof portalPaymentPayload>
+const attempts = new WeakMap<GiftSession, Map<string, GiftPayload>>()
+
+export function reviewGiftAttempt(state: ChmsState, context: ChmsContext, session: GiftSession, draft: GiftDraft, key: string) {
+  const next = reviewGift(state, context, draft, key)
+  const { personId, householdId, date, fundId, campaignId, memorialName } = next.payload
+  const signature = JSON.stringify([context.tenantId, context.role, context.actorId, personId, householdId,
+    date, fundId, campaignId, next.amountCents, normalize(memorialName)])
+  const previous = attempts.get(session)?.get(signature)
+  // Display and revalidate the exact original spelling before a replay. A matching
+  // amount in the statement alone cannot tell us which request created a receipt.
+  const gift = previous ? reviewGift(state, context, previous, previous.paymentKey) : next
+  return { ...gift, signature, retry: !!previous, revision: state.revision }
+}
+
+export type GiftAttempt = ReturnType<typeof reviewGiftAttempt>
+
+export function rememberGiftAttempt(session: GiftSession, gift: GiftAttempt) {
+  const pending = attempts.get(session) ?? new Map<string, GiftPayload>()
+  pending.set(gift.signature, gift.payload)
+  attempts.set(session, pending)
+}
+
+export function finishGiftAttempt(session: GiftSession, gift: GiftAttempt) {
+  const pending = attempts.get(session)
+  if (pending?.get(gift.signature)?.paymentKey === gift.payload.paymentKey) pending.delete(gift.signature)
+}
+
+export function confirmedGiftReceipt(profile: PersonalGiving, gift: GiftAttempt, record?: ChmsRow) {
+  const { payload } = gift
+  if (!record?.receiptNumber || record.personId !== profile.person.id || record.personId !== payload.personId ||
+      record.householdId !== payload.householdId || record.method !== 'simulated_online' ||
+      record.date !== payload.date || record.amountCents !== gift.amountCents || record.fundId !== payload.fundId ||
+      (record.campaignId || '') !== payload.campaignId || (record.memorialName || '') !== payload.memorialName) return
+  return profile.history.find(item => item.id === record.id && item.receipt === record.receiptNumber &&
+    (item.status === 'recorded' || item.status === 'posted'))?.receipt
 }
