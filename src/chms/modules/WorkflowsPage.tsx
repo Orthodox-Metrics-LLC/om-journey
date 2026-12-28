@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { can } from '../core'
-import { Button, DownloadButton, Field, go, Notice, Panel, StatusBadge } from '../ui'
+import { Button, DownloadButton, Field, go, Link, Notice, Panel, StatusBadge } from '../ui'
 import { WORKFLOW_TYPES, workflowExport, workflowStaffAccess } from './workflows'
-import { blankFilters, defaultView, label, lifecycle, nextAction, requestQueue, roleLabel, type Filters, type View } from '../intake/requests'
+import { blankFilters, defaultView, label, lifecycle, nextAction, officeQuestions, questionFilters, questionQueue, requestQueue, roleLabel, type Filters, type View } from '../intake/requests'
 import RequestDetail from '../intake/RequestDetail'
 import Submission from '../intake/Submission'
 import Builder from '../intake/Builder'
@@ -22,7 +22,10 @@ export default function WorkflowsPage({ path = '/forms' }: { path?: string }) {
 
 function Desk({ view }: { view: string }) {
   const { state, context, busy, clearNotice } = useChms()
+  // Read the preset on each queue entry, including Back after a detail reload.
+  const inbox = !view && location.pathname + location.search === questionQueue && officeQuestions(state,context) !== null
   const [filters, setFilters] = useState(blankFilters)
+  const lastQueue = useRef('/forms')
   const [layout, setLayout] = useState(defaultView)
   const [limit, show] = useState(15)
   const lastRow = useRef('')
@@ -44,23 +47,36 @@ function Desk({ view }: { view: string }) {
     }
   }, [queue])
   function navigate(path: string, focus = '') {
-    go(path, () => { lastRow.current = focus || lastRow.current; clearNotice(); return true })
+    go(path, () => {
+      if (queue) lastQueue.current = inbox ? questionQueue : '/forms'
+      lastRow.current = focus || lastRow.current
+      clearNotice()
+      return true
+    })
   }
-  const back = () => navigate('/forms')
+  const back = () => navigate(lastQueue.current)
+  function applyFilters(values: Filters) {
+    if (inbox && values.type !== questionFilters.type) {
+      window.history.replaceState(window.history.state,'','/forms')
+    }
+    show(15)
+    setFilters({ ...values })
+  }
   return <div className="intake-desk">
     <header className="iq-row iq-top">
-      <div><h1>{submit ? 'New request' : builder ? 'Form designer' : 'Forms & Requests'}</h1>
-        {queue && <p>{staff ? 'Review submissions, coordinate the next step and follow each request to completion.' : 'Start a parish request or follow an existing one.'}</p>}
+      <div><h1>{inbox ? 'Office questions' : submit ? 'New request' : builder ? 'Form designer' : 'Forms & Requests'}</h1>
+        {queue && !inbox && <p>{staff ? 'Review submissions, coordinate the next step and follow each request to completion.' : 'Start a parish request or follow an existing one.'}</p>}
       </div>
       <div className="iq-buttons">
-        {queue ? <>
+        {inbox ? <Link href="/communications/inbox" className="iq-jump">← Back to Inbox</Link> : queue ? <>
           {manage && <Button tone="secondary" disabled={busy} onClick={() => navigate('/forms/manage')}>Build / manage forms</Button>}
           <Button disabled={busy || !forms.length} onClick={() => navigate('/forms/new')}>New request</Button>
         </> : <Button tone="secondary" disabled={busy} onClick={back}>Back to request queue</Button>}
       </div>
     </header>
-    {queue ? <RequestQueue staff={staff} filters={filters} layout={layout} setLayout={setLayout} limit={limit} showMore={() => show(limit + 15)}
-      change={values => { show(15); setFilters(values) }}
+    {queue ? <RequestQueue inbox={inbox} staff={staff} filters={inbox ? { ...questionFilters, search:filters.search } : filters}
+      layout={layout} setLayout={setLayout} limit={limit} showMore={() => show(limit + 15)}
+      change={applyFilters}
       open={id => navigate('/forms/' + encodeURIComponent(id), id)}/> :
       submit ? <Submission forms={forms}/> :
       builder ? <Builder/> :
@@ -70,6 +86,7 @@ function Desk({ view }: { view: string }) {
 }
 
 interface QueueProps {
+  inbox: boolean
   staff: boolean
   filters: Filters
   layout: View
@@ -80,12 +97,12 @@ interface QueueProps {
   open: (id: string) => void
 }
 
-function RequestQueue({ staff, filters, layout, setLayout, limit, showMore, change, open }: QueueProps) {
+function RequestQueue({ inbox, staff, filters, layout, setLayout, limit, showMore, change, open }: QueueProps) {
   const { state, context } = useChms()
   const records = state.collections.submissions
   const { results, peopleNames, counts, unread } = requestQueue(state, context, filters, layout)
   const extraCount = [filters.status, filters.type, filters.role].filter(Boolean).length
-  const [expanded, setExpanded] = useState(extraCount > 0)
+  const [expanded, setExpanded] = useState(!inbox && extraCount > 0)
   const chips = [
     { id: 'all', title: 'All requests' },
     ...(staff ? [{ id: 'mine', title: 'My role' }] : []),
@@ -97,14 +114,17 @@ function RequestQueue({ staff, filters, layout, setLayout, limit, showMore, chan
   const filtered = Object.keys(blankFilters).some(key => filters[key as keyof Filters] !== blankFilters[key as keyof Filters])
   const roles = [...new Set<string>(records.map(row => row.assigneeRole))]
   return <>
-    <div className="iq-filters" role="group" aria-label="Visible request summary">
+    {!inbox && <div className="iq-filters" role="group" aria-label="Visible request summary">
       {chips.map(item => <button key={item.id} type="button" aria-pressed={filters.segment === item.id}
         onClick={() => change({ ...filters, segment: item.id, status: '' })}>
         <span>{item.title}</span><strong>{counts[item.id]}</strong>
       </button>)}
-    </div>
-    <Panel title={staff ? 'Request queue' : 'My submitted requests'} action={<DownloadButton filename="parish-request-queue.csv"
-      content={() => workflowExport({ submissions: results })}>Export visible queue</DownloadButton>}>
+    </div>}
+    <Panel title={inbox ? 'Assigned to your role' : staff ? 'Request queue' : 'My submitted requests'}
+      action={!inbox && <DownloadButton filename="parish-request-queue.csv"
+        content={() => workflowExport({ submissions: results })}>Export visible queue</DownloadButton>}>
+      {inbox ? (results.length > 15 || filters.search) &&
+        <Field label="Search questions" type="search" placeholder="Person or request ID" value={filters.search} onChange={event => change({ ...filters, search: event.target.value })}/> :
       <div className="iq-search" data-open={expanded}>
         <Field label="Search requests" type="search" placeholder="Form, person, role or ID" value={filters.search} onChange={event => change({ ...filters, search: event.target.value })}/>
         <Button tone="secondary" className="iq-more-filters" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -116,12 +136,14 @@ function RequestQueue({ staff, filters, layout, setLayout, limit, showMore, chan
           onChange={event => change({ ...filters, type: event.target.value })}/>
         {staff && <Field label="Assignment filter" kind="select" value={filters.role} options={[{value:'',label:'All roles'}, ...roles.map(value => ({ value, label: roleLabel(value) }))]}
           onChange={event => change({ ...filters, role: event.target.value })}/>}
-      </div>
+      </div>}
       <div className="iq-row iq-match">
-        <span id="intake-queue-status" role="status" tabIndex={-1}>{results.length} of {records.length} requests{staff && layout.sort === 'priority' ? ' · Your open assignments first' : ''}</span>
+        <span id="intake-queue-status" role="status" tabIndex={-1}>{inbox ?
+          results.length + (results.length === 1 ? ' open question' : ' open questions') :
+          <>{results.length} of {records.length} requests{staff && layout.sort === 'priority' ? ' · Your open assignments first' : ''}</>}</span>
         <div className="iq-buttons">
           {filtered && <Button tone="quiet" onClick={() => change(blankFilters)}>Clear filters</Button>}
-          <details className="iq-options">
+          {!inbox && <details className="iq-options">
             <summary>Sort &amp; layout</summary>
             <Field label="Sort by" kind="select" value={layout.sort} onChange={event => setLayout({ ...layout, sort:event.target.value, descending:false })}
               options={[{value:'priority', label:'Open work first'}, {value:'createdAt',label:'Submission date'}, {value:'id',label:'Request ID'},
@@ -130,7 +152,7 @@ function RequestQueue({ staff, filters, layout, setLayout, limit, showMore, chan
               options={[{value:'false',label:'Ascending'}, {value:'true',label:'Descending'}]}
               onChange={event => setLayout({ ...layout, descending:event.target.value === 'true' })}/>}
             <Button tone="secondary" aria-pressed={layout.compact} onClick={() => setLayout({ ...layout, compact:!layout.compact })}>Compact rows</Button>
-          </details>
+          </details>}
         </div>
       </div>
       <ol className="iq-list" data-compact={layout.compact}>
@@ -151,9 +173,11 @@ function RequestQueue({ staff, filters, layout, setLayout, limit, showMore, chan
       </ol>
       {results.length > limit && <Button tone="secondary" onClick={showMore}>Show more requests</Button>}
       {!results.length && <div className="iq-empty">
-        <h3>{records.length ? 'No matching requests' : 'No requests yet'}</h3>
-        <p>{records.length ? 'Try another name, form or status.' : 'Requests you can access will appear here.'}</p>
-        {filtered && <Button tone="secondary" onClick={() => change(blankFilters)}>Show all visible requests</Button>}
+        {inbox && !filters.search ? <h3>No open questions assigned to your role</h3> : <>
+          <h3>{records.length ? 'No matching requests' : 'No requests yet'}</h3>
+          <p>{records.length ? 'Try another name, form or status.' : 'Requests you can access will appear here.'}</p>
+        </>}
+        {!inbox && filtered && <Button tone="secondary" onClick={() => change(blankFilters)}>Show all visible requests</Button>}
       </div>}
     </Panel>
   </>

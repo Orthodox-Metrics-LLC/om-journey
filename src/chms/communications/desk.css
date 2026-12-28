@@ -63,6 +63,14 @@
 .cd-reader { padding:16px; border-radius:12px; background:var(--cd-soft); }
 .cd-reader p { white-space:pre-wrap; color:var(--cd-ink); margin-top:0; }
 .cd-inbox .cd-empty { padding:26px 12px; text-align:center; border-radius:10px; background:var(--cd-soft); }
+.cd-questions {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px;
+  margin:0 0 16px; padding:10px 14px; border-radius:10px; background:var(--cd-soft);
+  color:var(--cd-ink); text-decoration:none; box-shadow:inset 3px 0 var(--parish-gold);
+}
+.cd-questions > span:last-child { flex:none; color:var(--parish-link); font-size:13px; font-weight:600; }
+.cd-questions > span:last-child span { font:21px/1 Georgia,serif; vertical-align:-1px; }
+.cd-questions:is(:hover,:focus-visible) strong { text-decoration:underline; text-underline-offset:3px; }
 .cd-filters { align-items:flex-end; margin-bottom:18px; }
 .cd-filters > .omj-field { margin:0; flex:1 1 170px; }
 .cd-filters > .omj-field:first-child { flex:2 1 270px; }

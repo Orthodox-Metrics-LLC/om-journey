@@ -2,14 +2,16 @@ import { useRef, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { can, type ChmsRow } from '../core'
-import { Button, Field, Notice, Panel, StatusBadge, nameOf } from '../ui'
+import { Button, Field, Link, Notice, Panel, StatusBadge, nameOf } from '../ui'
 import { useAction, useUnsaved } from './actions'
 import { channels, channelOptions, type Start } from './desk'
 import { Letter } from './Review'
+import { officeQuestions, questionQueue } from '../intake/requests'
 
 export function Inbox() {
   const { state, context } = useChms()
   const { messages, notifications, deliveries } = state.collections
+  const questions = officeQuestions(state,context)
   const { busy, run, error } = useAction()
   const [search, find] = useState('')
   const [filter, choose] = useState('inbox')
@@ -26,6 +28,11 @@ export function Inbox() {
   }).sort((a, b) => Number((notices.get(b.id) || b).status === 'unread') - Number((notices.get(a.id) || a).status === 'unread') ||
     (b.sentAt || b.createdAt).localeCompare(a.sentAt || a.createdAt))
   return <Panel title="Inbox" className="cd-inbox" action={<span className="chms-count">{notifications.filter(row => row.status === 'unread').length} unread</span>}>
+    {!!questions && <Link href={questionQueue} className="cd-questions">
+      <span><strong>{questions} open office {questions === 1 ? 'question' : 'questions'}</strong>
+        <small>Assigned to your role</small></span>
+      <span>Review <span aria-hidden="true">›</span></span>
+    </Link>}
     <div className="cd-filters">
       <Field label="Search inbox" type="search" value={search} placeholder="Search titles and text" onChange={event => find(event.target.value)}/>
       <Field label="Show" kind="select" value={filter} onChange={e => choose(e.target.value)} options={[

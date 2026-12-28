@@ -1,5 +1,5 @@
 import { can, ROLE_LABELS, type ChmsContext, type ChmsRole, type ChmsRow, type ChmsState } from '../core'
-import { WORKFLOW_HANDOFFS, workflowCanManage, type WorkflowType } from '../modules/workflows'
+import { WORKFLOW_HANDOFFS, workflowCanManage, workflowStaffAccess, type WorkflowType } from '../modules/workflows'
 
 export const lifecycle = ['submitted', 'assigned', 'in_review', 'approved', 'rejected', 'completed', 'cancelled']
 export const label = (value: string) => value.replace(/[-_]/g, ' ').replace(/^./, char => char.toUpperCase())
@@ -76,13 +76,26 @@ export function relatedRecords(state: ChmsState, context: ChmsContext, request: 
 
 export const blankFilters = { search: '', status: '', type: '', segment: 'all', role: '' }
 export type Filters = typeof blankFilters
+export const questionQueue = '/forms?inbox=questions'
+export const questionFilters = { ...blankFilters, segment:'mine', type:'office-inquiry' }
+const assignedToRole = (context:ChmsContext, row:ChmsRow) => row.tenantId === context.tenantId &&
+  !terminal(row) && row.assigneeRole === context.role && workflowCanManage(context,row)
+
+// Use the same scope as My role, including questions kept open for follow-up.
+// This is a count of assignments, independent of personal notification receipts.
+export function officeQuestions(state:ChmsState, context:ChmsContext) {
+  if (state.tenantId !== context.tenantId || !can(context,'forms.manage') ||
+      !workflowStaffAccess(context,'office-inquiry')) return null
+  return state.collections.submissions.filter(row =>
+    row.formType === questionFilters.type && assignedToRole(context,row)).length
+}
 export const defaultView = { sort: 'priority', descending: false, compact: false }
 export type View = typeof defaultView
 export function requestQueue(state: ChmsState, context: ChmsContext, filters: Filters, view = defaultView) {
   const { submissions, people, workflowRuns } = state.collections
   const peopleNames = new Map(people.map(row => [row.id, [row.firstName, row.lastName].filter(Boolean).join(' ')]))
   const unread = new Map(workflowRuns.map(run => [run.submissionId, (run.notifications ?? []).filter((notice: { read: boolean }) => !notice.read).length as number]))
-  const mine = (row: ChmsRow) => !terminal(row) && row.assigneeRole === context.role && workflowCanManage(context, row)
+  const mine = (row: ChmsRow) => assignedToRole(context,row)
   const matches: Record<string, (row: ChmsRow) => boolean> = {
     all: () => true, mine, open, follow: row => row.status === 'approved', closed: terminal,
     unread: row => !!unread.get(row.id),
