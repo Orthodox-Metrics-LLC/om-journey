@@ -143,6 +143,9 @@
 .parish-shortcuts a:hover { border-color: var(--omj-color-primitive-control-border); }
 .parish-week-nav, .parish-sunday-heading, .parish-coverage { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 22px; }
 .parish-sunday-heading { flex-wrap: wrap; }
+.sunday-print-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.sunday-print-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 44px; font-size: 13px; }
+.sunday-print-options input { width: 18px; height: 18px; accent-color: var(--omj-color-semantic-action-primary); }
 .parish-sunday-heading h1 { font: 36px/1.25 Georgia,serif; letter-spacing: -.025em; }
 .parish-sunday-heading p { color: var(--muted); font-size: 13px; }
 .parish-week-nav { background: var(--paper); padding: 12px; border-radius: 14px; border: 1px solid var(--line); }

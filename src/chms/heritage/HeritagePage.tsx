@@ -114,7 +114,7 @@ const horizon = addDays(DEMO_DATE, 30)
 const inWindow = (date: string) => date >= DEMO_DATE && date <= horizon
 
 export default function HeritagePage({ path }: { path: string }) {
-  const { state, context, role } = useChms()
+  const { state, context, role, busy } = useChms()
   const { entries, error, reload, recheck } = useSources()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<typeof filters[number]>('All')
@@ -128,6 +128,23 @@ export default function HeritagePage({ path }: { path: string }) {
     else delete next[id]
     return next
   })
+  const unsaved = Object.keys(drafts).length
+  useEffect(() => {
+    if (!unsaved) return
+    function leave(event: Event) {
+      const destination = (event as CustomEvent<{ path: string }>).detail?.path
+      if (event.defaultPrevented || destination === '/remembrance' || destination?.startsWith('/remembrance/')) return
+      const message = unsaved === 1 ? 'Discard your unsaved memorial request?' : 'Discard all ' + unsaved + ' unsaved memorial requests?'
+      if (busy || !window.confirm(message)) event.preventDefault()
+    }
+    function unload(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = true }
+    window.addEventListener('omj:before-route', leave)
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      window.removeEventListener('omj:before-route', leave)
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [unsaved, busy])
   useEffect(() => { if (error) setPreview(false) }, [error])
   const { people, worshipRequests } = state.collections
   const all = useMemo(() => prepareEntries(people, worshipRequests, entries), [people, worshipRequests, entries])
@@ -183,6 +200,7 @@ export default function HeritagePage({ path }: { path: string }) {
               <Link href={'/remembrance/' + person.id}>
                 <span>
                   <strong>{nameOf(person)}</strong>
+                  {drafts[person.id] && <small>Unsaved request</small>}
                   <small>{item ? item.label + ' · ' + readableDate(item.date) : 'Check date of repose'}</small>
                   {drafts[person.id] && <StatusBadge size="sm" value="draft"/>}
                   {request && <StatusBadge size="sm" value={request.status}/>}

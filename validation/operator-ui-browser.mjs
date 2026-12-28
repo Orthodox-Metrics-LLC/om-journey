@@ -14,7 +14,7 @@ const ready = async () => {
   await page.getByRole('combobox', { name: 'ChMS role preview', exact: true }).waitFor()
   await page.waitForFunction(() => !document.querySelector('[aria-label="ChMS role preview"]')?.disabled)
 }
-async function goto(route) { await page.goto(base + route); await ready(); await page.locator('.chms-route-loading').waitFor({ state: 'detached' }) }
+async function goto(route) { await page.goto(base + route); await ready(); await page.locator('.chms-route-loading').waitFor({ state: 'detached' }); await page.getByRole('heading', { level: 1 }).first().waitFor() }
 async function check(name, fn) { await fn(); results.push({ name, pass: true }); console.log('PASS', name) }
 async function capture(name) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: path.join(runtime, name + '.png') }) }
 async function role(value) {
@@ -36,15 +36,20 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', timezoneId: 'America/New_York' })
   page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', error => errors.push(error.message))
   await goto('/parish')
-  await check('Keyboard workspace search navigates to a permitted destination and restores focus', async () => {
+  await check('Keyboard workspace search returns focus on Escape and focuses the destination on navigation', async () => {
     await page.keyboard.press('Control+k')
     const dialog = page.getByRole('dialog', { name: 'Find a workspace', exact: true })
     assert.ok(await dialog.isVisible())
     await page.getByLabel('Search workspaces', { exact: true }).fill('Facilities')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Find a workspace')
+    await page.keyboard.press('Control+k')
+    await page.getByLabel('Search workspaces', { exact: true }).fill('Facilities')
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter')
     await page.waitForURL(base + '/facilities')
     assert.ok(!(await dialog.isVisible()))
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Find a workspace')
+    await page.locator('main h1:focus').waitFor()
     await capture('desktop-facilities')
   })
   await check('Navigation groups remember operator preferences and automatically reveal the active page', async () => {

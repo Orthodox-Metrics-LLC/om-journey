@@ -103,7 +103,7 @@ export function MemorialPlan({ entry, draft, onChange }: {
     {showForm && dates.length > 0 ? <form onSubmit={event => { event.preventDefault(); void submit() }}>
       <h3>Prepare a memorial</h3>
       <div className="rem-dates" role="group" aria-label="Suggested dates">
-        {dates.map(item => <button key={item.date} type="button" aria-pressed={date === item.date} onClick={() => onChange({ ...values, date: item.date })}>
+        {dates.map(item => <button key={item.date} type="button" disabled={busy} aria-pressed={date === item.date} onClick={() => onChange({ ...values, date: item.date })}>
           <span>{item.label}</span>
           <strong>{readableDate(item.date, 'full')}</strong>
           {item.adjusted && <small>Feb 29 falls outside this year. Confirm a date with clergy.</small>}
@@ -112,9 +112,9 @@ export function MemorialPlan({ entry, draft, onChange }: {
       <p className="rem-hint">Planning dates from the parish profile. {dates.length > 1 && 'The day of repose counts as day one. '}The priest confirms the service date.</p>
       {!family.length ? <Notice>No eligible adult in this household. <Link href="/orthodox/submit">Choose another applicant in Faith &amp; Worship</Link>.</Notice> : <>
         <div className="rem-fields">
-          <Field type="date" label="Requested date" min={DEMO_DATE} required value={date} onChange={event => onChange({ ...values, date: event.target.value })}/>
-          <Field label="Name for commemoration" required value={name} help={originalName !== person.firstName ? 'From the parish profile. Confirm with the family.' : undefined} onChange={event => onChange({ ...values, name: event.target.value })}/>
-          <Field kind="select" label="Family member requesting the service" value={applicant} required
+          <Field type="date" label="Requested date" min={DEMO_DATE} required disabled={busy} value={date} onChange={event => onChange({ ...values, date: event.target.value })}/>
+          <Field label="Name for commemoration" required disabled={busy} value={name} help={originalName !== person.firstName ? 'From the parish profile. Confirm with the family.' : undefined} onChange={event => onChange({ ...values, name: event.target.value })}/>
+          <Field kind="select" label="Family member requesting the service" value={applicant} required disabled={busy}
             options={[{ value: '', label: 'Choose a household adult' }, ...family.map(person => ({ value: person.id, label: nameOf(person) }))]}
             onChange={event => onChange({ ...values, applicant: event.target.value })}/>
         </div>
@@ -122,7 +122,10 @@ export function MemorialPlan({ entry, draft, onChange }: {
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="rem-submit">
           <p className="rem-hint">The household can see the request. No email or text will be sent.</p>
-          {draft && <Button tone="quiet" disabled={busy} onClick={() => { onChange(); setError(''); setShowForm(!requests.length) }}>Reset</Button>}
+          {draft && <Button tone="quiet" disabled={busy} onClick={() => {
+            if (!window.confirm('Discard this unsaved memorial request?')) return
+            onChange(); setError(''); setShowForm(!requests.length)
+          }}>Discard draft</Button>}
           <Button type="submit" busy={busy} disabled={Boolean(existing) || !name.trim() || !date || !applicantName}>Submit for review</Button>
         </div>
       </>}

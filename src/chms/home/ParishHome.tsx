@@ -4,8 +4,8 @@ import { can, DEMO_DATE, DEMO_NOW, usd } from '../core'
 import { exactSum } from '../management-report'
 import { Button, Link, Panel, go } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
-import { checkInOpen, clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
-import { isOffice, parishTasks, shortDate, upcomingEvents, type Category } from './day'
+import { checkInOpen, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
+import { isOffice, parishEventTime, parishTasks, shortDate, upcomingEvents, type Category } from './day'
 import ParishLandscape from './ParishLandscape'
 
 function Attention() {
@@ -65,9 +65,9 @@ function Agenda() {
     </Link>)}
     <div aria-live="polite">
       {chosen && <div className="parish-foot"><strong>{shortDate(chosen)}</strong><button type="button" onClick={() => choose('')}>Show upcoming</button></div>}
-      {display.slice(0, chosen ? display.length : 4).map(({event, first, last}) => <Link key={event.id} href={'/events/' + event.id} className="chms-list-row parish-event">
+      {display.slice(0, chosen ? display.length : 4).map(({event, first}) => <Link key={event.id} href={'/events/' + event.id} className="chms-list-row parish-event">
         <div className="event-day"><span>{dayText(first, {month:'short'})}</span><b>{Number(first.slice(-2))}</b></div>
-        <span><strong>{event.title}</strong><small>{dayText(first, { weekday: 'long' })} · {clockText(event.start, timezone)} – {last !== first && shortDate(last) + ' '}{clockText(event.end, timezone)}</small></span>
+        <span><strong>{event.title}</strong><small>{parishEventTime(event, timezone).label}</small></span>
         <ChmsIcon name="next"/>
       </Link>)}
       {!display.length && <div className="parish-quiet">No upcoming events {chosen ? 'on this day.' : 'in your calendar.'}</div>}

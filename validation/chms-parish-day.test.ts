@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
-import { comingSunday, parishTasks, sundayPlan, upcomingEvents } from '../src/chms/home/day'
+import { comingSunday, parishEventTime, parishTasks, sundayPlan, upcomingEvents } from '../src/chms/home/day'
 import { memberInbox } from '../src/chms/member/member-week'
 import { searchParish } from '../src/chms/home/search'
 
@@ -73,6 +73,19 @@ test('self-service never sees a staff task queue or the office service requests'
   assert.ok(plan.team.every(row => row.personId === context.personId))
 })
 
+test('overnight labels use both parish dates, including the real midnight finish', () => {
+  const { state, context } = view()
+  const event = state.collections.events[0]
+  const zone = 'America/New_York'
+  event.start = '2026-11-08T02:00:00.000Z'
+  event.end = '2026-11-08T11:00:00.000Z'
+  assert.equal(parishEventTime(event, zone).label, 'Sat, Nov 7 · 9:00 PM – Sun, Nov 8 · 6:00 AM')
+  assert.ok(sundayPlan(state, context, '2026-11-08').events.includes(event))
+  event.end = '2026-11-08T05:00:00.000Z'
+  assert.equal(parishEventTime(event, zone).label, 'Sat, Nov 7 · 9:00 PM – Sun, Nov 8 · 12:00 AM')
+  assert.ok(!sundayPlan(state, context, '2026-11-08').events.includes(event))
+})
+
 test('search matches civil and ecclesiastical names without searching staff notes or donor contacts', () => {
   const { state, context } = view()
   const person = state.collections.people[0]
@@ -88,6 +101,23 @@ test('search matches civil and ecclesiastical names without searching staff note
   assert.ok(!searchParish(finance.state, finance.context, donor.lastName).some(row => row.path === '/people/' + donor.id))
   const member = view('parishioner')
   assert.deepEqual(searchParish(member.state, member.context, 'Cemetery'), [])
+})
+
+test('shared search distinguishes same-name profiles without adding birth, household or contact information', () => {
+  const { state, context } = view('parishioner')
+  const person = state.collections.people.find(row => row.id === 'p249')!
+  const other = state.collections.people.find(row => row.id === 'p129')!
+  const find = () => searchParish(state, context, 'Irene Iris009').filter(row => row.symbol === 'people')
+  const results = find()
+  assert.equal(results.length, 2)
+  assert.match(results.find(row => row.path === '/people/p129')!.group, /Departed/)
+  assert.doesNotMatch(results.find(row => row.path === '/people/p249')!.group, /Departed/)
+  other.status = person.status
+  const identical = find()
+  assert.notEqual(identical[0].group, identical[1].group)
+  for (const detail of [person.birthDate, person.householdId, person.email, person.phone]) {
+    if (detail) assert.ok(!JSON.stringify(identical).includes(detail))
+  }
 })
 
 test('recurring Sunday duty appears on the assigned date without fabricating a second event', () => {

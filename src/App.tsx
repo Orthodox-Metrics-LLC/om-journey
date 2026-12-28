@@ -104,13 +104,13 @@ function icon(name: RouteKey) {
 // Task editors can veto navigation before a different record becomes active.
 const BEFORE_ROUTE = 'omj:before-route'
 const ROUTE_PUSHED = 'omj:route-pushed'
-const mayLeaveRoute = () => window.dispatchEvent(new Event(BEFORE_ROUTE, { cancelable: true }))
+const mayLeaveRoute = (path: string) => window.dispatchEvent(new CustomEvent(BEFORE_ROUTE, { cancelable: true, detail: { path } }))
 const routeIndex = () => Number.isSafeInteger(window.history.state?.omjRouteIndex)
   ? window.history.state.omjRouteIndex as number : null
 
 function navigate(path: string, alreadyConfirmed = false) {
   if (window.location.pathname === path) return true
-  if (!alreadyConfirmed && !mayLeaveRoute()) return false
+  if (!alreadyConfirmed && !mayLeaveRoute(path)) return false
   const index = routeIndex() ?? 0
   window.history.replaceState({ ...window.history.state, omjRouteIndex: index, scrollY: window.scrollY }, '')
   window.history.pushState({ omjRouteIndex: index + 1, scrollY: 0 }, '', path)
@@ -169,7 +169,7 @@ function usePath() {
         return
       }
       restoring = false
-      if (window.location.pathname !== displayedPath && !mayLeaveRoute()) {
+      if (window.location.pathname !== displayedPath && !mayLeaveRoute(window.location.pathname)) {
         if (nextIndex !== null && nextIndex !== displayedIndex) {
           restoring = true
           window.history.go(displayedIndex - nextIndex)

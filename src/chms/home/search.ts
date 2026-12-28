@@ -4,6 +4,11 @@ import { eventSpan } from '../modules/event-calendar'
 import { isOffice, personLabel, shortDate } from './day'
 
 type Result = { label: string; group: string; path: string; symbol: string; terms?: string }
+export function searchRank(label: string, normalized: string) {
+  const name = familySearch(label)
+  return name === normalized ? 0 : name.startsWith(normalized) ? 1 : 2
+}
+
 export function searchParish(state: ChmsState, context: ChmsContext, query: string): Result[] {
   const search = familySearch(query)
   if (state.tenantId !== context.tenantId || search.length < 2) return []
@@ -18,7 +23,7 @@ export function searchParish(state: ChmsState, context: ChmsContext, query: stri
       if (!local(person) || (!office && !['family', 'directory'].includes(person.projection))) continue
       visible.add(person.id)
       const name = personLabel(person)
-      const group = person.ecclesiasticalName ? 'People · ' + person.ecclesiasticalName : 'People'
+      const group = ['People', person.status === 'deceased' && 'Departed', person.ecclesiasticalName].filter(Boolean).join(' · ')
       rows.push({ symbol: 'people', label: name, group, path: '/people/' + person.id,
         terms: [person.ecclesiasticalName, person.baptismalName].filter(Boolean).join(' ') })
       if (office && person.status === 'deceased') rows.push({ symbol: 'candle', label: name, group: 'Remembrance', path: '/remembrance/' + person.id, terms: 'cemetery memorial' })
@@ -40,11 +45,20 @@ export function searchParish(state: ChmsState, context: ChmsContext, query: stri
     if (local(group) && group.status === 'active') rows.push({ symbol: 'ministries', label: group.name, group: 'Ministry', path: '/ministries/' + group.id })
   }
   const tokens = search.split(' ')
-  return rows.filter(item => {
+  const matches = rows.filter(item => {
     const title = familySearch(item.label + ' ' + (item.terms ?? '') + ' ' + item.group)
     return tokens.every(token => title.includes(token))
-  }).sort((a, b) => {
-    const score = (item: Result) => familySearch(item.label) === search ? 0 : familySearch(item.label).startsWith(search) ? 1 : 2
-    return score(a) - score(b)
-  })
+  }).sort((a, b) => searchRank(a.label, search) - searchRank(b.label, search))
+  // Distinguish identical permitted names without adding ages, relationships or contact details.
+  const profiles = new Map<string, Result[]>()
+  for (const item of matches) {
+    if (item.symbol !== 'people') continue
+    const key = familySearch(item.label + ' ' + item.group)
+    if (!profiles.has(key)) profiles.set(key, [])
+    profiles.get(key)!.push(item)
+  }
+  for (const group of profiles.values()) {
+    if (group.length > 1) group.forEach((item, index) => { item.group += ' · Profile ' + (index + 1) + ' of ' + group.length })
+  }
+  return matches
 }

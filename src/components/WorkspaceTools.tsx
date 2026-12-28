@@ -2,10 +2,33 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useChms } from '../chms/api'
 import { can } from '../chms/core'
 import { ChmsIcon } from '../chms/ChmsApp'
-import { searchParish } from '../chms/home/search'
+import { searchParish, searchRank } from '../chms/home/search'
 import { familySearch } from '../chms/family/welcome'
 
 export interface WorkspaceDestination { path: string; label: string; group: string; icon?: ReactNode }
+
+// Search can open lazy routes. Put keyboard users at the new heading when it
+// arrives, unless they have already moved focus elsewhere.
+function focusWorkspace() {
+  const main = document.getElementById('journey-workspace')
+  if (!main) return
+  const focus = () => {
+    const heading = main.querySelector<HTMLElement>('h1')
+    if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1
+    const target = heading ?? main
+    target.focus({ preventScroll: true })
+  }
+  if (!main.querySelector('.chms-route-loading')) return focus()
+  main.focus({ preventScroll: true })
+  const observer = new MutationObserver(() => {
+    if (main.querySelector('.chms-route-loading')) return
+    observer.disconnect()
+    if (document.activeElement === main) focus()
+  })
+  observer.observe(main, { childList: true, subtree: true })
+  return () => observer.disconnect()
+}
+
 export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestination[]; onNavigate: (path: string) => boolean }) {
   const { state, context } = useChms()
   const [open, setOpen] = useState(false)
@@ -14,6 +37,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const navigating = useRef(false)
+  const more = useRef<HTMLButtonElement>(null)
   const results = useRef<Array<HTMLButtonElement | null>>([])
   const titleId = useId()
   const update = (value: string) => { setQuery(value); setLimit(12) }
@@ -36,10 +61,13 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const pages = [...shortcuts, ...items].filter(item => {
     const terms = familySearch(item.label + ' ' + item.group + (item.path === '/remembrance' ? ' OM Cemetery memorials graves' : ''))
     return normalized.split(' ').every(token => terms.includes(token))
-  })
+  }).sort((a, b) => searchRank(a.label, normalized) - searchRank(b.label, normalized))
   const records = open ? searchParish(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
   const all = [...pages, ...records]
   const matches = all.slice(0, limit)
+  const leaders = pages.length ? pages : records
+  const needsChoice = !normalized || (leaders.length > 1 &&
+    searchRank(leaders[0].label, normalized) === searchRank(leaders[1].label, normalized))
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -55,15 +83,33 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     const node = dialog.current
     if (!node) return
     if (open && !node.open) { update(''); node.showModal(); input.current?.focus() }
-    if (!open && node.open) { node.close(); update(''); trigger.current?.focus() }
+    if (!open && node.open) {
+      node.close()
+      update('')
+      if (navigating.current) {
+        navigating.current = false
+        return focusWorkspace()
+      }
+      trigger.current?.focus()
+    }
   }, [open])
-  function choose(path: string) { if (onNavigate(path)) setOpen(false) }
+  function choose(path: string) {
+    if (!onNavigate(path)) return
+    navigating.current = true
+    setOpen(false)
+  }
   return <>
     <button ref={trigger} type="button" className="workspace-search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Find a workspace" title="Search parish (Ctrl+K)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
       <span>Search parish…</span><kbd>Ctrl K</kbd>
     </button>
-    <dialog ref={dialog} className="workspace-search-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setOpen(false) }}>
+    <dialog ref={dialog} className="workspace-search-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setOpen(false) }}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(false)
+      }}>
       <div className="workspace-search-heading">
         <div><h2 id={titleId}>Find a workspace</h2><p>Search people, services, teams or pages you can open.</p></div>
         <button type="button" className="workspace-icon-button" aria-label="Close workspace search" onClick={() => setOpen(false)}>×</button>
@@ -74,20 +120,31 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return
           if (event.key === 'ArrowDown' && matches.length) { event.preventDefault(); results.current[0]?.focus() }
-          if (event.key === 'Enter' && matches.length) { event.preventDefault(); choose(matches[0].path) }
+          if (event.key === 'Enter' && matches.length) {
+            event.preventDefault()
+            if (needsChoice) results.current[0]?.focus()
+            else choose(matches[0].path)
+          }
         }} />
       <div className="workspace-search-results">
         <ul aria-label="Available workspaces">
           {matches.map((item, index) => <li key={item.group + item.path + index}>
             <button ref={node => { results.current[index] = node }} type="button" onClick={() => choose(item.path)} onKeyDown={event => {
-              if (event.key === 'ArrowDown') { event.preventDefault(); results.current[(index + 1) % matches.length]?.focus() }
+              if (event.key === 'Enter' && event.repeat) event.preventDefault()
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                const next = index + 1 < matches.length ? results.current[index + 1] : more.current ?? input.current
+                next?.focus()
+              }
               if (event.key === 'ArrowUp') { event.preventDefault(); if (index === 0) input.current?.focus(); else results.current[index - 1]?.focus() }
             }}>
               <span className="side-icon">{item.icon}</span><span><strong>{item.label}</strong><small>{item.group}</small></span>
               <span aria-hidden="true" className="side-icon"><ChmsIcon name="arrow"/></span>
             </button>
           </li>)}
-          {all.length > matches.length && <li><button type="button" onClick={() => {
+          {all.length > matches.length && <li><button ref={more} type="button" onKeyDown={event => {
+            if (event.key === 'ArrowUp') { event.preventDefault(); results.current[matches.length - 1]?.focus() }
+          }} onClick={() => {
             const next = limit
             setLimit(limit + 12)
             requestAnimationFrame(() => results.current[next]?.focus())
@@ -95,7 +152,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
         </ul>
         {matches.length === 0 && <div className="chms-empty-state"><strong>No matching workspace</strong><p>Try another name or a shorter search.</p></div>}
       </div>
-      <div className="workspace-search-footer"><span aria-live="polite">{all.length} results</span><span>↑ ↓ to move · Enter to open · Esc to close</span></div>
+      <div className="workspace-search-footer"><span aria-live="polite">{all.length} results</span>
+        <span>{normalized && needsChoice ? 'Choose a match with ↑ ↓' : '↑ ↓ to move · Enter to open'} · Esc to close</span></div>
     </dialog>
   </>
 }

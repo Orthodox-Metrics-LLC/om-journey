@@ -1,6 +1,7 @@
 import { can, DEMO_DATE, DEMO_NOW, ROLE_LABELS, type ChmsContext, type ChmsRole, type ChmsRow, type ChmsState } from '../core'
 import { workflowCanManage } from '../modules/workflows'
-import { dayText, eventSpan, shiftDay } from '../modules/event-calendar'
+import { dateInTimeZone } from '../../domain/dates'
+import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 
 export type Category = 'Requests' | 'Team' | 'Welcome'
 export type ParishTask = {
@@ -18,6 +19,21 @@ export const shortDate = (date: string) => dayText(date, { month: 'short', day: 
 export const human = (label: string) => label.replace(/[_-]/g, ' ').replace(/^./, letter => letter.toUpperCase())
 export const isOffice = (context: ChmsContext) => ['administrator', 'priest', 'secretary'].includes(context.role)
 export const assignmentPath = (row: ChmsRow) => '/ministries/' + row.ministryId + '/assignments/' + row.id
+
+export function parishEventTime(event: ChmsRow, timezone: string) {
+  // A midnight finish belongs to the following calendar date on a clock,
+  // even though it occupies no time on that day for filtering purposes.
+  const first = dateInTimeZone(event.start, timezone)
+  const last = dateInTimeZone(event.end, timezone)
+  const start = clockText(event.start, timezone)
+  const end = clockText(event.end, timezone)
+  const dated = (day: string) => dayText(day, { weekday: 'short', month: 'short', day: 'numeric' })
+  const label = first === last
+    ? dayText(first, { weekday: 'long' }) + ' · ' + start + ' – ' + end
+    : dated(first) + ' · ' + start + ' – ' + dated(last) + ' · ' + end
+  return { start, end, label, overnight: first !== last }
+}
+
 export function upcomingEvents(state: ChmsState) {
   return state.collections.events.filter(event => event.status === 'published' && Date.parse(event.end) > Date.parse(DEMO_NOW))
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
