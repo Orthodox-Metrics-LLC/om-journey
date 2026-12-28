@@ -7,18 +7,22 @@ import { familySearch } from '../chms/family/welcome'
 
 export interface WorkspaceDestination { path: string; label: string; group: string; icon?: ReactNode }
 
-// Search can open lazy routes. Put keyboard users at the new heading when it
-// arrives, unless they have already moved focus elsewhere.
-function focusWorkspace() {
+// A route may focus its own request, row or editor. Give that precedence over
+// the page heading, including while a lazy workspace is opening.
+export function focusWorkspace(origin?: Element) {
   const main = document.getElementById('journey-workspace')
-  if (!main) return
+  if (!main || main.inert || document.querySelector('dialog[open]')) return
+  const active = document.activeElement
+  if (origin && active && active !== document.body) {
+    if (active !== origin || active.matches('[role="tab"], select')) return
+  }
   const focus = () => {
-    const heading = main.querySelector<HTMLElement>('h1')
+    const heading = Array.from(main.querySelectorAll<HTMLElement>('h1')).find(node => node.getClientRects().length)
     if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1
     const target = heading ?? main
     target.focus({ preventScroll: true })
   }
-  if (!main.querySelector('.chms-route-loading')) return focus()
+  if (!main.querySelector('.chms-route-loading')) { focus(); return }
   main.focus({ preventScroll: true })
   const observer = new MutationObserver(() => {
     if (main.querySelector('.chms-route-loading')) return
@@ -37,6 +41,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const navigating = useRef(false)
   const more = useRef<HTMLButtonElement>(null)
   const results = useRef<Array<HTMLButtonElement | null>>([])
@@ -70,10 +75,10 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     searchRank(leaders[0].label, normalized) === searchRank(leaders[1].label, normalized))
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         if (document.querySelector('dialog[open]') && !dialog.current?.open) return
         event.preventDefault()
-        setOpen(current => !current)
+        if (!event.repeat) setOpen(current => !current)
       }
     }
     document.addEventListener('keydown', shortcut)
@@ -82,15 +87,24 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   useEffect(() => {
     const node = dialog.current
     if (!node) return
-    if (open && !node.open) { update(''); node.showModal(); input.current?.focus() }
+    if (open && !node.open) {
+      const active = document.activeElement
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null
+      update('')
+      node.showModal()
+      input.current?.focus()
+    }
     if (!open && node.open) {
+      const previous = opener.current
+      opener.current = null
       node.close()
       update('')
       if (navigating.current) {
         navigating.current = false
         return focusWorkspace()
       }
-      trigger.current?.focus()
+      if (previous?.isConnected) previous.focus({ preventScroll: true })
+      if (!previous || document.activeElement !== previous) trigger.current?.focus()
     }
   }, [open])
   function choose(path: string) {
@@ -99,7 +113,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     setOpen(false)
   }
   return <>
-    <button ref={trigger} type="button" className="workspace-search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Find a workspace" title="Search parish (Ctrl+K)">
+    <button ref={trigger} type="button" className="workspace-search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Find a workspace" aria-keyshortcuts="Control+K Meta+K" title="Search parish (Ctrl+K)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
       <span>Search parish…</span><kbd>Ctrl K</kbd>
     </button>

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
 import { businessDate, can, DEMO_DATE, type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel } from '../ui'
-import { useSources } from './HeritagePage'
+import { useSources } from './useSources'
 import { eligibleApplicant, graveLabel, memorialOnDate, readableDate } from './remembrance'
 import './connect-memorial.css'
 

@@ -3,20 +3,20 @@ import ProfileOverview from '../family/ProfileOverview'
 import FamilyWelcome, { Monogram } from '../family/FamilyWelcome'
 import Directory, { HouseholdDirectory } from '../family/Directory'
 import { FollowUp, FollowUpList } from '../family/FollowUps'
-import { PersonHeritage } from '../heritage/HeritagePage'
+import ProfileConnections from '../family/ProfileConnections'
+import { profileConnections } from '../family/connections'
 import { go } from '../ui'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useChms } from '../api'
-import { can, DEMO_DATE, moneyCents, usd } from '../core'
+import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
-import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
+import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
 import type { FieldSpec } from '../ui'
 import { exportPeople, IMPORT_FIELDS, parsePeopleCsv, PERSON_STATUSES, RELATIONSHIP_KINDS, validatePhoto } from './people'
 import type { ImportReview } from './people'
 import { exportDirectoryWorkbook, readDirectoryWorkbook, type DirectorySheet } from '../people-excel'
 import { download } from '../ui'
 import { safeCsv } from '../core'
-import { exactSum } from '../management-report'
 
 const choices = (values: readonly string[]) => values.map(value => ({ value, label: value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase()) }))
 const statusChoices = choices(PERSON_STATUSES)
@@ -58,12 +58,6 @@ function GroupedPersonForm({ groups, title, action, initialValues = {}, submitLa
     {error && <Notice tone="danger">{error}</Notice>}{saved && <Notice tone="success">{saved}</Notice>}
     <div className="chms-form-actions"><Button type="submit" busy={busy}>{submitLabel}</Button></div>
   </form>
-}
-function totalGiving(records: ChmsRow[]): number {
-  return exactSum(records.map(row => {
-    const cents = Number.isSafeInteger(row.amountCents) ? row.amountCents : typeof row.amount === 'string' ? moneyCents(row.amount, true) : 0
-    return cents
-  }))
 }
 function PhotoForm({ person }: { person: ChmsRow }) {
   const { command, busy } = useChms()
@@ -134,23 +128,9 @@ function MergePanel() {
       <Actions><Button tone="danger" type="submit" busy={busy} disabled={!approved || !sourceId || !targetId || sourceId === targetId}>Approve and merge people</Button></Actions>
     </form></Panel>
 }
-function RelatedRecords({ person }: { person: ChmsRow }) {
-  const { state, context } = useChms()
-  const ministry = state.collections.volunteers.filter(row => row.personId === person.id)
-  const assignments = state.collections.assignments.filter(row => row.personId === person.id || ministry.some(volunteer => volunteer.id === row.volunteerId))
-  const registrations = state.collections.registrations.filter(row => row.personId === person.id || row.householdId && row.householdId === person.householdId || Array.isArray(row.participantIds) && row.participantIds.includes(person.id))
-  const gifts = state.collections.contributions.filter(row => row.personId === person.id && !['void', 'voided', 'cancelled'].includes(row.status))
-  const references = state.collections.sacramentalReferences.filter(row => row.personId === person.id)
-  const title = (collection: ChmsRow[], id: string) => nameOf(collection.find(row => row.id === id))
-  return <Panel title="Connected permitted records"><Notice>These records come only from the current role's server projection. An empty view does not imply there are no private records. Journey holds reference metadata, not official sacramental records.</Notice><Grid>
-    <section><h3>Ministries and service</h3><p>{ministry.length} volunteer profiles · {assignments.length} assignments</p><DataTable rows={ministry} columns={[{ key: 'id', label: 'Volunteer' }, { key: 'ministryId', label: 'Ministry', render: row => title(state.collections.ministries, row.ministryId) }, { key: 'status', label: 'Status' }]} />{can(context, 'ministries.read') && <Link href="/ministries">Open permitted ministries</Link>}</section>
-    <section><h3>Events</h3><DataTable rows={registrations} columns={[{ key: 'id', label: 'Registration' }, { key: 'eventId', label: 'Event', render: row => title(state.collections.events, row.eventId) }, { key: 'status', label: 'Status' }]} />{can(context, 'events.read') && <Link href="/events">Open permitted event calendar</Link>}</section>
-    {(can(context, 'giving.read') || can(context, 'giving.self')) && <section><h3>Stewardship</h3><p>{gifts.length} permitted contributions · {usd(totalGiving(gifts))}</p><DataTable rows={gifts} columns={[{ key: 'id', label: 'Contribution' }, { key: 'amountCents', label: 'Amount', render: row => usd(Number.isSafeInteger(row.amountCents) ? row.amountCents : 0) }, { key: 'status', label: 'Status' }]} /><Link href="/stewardship">Open permitted giving records</Link></section>}
-    {can(context, 'worship.read') && <section><h3>OM Records reference metadata</h3><DataTable rows={references} columns={[{ key: 'id', label: 'Journey reference' }, { key: 'externalRecordId', label: 'Authorized OM Records ID' }, { key: 'recordType', label: 'Type' }, { key: 'status', label: 'Status' }]} /><Link href="/orthodox">Open permitted faith and worship requests</Link></section>}
-  </Grid></Panel>
-}
 function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => void }) {
-  const { state, context, command } = useChms()
+  const { state, context, command, role } = useChms()
+  const links = role === context.role ? profileConnections(state, context, person) : undefined
   const staff = can(context, 'people.manage'), family = person.projection === 'family' || staff
   const household = state.collections.households.find(row => row.id === person.householdId)
   const members = state.collections.people.filter(row => household && row.householdId === household.id)
@@ -162,7 +142,7 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
       <div className="welcome-row family-person-header">
         <Monogram firstName={person.firstName} lastName={person.lastName} photo={person.photoDataUrl} />
         <div>
-          <h1>{nameOf(person)}</h1>
+          <h1 tabIndex={-1}>{nameOf(person)}</h1>
           <p>{person.status && <StatusBadge value={person.status} />} {household?.name || (person.projection === 'directory' ? 'Parish directory' : 'Donor contact')}</p>
         </div>
         <div className="welcome-buttons">
@@ -170,18 +150,19 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
           <Button tone="quiet" onClick={onClose}>Close profile</Button>
         </div>
       </div>
-      <div className="chms-section-tabs" role="group" aria-label="Person profile sections"><Actions>{['details', ...(family ? ['family', 'preferences', 'correction'] : []), ...(staff ? ['edit'] : []), 'connected'].map(id => <Button key={id} tone={section === id ? 'primary' : 'quiet'} aria-pressed={section === id} onClick={() => setSection(id)}>{id.replace(/^./, ch => ch.toUpperCase())}</Button>)}</Actions></div>
+      <div className="chms-section-tabs" role="group" aria-label="Person profile sections"><Actions>{['details', ...(family ? ['family', 'preferences', 'correction'] : []), ...(staff ? ['edit'] : []), ...(links ? ['connected'] : [])].map(id => <Button key={id} tone={section === id ? 'primary' : 'quiet'} aria-pressed={section === id} onClick={() => setSection(id)}>{id.replace(/^./, ch => ch.toUpperCase())}</Button>)}</Actions></div>
       {section === 'details' && <>
         {staff && household && <FollowUp household={household} />}
         {family && members.length > 1 && <div className="family-links" role="group" aria-label="Other household members">
           {members.filter(member => member.id !== person.id).map(member => <Link key={member.id} href={`/people/${member.id}`}>
             <Monogram firstName={member.firstName} lastName={member.lastName} photo={member.photoDataUrl} />
-            <span>{nameOf(member)}</span>
+            <span>{nameOf(member)}{member.status === 'deceased' && ' · Departed'}</span>
           </Link>)}
         </div>}
-        <PersonHeritage person={person} />
-        <ProfileOverview person={person} />
       </>}
+      {links && (section === 'details' || section === 'connected') &&
+        <ProfileConnections person={person} links={links}/>}
+      {section === 'details' && <ProfileOverview person={person}/>}
       {section === 'family' && family && <><p className="chms-intro">Review household members and relationship direction before adding or reconciling a family connection.</p><h3>{household?.name ?? 'Household unavailable'} <span className="chms-count">{members.length} members</span></h3><DataTable rows={members} empty="No household members are available in this role projection." columns={[{ key: 'firstName', label: 'First name' }, { key: 'lastName', label: 'Last name' }, { key: 'status', label: 'Status' }]} /><h3>Relationships <span className="chms-count">{relationships.length}</span></h3><DataTable rows={relationships} empty="No permitted relationships are recorded. Use the form below to add a family connection." columns={[{ key: 'kind', label: 'Relationship' }, { key: 'fromPersonId', label: 'From', render: row => nameOf(state.collections.people.find(p => p.id === row.fromPersonId)) }, { key: 'toPersonId', label: 'To', render: row => nameOf(state.collections.people.find(p => p.id === row.toPersonId)) }]} />
         <ActionForm title="Add a family relationship" action="people.addRelationship" initialValues={{ fromPersonId: person.id }} fields={[{ key: 'toPersonId', label: 'Related person', required: true, options: [{ value: '', label: 'Choose a permitted person' }, ...(staff ? state.collections.people : members).filter(row => row.id !== person.id).map(row => ({ value: row.id, label: `${nameOf(row)} (${row.id})` }))] }, { key: 'kind', label: 'Kind — from this person to related person', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...choices(RELATIONSHIP_KINDS)] }]} submitLabel="Add relationship" />
         <p className="chms-inline-note">Child means this person is the parent; guardian, godparent and sponsor are directional. Godchild reverses the godparent direction. Spouse and extended family are symmetric.</p>
@@ -199,7 +180,6 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
         return command('people.savePerson', { id: person.id, ...payload, customFields: profileValues(values.customFields), directoryVisible: values.directoryVisible === 'true', directoryContactVisible: values.directoryContactVisible === 'true', emailConsent: values.emailConsent === 'true', smsConsent: values.smsConsent === 'true' })
       }} submitLabel="Save person profile" /><PhotoForm key={`photo-${person.id}`} person={person} /></>}
     </Panel>
-    {section === 'connected' && <RelatedRecords person={person} />}
   </>
 }
 function CorrectionReview() {
@@ -221,14 +201,30 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
   const staff = can(context, 'people.manage')
   const initialView = path.includes('import') ? 'import' : path.includes('correction') ? 'corrections' : path.includes('household') ? 'households' : path.includes('follow-ups') ? 'follow-ups' : 'people'
   const requestedId = path.match(/^\/people\/(p\d{3,})$/)?.[1] ?? ''
-  const [view, setView] = useState(initialView), [selectedId, setSelected] = useState(requestedId)
-  const oldScroll = useRef(0)
-  useEffect(() => { setSelected(requestedId); setView(initialView) }, [context.role, path, initialView, requestedId])
+  const [view, setView] = useState(initialView), [directoryPath, setDirectoryPath] = useState('')
+  const origin = useRef<{ source: HTMLButtonElement; scroll: number } | null>(null)
+  useEffect(() => {
+    if (requestedId) return
+    if (directoryPath !== path) setView(initialView)
+    const previous = origin.current
+    origin.current = null
+    setDirectoryPath('')
+    if (previous && directoryPath === path) requestAnimationFrame(() => {
+      if (window.location.pathname !== path) return
+      if (previous.source.isConnected) {
+        window.scrollTo(0, previous.scroll)
+        previous.source.focus({ preventScroll: true })
+      } else {
+        // A profile edit can remove this person from the current filter.
+        document.querySelector<HTMLInputElement>('.family-workspace input[type="search"]')?.focus()
+      }
+    })
+  }, [context.role, path, initialView, requestedId])
   if (path === '/people/new' || path === '/people/welcome' || path.startsWith('/people/welcome/')) {
     return <FamilyWelcome key={path + context.actorId} path={path} />
   }
   const { people, households, corrections } = state.collections
-  const selected = people.find(person => person.id === selectedId)
+  const selected = people.find(person => person.id === requestedId && person.tenantId === context.tenantId)
   const pending = corrections.filter(row => row.status === 'pending').length
   const open = households.filter(row => row.welcomeTask?.status === 'open').length
   const sections = [
@@ -239,16 +235,15 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
       { id: 'import', label: 'Import & merge' },
     ] : []),
   ]
-  function openPerson(id: string) {
-    oldScroll.current = window.scrollY
-    setSelected(id)
-    window.scrollTo(0, 0)
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.family-profile .family-person-header button')?.focus({ preventScroll: true }))
+  function openPerson(id: string, source: HTMLButtonElement) {
+    // Back from a connected workflow should return to this person, not the list.
+    origin.current = { source, scroll: window.scrollY }
+    setDirectoryPath(path)
+    go('/people/' + id)
+    requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.family-profile .family-person-header h1')?.focus({ preventScroll: true }))
   }
   function closePerson() {
-    if (requestedId) { go('/people'); return }
-    setSelected('')
-    requestAnimationFrame(() => window.scrollTo(0, oldScroll.current))
+    go(directoryPath || '/people')
   }
   const summary = staff ? `${people.length} people in ${households.length} households` : context.role === 'treasurer'
     ? 'Your family, donor contacts and members who opted into the directory.'
@@ -257,15 +252,15 @@ export default function PeoplePage({ path = '' }: { path?: string }) {
     {selected && <PersonDetail key={selected.id + context.role} person={selected} onClose={closePerson} />}
     <div hidden={Boolean(selected)}>
       <PageHeader title="People & Households" subtitle={summary}
-        primaryAction={staff ? <Button onClick={() => go('/people/welcome')}>Register a family</Button> : <Button onClick={() => openPerson(context.personId)}>My family profile</Button>} />
+        primaryAction={staff ? <Button onClick={() => go('/people/welcome')}>Register a family</Button> : <Button onClick={event => openPerson(context.personId, event.currentTarget)}>My family profile</Button>} />
       <div className="chms-section-tabs" role="group" aria-label="People workspace sections">
         {sections.map(item => <Button key={item.id} tone="quiet" aria-pressed={view === item.id}
-          onClick={() => { setSelected(''); setView(item.id) }}>
+          onClick={() => setView(item.id)}>
           {item.label}{'count' in item && item.count ? <span className="chms-count">{item.count}</span> : null}
         </Button>)}
       </div>
-      {selectedId && !selected && <Notice tone="warning">This profile is unavailable. Check your parish role or search again.</Notice>}
-      {view === 'people' && (!requestedId || !selected) && <Directory select={openPerson} exports={filtered => <>
+      {requestedId && !selected && <Notice tone="warning">This profile is unavailable. Check your parish role or search again.</Notice>}
+      {view === 'people' && (!requestedId || !selected || directoryPath) && <Directory select={openPerson} exports={filtered => <>
         <DownloadButton filename={`people-${DEMO_DATE}.csv`} content={() => exportPeople(filtered)}>Export filtered CSV</DownloadButton>
         <ExcelExportButton people={filtered} />
       </>} />}

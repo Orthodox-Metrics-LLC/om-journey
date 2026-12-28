@@ -7,9 +7,9 @@ import { Monogram } from './FamilyWelcome'
 import { familySearch } from './welcome'
 import './family.css'
 
-type SelectPerson = (id: string) => void
+type SelectPerson = (id: string, source: HTMLButtonElement) => void
 function profile(row: ChmsRow, select: SelectPerson) {
-  return <button type="button" className="family-person" aria-label={nameOf(row)} onClick={() => select(row.id)}>
+  return <button type="button" className="family-person" aria-label={nameOf(row)} onClick={event => select(row.id, event.currentTarget)}>
     <Monogram firstName={row.firstName} lastName={row.lastName} photo={row.photoDataUrl} />
     <span><strong>{nameOf(row)}</strong>
       {row.ecclesiasticalName && row.ecclesiasticalName !== row.firstName && <small>Church name · {row.ecclesiasticalName}</small>}

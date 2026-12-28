@@ -5,28 +5,8 @@ import { Button, Link, nameOf, Notice, PageHeader, StatusBadge } from '../ui'
 import { addDays, graveLabel, observances, readableDate, type RemembranceSources } from './remembrance'
 import { MemorialPlan, SourceNotes, type MemorialDraft } from './MemorialPlan'
 import { VisitSheet } from './VisitSheet'
+import { useSources } from './useSources'
 import './remembrance.css'
-
-export function PersonHeritage({ person }: { person: ChmsRow }) {
-  const { state, context } = useChms()
-  const references = state.collections.sacramentalReferences.filter(row =>
-    row.personId === person.id && row.status === 'linked' && row.recordSystem === 'OM Records'
-  )
-  const remembrance = can(context, 'people.read') && person.status === 'deceased'
-  if (!references.length && !remembrance) return null
-  return <aside className="rem-profile" aria-label="Parish connections">
-    {references.length > 0 && <Link href={'/orthodox/references/' + person.id}>
-      <strong>OM Records</strong>
-      <span>{references.map(row => String(row.type)).join(' · ')}</span>
-      <span aria-hidden="true">→</span>
-    </Link>}
-    {remembrance && <Link href={'/remembrance/' + person.id}>
-      <strong>Remembrance</strong>
-      <span>Memorial dates and grave location</span>
-      <span aria-hidden="true">→</span>
-    </Link>}
-  </aside>
-}
 
 function Candle() {
   return <svg className="rem-candle" viewBox="0 0 52 62" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5">
@@ -34,50 +14,6 @@ function Candle() {
     <path d="M25 32c-9-4-5-12 2-21-1 7 8 10 5 17-1 3-3 4-6 4Z" fill="currentColor" fillOpacity=".23"/>
     <path d="M26 36v-9M19 54V37q7-3 14 0v17M19 39c3 0 3 6 7 3s4 0 7-1M13 55h26m-20 4h14"/>
   </svg>
-}
-
-export function useSources() {
-  const { context, role, state, refresh } = useChms()
-  const [attempt, retry] = useState(0)
-  const [response, setResponse] = useState<{ key: string; data?: RemembranceSources; error?: string }>()
-  const key = [role, context.actorId, context.tenantId, state.revision, attempt].join('/')
-  useEffect(() => {
-    const controller = new AbortController()
-    if (context.role !== role || !can(context, 'people.read')) return
-    async function read() {
-      try {
-        const res = await fetch('/api/chms/remembrance', {
-          headers: { 'X-OM-Demo-Role': role, 'X-OM-Tenant': context.tenantId },
-          cache: 'no-store', signal: controller.signal,
-        })
-        if (!res.ok) throw new Error()
-        const data: RemembranceSources = await res.json()
-        if (!data.demo || !Array.isArray(data.entries)) throw new Error()
-        if (controller.signal.aborted) return
-        if (data.revision !== state.revision) {
-          setResponse({ key, error: 'Parish records changed. Refresh to see the latest details.' })
-        } else setResponse({ key, data })
-      } catch {
-        if (!controller.signal.aborted) setResponse({ key, error: 'Source details are unavailable. Your directory is still here.' })
-      }
-    }
-    const checkFreshness = () => {
-      if (document.visibilityState === 'visible') retry(v => v + 1)
-    }
-    document.addEventListener('visibilitychange', checkFreshness)
-    void read()
-    return () => {
-      controller.abort()
-      document.removeEventListener('visibilitychange', checkFreshness)
-    }
-  }, [key, context.role, role, context.tenantId, state.revision])
-  const current = response?.key === key ? response : undefined
-  return {
-    entries: current?.data?.entries,
-    error: current?.error,
-    recheck: () => retry(v => v + 1),
-    reload: async () => { try { await refresh(); retry(v => v + 1) } catch { /* ChMS shows the refresh error */ } },
-  }
 }
 
 export type RemembranceEntry = {

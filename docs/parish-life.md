@@ -16,6 +16,8 @@ In My Parish, **This weekend** shows the next published public events on Saturda
 
 Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical name, a household, a ministry or an event. This search excludes private notes and contacts supplied solely for finance.
 
+Open a person in the directory and expand their connections. Registrations belong to named participants, and contributions belong to the actual donor. A household booking or gift alone does not establish that a particular family member took part. For departed parishioners, the office can open the verified location and begin memorial preparation. Close the profile to return to the same row. Escape from search returns to the field and cursor position where you began.
+
 ## Join in as a parishioner
 
 The parishioner role opens the personal home page. Try responding to the choir invitation, then open **Events** to see the duty in My plans. Register a family for the same liturgy. A confirmed party and a confirmed duty for the same occurrence produce one entry on the member's calendar. Cancelling the booking leaves the duty in place. The personal download skips waitlisted parties, duties awaiting a response and recurring assignments whose time is unconfirmed. Calendar files are local snapshots. Download again after changes.

@@ -48,7 +48,7 @@ import { ChmsProvider, useChms } from './chms/api'
 import { CHMS_NAVIGATION, ChmsIcon, ChmsPage, ChmsRoleMenu, ThemeToggle, chmsNavAllowed, isChmsPath, operationsAllowed } from './chms/ChmsApp'
 import { FinancialBridgePanel, OperationsBridgeSync, OperationsConnections } from './chms/OperationsBridge'
 import { ROLE_LABELS, type ChmsRole } from './chms/core'
-import { NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
+import { focusWorkspace, NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
 import './operator-ui.css'
 import './chms/operator-pages.css'
 import './chms/home/parish.css'
@@ -150,13 +150,26 @@ function AppLink({
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname)
+  const focusOrigin = useRef<Element | null>(null)
+  useEffect(() => {
+    const origin = focusOrigin.current
+    focusOrigin.current = null
+    if (!origin) return
+    let stop: (() => void) | undefined
+    const frame = requestAnimationFrame(() => { stop = focusWorkspace(origin) })
+    return () => { cancelAnimationFrame(frame); stop?.() }
+  }, [path])
   useEffect(() => {
     if (routeIndex() === null) window.history.replaceState({ ...window.history.state, omjRouteIndex: 0 }, '')
     if (window.location.pathname === '/') window.history.replaceState(window.history.state, '', '/parish' + window.location.search)
     let displayedPath = window.location.pathname
     let displayedIndex = routeIndex() ?? 0
     let restoring = false
-    const syncRoute = () => {
+    const syncRoute = (event?: Event) => {
+      // Search dialogs manage their own focus. Preserve back/forward scroll
+      // restoration and let the new page handle any more specific target.
+      focusOrigin.current = event?.type === ROUTE_PUSHED && displayedPath !== window.location.pathname &&
+        !document.querySelector('dialog[open]') ? document.activeElement : null
       displayedPath = window.location.pathname
       displayedIndex = routeIndex() ?? 0
       setPath(displayedPath)
@@ -445,6 +458,11 @@ function Shell({ path }: { path: string }) {
   const inSection = (href:string) => path === href || path.startsWith(href + '/') ||
     (memberView && href === '/parish' && (path === '/my-parish' || path.startsWith('/my-parish/')))
   const currentParish = parishItems.find(item => path === item.path || path.startsWith(item.path + '/'))
+  // Keep personal names and sensitive record titles out of browser history.
+  const workspaceLabel = (memberView && currentParish && memberLabels[currentParish.path]) || currentParish?.label || route?.label
+  useEffect(() => {
+    document.title = workspaceLabel ? workspaceLabel + ' · OM Journey' : 'OM Journey — Orthodox Metrics'
+  }, [workspaceLabel])
   const guides = [{ path: '/projector-guide', label: 'Equipment purchase guide' }, { path: '/maintenance-expense-guide', label: 'Maintenance expense guide' }, { path: '/monthly-activity-guide', label: 'Monthly activity guide' }, { path: '/access-guide', label: 'Access guide' }]
   const destinations = [
     ...sidebarItems.map(item => ({ ...item, group: groups[administrationPaths.includes(item.path) ? 1 : 0], icon: <ChmsIcon name={item.icon} /> })),
@@ -475,7 +493,7 @@ function Shell({ path }: { path: string }) {
         {!onChmsPage && showOperations && <DemoMenu />}
       </header>
       {mobileOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside id="primary-sidebar" className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-hidden={isCompact && !mobileOpen ? true : undefined} inert={isCompact && !mobileOpen ? true : undefined}>
+      <aside id="primary-sidebar" aria-label="Workspace navigation" className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-hidden={isCompact && !mobileOpen ? true : undefined} inert={isCompact && !mobileOpen ? true : undefined}>
         <div className="parish-label">
           <span className="parish-monogram">SM</span>
           <span>

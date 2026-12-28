@@ -1,4 +1,4 @@
-.rem-page, .rem-profile, .rem-preview {
+.rem-page, .rem-preview {
   --rem-line: var(--omj-color-semantic-border-panel);
   --rem-muted: var(--omj-color-semantic-text-secondary);
   --rem-soft: var(--omj-color-semantic-surface-subtle);
@@ -10,12 +10,7 @@
   overflow-wrap: anywhere;
 }
 .rem-page { container-type: inline-size; }
-.rem-page :where(button, a, input):focus-visible,
-.rem-profile a:focus-visible { outline: 3px solid var(--rem-gold); outline-offset: 2px; }
-.rem-profile { display: grid; gap: 8px; margin-block: 12px; }
-.rem-profile a { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; background: var(--rem-soft); border: 1px solid var(--rem-line); border-radius: 10px; padding: 12px 16px; color: inherit; font-size: 13px; text-decoration: none; }
-.rem-profile a span:first-of-type { color: var(--rem-muted); flex: 1 1 120px; }
-.rem-profile a:hover { background: var(--rem-selected); }
+.rem-page :where(button, a, input):focus-visible { outline: 3px solid var(--rem-gold); outline-offset: 2px; }
 .rem-layout { display: grid; grid-template-columns: minmax(285px, 1fr) minmax(0, 2fr); gap: 20px; align-items: start; margin-top: 16px; }
 .rem-index, .rem-detail > article {
   background: var(--rem-paper);
