@@ -1,3 +1,5 @@
+import { serviceOnDate } from '../stewardship/deposit'
+import { eventVisible } from './events'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text, moneyCents, decimal, usd } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, CommandDefinition, DomainModule } from '../core'
 
@@ -11,6 +13,34 @@ function sum(values: number[]): number { let result = 0; for (const value of val
 function month(value: unknown): string { const v = text(value, 'Month', true, 7); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) fail('Month must use YYYY-MM.'); return v }
 function dated(value: unknown): string { const date = businessDate(value); if (date > DEMO_DATE) fail('Financial activity cannot be after the demo business date.'); return date }
 function pick(row: ChmsRow, fields: string[]): ChmsRow { return Object.fromEntries(['id', 'tenantId', 'createdAt', 'updatedAt', ...fields].filter(key => key in row).map(key => [key, structuredClone(row[key])])) as ChmsRow }
+function publicEvent(event: ChmsRow) {
+  return event.visibility === 'public' || (event.visibility == null && event.public === true)
+}
+function visibleGivingEvent(state: ChmsState, context: ChmsContext, event: ChmsRow) {
+  // Earlier giving fixtures represented published public events as active.
+  return eventVisible(state, context, event) ||
+    (event.tenantId === context.tenantId && state.tenantId === context.tenantId && event.status === 'active' && publicEvent(event))
+}
+// A ledger posting keeps its original source even if the calendar invitation changes.
+// Check each linked event once per response and never edit the persisted source.
+function financialView(state: ChmsState, context: ChmsContext) {
+  const visible = new Map<string, boolean>()
+  const allowed = (id: string) => {
+    if (!visible.has(id)) {
+      const event = state.collections.events.find(row => row.id === id && row.tenantId === context.tenantId)
+      visible.set(id, !!event && visibleGivingEvent(state, context, event))
+    }
+    return visible.get(id)
+  }
+  return (row: ChmsRow) => {
+    const view = { ...row }
+    // A payment fingerprint embeds the entire designation, including its event ID.
+    delete view.sourcePaymentFingerprint
+    if (view.eventId && !allowed(view.eventId)) delete view.eventId
+    if (view.sourceEventId && !allowed(view.sourceEventId)) delete view.sourceEventId
+    return view
+  }
+}
 function ownFamily(state: ChmsState, context: ChmsContext, personId: string, householdId = '') {
   if (can(context, 'giving.manage') || can(context, 'giving.read')) return
   const actor = reference(state, 'people', context.personId, context)!
@@ -31,13 +61,12 @@ function designation(state: ChmsState, context: ChmsContext, payload: Record<str
   const campaign = reference(state, 'campaigns', payload.campaignId, context, true)
   if (campaign && (campaign.status !== 'active' || campaign.fundId !== fund.id)) fail('Choose an active campaign assigned to the selected fund.')
   const event = reference(state, 'events', payload.eventId, context, true)
-  if (event && !can(context, 'giving.manage') && event.visibility !== 'public' && event.public !== true) fail('This event is not available for self-service giving.', 403)
+  if (event && (!visibleGivingEvent(state, context, event) || (!can(context, 'giving.manage') && !publicEvent(event)))) fail('This event is not available for giving.', 403)
   return { fundId: fund.id, campaignId: campaign?.id ?? '', eventId: event?.id ?? '' }
 }
 function validatedGift(state: ChmsState, context: ChmsContext, payload: Record<string, any>, self = false) {
-  const identity = donor(state, context, payload, self), target = designation(state, context, payload)
+  const identity = donor(state, context, payload, self)
   const amountCents = moneyCents(payload.amount), date = dated(payload.date)
-  if (target.campaignId) { const campaign = reference(state, 'campaigns', target.campaignId, context)!; if (date < campaign.startDate || date > campaign.endDate) fail('Gift date must fall within the campaign period.') }
   const person = identity.personId ? findRow(state, 'people', identity.personId, context) : undefined
   if (person?.status === 'deceased' && person.deceasedDate && date > person.deceasedDate) fail('A deceased donor cannot make a new gift after the recorded deceased date.')
   const method = payload.method === 'online' ? 'simulated_online' : text(payload.method, 'Method', true)
@@ -45,7 +74,15 @@ function validatedGift(state: ChmsState, context: ChmsContext, payload: Record<s
   const batch = reference(state, 'givingBatches', payload.batchId, context, true)
   if (['cash', 'check'].includes(method)) {
     if (!batch || !['open', 'discrepancy'].includes(batch.status) || batch.method !== method || batch.date !== date) fail('Cash/check requires an open matching-method batch for the gift date.')
+    if (batch.eventId) {
+      const event = reference(state,'events',batch.eventId,context)!
+      if (!eventVisible(state,context,event) || !serviceOnDate(event,date,state.settings.timezone)) fail('Check the service and deposit date before adding another gift.',409)
+      if (payload.eventId && text(payload.eventId, 'Related event') !== event.id) fail('This deposit is already tied to another service.',409)
+    }
   } else if (batch) fail('Simulated online gifts are not placed in cash/check batches.')
+  const target = designation(state, context, payload)
+  if (batch?.eventId) target.eventId = batch.eventId
+  if (target.campaignId) { const campaign = reference(state, 'campaigns', target.campaignId, context)!; if (date < campaign.startDate || date > campaign.endDate) fail('Gift date must fall within the campaign period.') }
   const memo = text(payload.memo, 'Memo', false, 1000), memorialName = text(payload.memorialName, 'Memorial name', false, 160)
   if (target.fundId === 'f003' && !memo && !memorialName) fail('A memorial gift requires a memorial name or dedication memo.')
   return { ...identity, ...target, amountCents, date, method, batchId: batch?.id ?? '', memo, memorialName }
@@ -63,7 +100,15 @@ function postGift(state: ChmsState, context: ChmsContext, id: unknown) {
   if (gift.status === 'void') fail('Voided contributions cannot be posted.', 409)
   if (existing.length) return { message: 'Contribution was already posted; no duplicate ledger entry was created.', record: existing[0], ids: [gift.id, existing[0].id] }
   if (gift.status !== 'recorded') fail('Only recorded contributions can be posted.', 409)
-  if (gift.batchId && reference(state, 'givingBatches', gift.batchId, context)!.status !== 'reconciled') fail('Reconcile the cash/check batch before posting.', 409)
+  if (gift.batchId) {
+    const batch = reference(state, 'givingBatches', gift.batchId, context)!
+    if (batch.status !== 'reconciled') fail('Reconcile the cash/check batch before posting.', 409)
+    const received = sum(activeGifts(state,context).filter(row => row.batchId === batch.id).map(row => row.amountCents))
+    if (batch.expectedAmountCents !== received || batch.reconciledAmountCents !== received ||
+        batch.date !== gift.date || batch.method !== gift.method || (batch.eventId && gift.eventId !== batch.eventId)) {
+      fail('Review this deposit again. Its amount or source has changed.',409)
+    }
+  }
   if (!Number.isSafeInteger(gift.amountCents) || gift.amountCents <= 0) fail('Contribution amount is invalid.')
   reference(state, 'funds', gift.fundId, context)
   donor(state, context, gift)
@@ -93,12 +138,15 @@ function voidGift(state: ChmsState, context: ChmsContext, payload: Record<string
 }
 function activeGifts(state: ChmsState, context: ChmsContext) { return rows(state, 'contributions', context).filter(row => row.status !== 'void') }
 const giftPublic = ['personId', 'householdId', 'donorType', 'amountCents', 'date', 'fundId', 'method', 'batchId', 'campaignId', 'eventId', 'status', 'receiptNumber', 'memorialName', 'postedEntryId', 'correctionOfId', 'voidDate']
+// Statements can be downloaded and replayed after an invitation expires.
+const statementGiftFields = giftPublic.filter(key => key !== 'eventId')
 const ledgerFields = ['kind', 'direction', 'amountCents', 'date', 'fundId', 'campaignId', 'sourceContributionId', 'sourceRequestId', 'sourcePersonId', 'sourceHouseholdId', 'sourceBatchId', 'sourceEventId', 'sourceRecurringGiftId', 'sourceReceiptNumber', 'sourceUrl', 'status', 'postedBy', 'reversesEntryId', 'originalSourceContributionId', 'originalSourceRequestId', 'reason', 'boundary']
 
 /** Source-linked, read-only management ledger adapter. It never writes to the original operations repository. */
 export function contributionLedgerProjection(state: ChmsState, context: ChmsContext): ChmsRow[] {
   scope(state, context); requireCapability(context, 'finance.read')
-  return rows(state, 'financialEntries', context).filter(row => row.kind === 'contribution' || row.kind === 'reversal' && row.originalSourceContributionId).map(row => pick(row, ledgerFields))
+  const view = financialView(state, context)
+  return rows(state, 'financialEntries', context).filter(row => row.kind === 'contribution' || row.kind === 'reversal' && row.originalSourceContributionId).map(row => view(pick(row, ledgerFields)))
 }
 export function annualStatement(state: ChmsState, context: ChmsContext, personId: string, year: number | string) {
   scope(state, context)
@@ -106,7 +154,7 @@ export function annualStatement(state: ChmsState, context: ChmsContext, personId
   const person = reference(state, 'people', personId, context)!
   ownFamily(state, context, person.id, person.householdId)
   const value = text(year, 'Year', true, 4); if (!/^\d{4}$/.test(value) || +value < 1900 || +value > 9999) fail('Use a four-digit statement year.')
-  const gifts = activeGifts(state, context).filter(row => row.personId === person.id && row.date.startsWith(value + '-')).map(row => pick(row, giftPublic))
+  const gifts = activeGifts(state, context).filter(row => row.personId === person.id && row.date.startsWith(value + '-')).map(row => pick(row, statementGiftFields))
   const totalCents = sum(gifts.map(row => row.amountCents))
   const csv = safeCsv([['St. Mark Parish fictional giving statement', value], ['Person ID', person.id], ['Donor', [person.firstName, person.lastName].filter(Boolean).join(' ')], ['Receipt', 'Date', 'Fund', 'Amount USD', 'Method', 'Status'], ...gifts.map(row => [row.receiptNumber, row.date, row.fundId, decimal(row.amountCents), row.method, row.status]), ['Total', '', '', decimal(totalCents)]])
   return { personId: person.id, year: +value, totalCents, formattedTotal: usd(totalCents), gifts, csv, disclaimer: 'Fictional local acknowledgment, not tax advice. Person-attributed gifts only; household-only gifts are not duplicated onto personal statements. No goods/services valuation is implemented.' }
@@ -117,7 +165,7 @@ export function householdStatement(state: ChmsState, context: ChmsContext, house
   const household = reference(state, 'households', householdId, context)!
   ownFamily(state, context, '', household.id)
   const value = text(year, 'Year', true, 4); if (!/^\d{4}$/.test(value) || +value < 1900 || +value > 9999) fail('Use a four-digit statement year.')
-  const gifts = activeGifts(state, context).filter(row => row.householdId === household.id && row.date.startsWith(value + '-')).map(row => pick(row, giftPublic))
+  const gifts = activeGifts(state, context).filter(row => row.householdId === household.id && row.date.startsWith(value + '-')).map(row => pick(row, statementGiftFields))
   const totalCents = sum(gifts.map(row => row.amountCents))
   const csv = safeCsv([['Fictional combined household acknowledgment', household.name, value], ['Receipt', 'Date', 'Person ID (blank = household gift)', 'Fund', 'Amount USD', 'Method', 'Status'], ...gifts.map(row => [row.receiptNumber, row.date, row.personId, row.fundId, decimal(row.amountCents), row.method, row.status]), ['Total', '', '', '', decimal(totalCents)]])
   return { householdId: household.id, year: +value, totalCents, formattedTotal: usd(totalCents), gifts, csv, disclaimer: 'Combined family acknowledgment includes personal and household-attributed gifts once each. It is not additive to personal statements and is not a tax certification.' }
@@ -150,11 +198,22 @@ export function accountingCsv(state: ChmsState, context: ChmsContext) {
   scope(state, context); requireCapability(context, 'finance.read')
   return safeCsv([['Entry ID', 'Date', 'Kind', 'Direction', 'Fund', 'Amount USD', 'Contribution ID', 'Request ID', 'Reverses ID', 'Source URL'], ...rows(state, 'financialEntries', context).map(row => [row.id, row.date, row.kind, row.direction, row.fundId, decimal(row.amountCents), row.sourceContributionId, row.sourceRequestId, row.reversesEntryId, row.sourceUrl])])
 }
-function command(capability: string, run: CommandDefinition['run']): CommandDefinition { return { capability, run: (state, context, payload) => { scope(state, context); requireCapability(context, capability); return run(state, context, payload) } } }
+function command(capability: string, run: CommandDefinition['run']): CommandDefinition {
+  return { capability, run: (state, context, payload) => {
+    scope(state, context)
+    requireCapability(context, capability)
+    const result = run(state, context, payload)
+    return result.record ? { ...result, record: financialView(state, context)(result.record) } : result
+  } }
+}
 const commands: DomainModule['commands'] = {
   'giving.openBatch': command('giving.manage', (state, context, p) => {
     const method = text(p.method, 'Method', true); if (!['cash', 'check'].includes(method)) fail('Batches support cash or check only.')
-    const record = addRow(state, 'givingBatches', { name: text(p.name, 'Batch name', true, 160), date: dated(p.date), method, status: 'open', expectedAmountCents: null, reconciledAmountCents: null, openedBy: context.actorId }, 'batch')
+    const date = dated(p.date)
+    const event = reference(state,'events',p.eventId,context,true)
+    if (event && !eventVisible(state,context,event)) fail('This service is unavailable for this role.',403)
+    if (event && !serviceOnDate(event,date,state.settings.timezone)) fail('Choose a published service taking place on the deposit date.')
+    const record = addRow(state, 'givingBatches', { name: text(p.name, 'Batch name', true, 160), date, method, eventId:event?.id ?? '', status: 'open', expectedAmountCents: null, reconciledAmountCents: null, openedBy: context.actorId }, 'batch')
     return { message: 'Contribution batch opened.', record }
   }),
   'giving.record': command('giving.manage', (state, context, p) => ({ message: 'Contribution recorded with a local receipt; posting remains explicit.', record: insertGift(state, context, validatedGift(state, context, p)) })),
@@ -339,6 +398,7 @@ function seed(): Partial<Collections> {
 }
 function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
   scope(state, context)
+  const view = financialView(state, context)
   const result = Object.fromEntries(STEWARDSHIP_COLLECTIONS.map(name => [name, []])) as Partial<Collections>
   const givingStaff = can(context, 'giving.read'), givingSelf = can(context, 'giving.self'), financeStaff = can(context, 'finance.read'), financeSummary = can(context, 'finance.summary'), approver = can(context, 'finance.approve')
   // Verify the context's family against the actual graph before projecting private self-service records.
@@ -348,13 +408,19 @@ function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
   result.funds = rows(state, 'funds', context).map(row => pick(row, ['name', 'restricted', 'restriction', 'status']))
   result.campaigns = rows(state, 'campaigns', context).map(row => ({ ...pick(row, ['name', 'fundId', 'goalCents', 'startDate', 'endDate', 'status']), receivedCents: sum(gifts.filter(gift => gift.campaignId === row.id).map(gift => gift.amountCents)), pledgedCents: sum(rows(state, 'pledges', context).filter(pledge => pledge.campaignId === row.id && pledge.status === 'active').map(pledge => pledge.amountCents)) }))
   if (givingStaff || givingSelf) {
-    result.contributions = rows(state, 'contributions', context).filter(row => givingStaff || own(row)).map(row => pick(row, givingStaff ? [...giftPublic, 'memo', 'recordedBy', 'voidReason', 'voidedBy', 'reversalEntryId', 'replacementContributionId', 'correctionReason', 'sourcePaymentKey', 'recurringGiftId', 'simulated'] : [...giftPublic, 'simulated']))
+    result.contributions = rows(state, 'contributions', context).filter(row => givingStaff || own(row)).map(row => view(pick(row, givingStaff ? [...giftPublic, 'memo', 'recordedBy', 'voidReason', 'voidedBy', 'reversalEntryId', 'replacementContributionId', 'correctionReason', 'sourcePaymentKey', 'recurringGiftId', 'simulated'] : [...giftPublic, 'simulated'])))
     result.pledges = rows(state, 'pledges', context).filter(row => givingStaff || own(row)).map(row => ({ ...pick(row, ['personId', 'householdId', 'donorType', 'fundId', 'campaignId', 'amountCents', 'startDate', 'endDate', 'status']), fulfilledCents: sum(gifts.filter(gift => gift.campaignId === row.campaignId && gift.date >= row.startDate && gift.date <= row.endDate && (row.personId ? gift.personId === row.personId : !gift.personId && gift.householdId === row.householdId)).map(gift => gift.amountCents)) }))
     result.recurringGifts = rows(state, 'recurringGifts', context).filter(row => givingStaff || own(row)).map(row => pick(row, ['personId', 'householdId', 'donorType', 'fundId', 'campaignId', 'amountCents', 'startDate', 'endDate', 'frequency', 'status', 'simulated']))
   }
-  if (givingStaff) result.givingBatches = rows(state, 'givingBatches', context).map(row => ({ ...pick(row, ['name', 'date', 'method', 'status', 'expectedAmountCents', 'reconciledAmountCents', 'differenceCents', 'reconciledAt', 'reconciledBy']), actualAmountCents: sum(gifts.filter(gift => gift.batchId === row.id).map(gift => gift.amountCents)) }))
+  if (givingStaff) result.givingBatches = rows(state,'givingBatches',context).map(row => {
+    const batch = view(pick(row,['name','date','method','status','eventId','expectedAmountCents','reconciledAmountCents','differenceCents','reconciledAt','reconciledBy']))
+    const event = row.eventId ? rows(state,'events',context).find(item => item.id === batch.eventId) : undefined
+    const canAdd = can(context,'giving.manage') && ['open','discrepancy'].includes(row.status) &&
+      (!row.eventId || !!event && serviceOnDate(event,row.date,state.settings.timezone))
+    return {...batch,canAdd,actualAmountCents:sum(gifts.filter(gift => gift.batchId === row.id).map(gift => gift.amountCents))}
+  })
   if (financeStaff || financeSummary) {
-    result.financialEntries = financeStaff ? rows(state, 'financialEntries', context).map(row => pick(row, ledgerFields)) : summaryEntries(state, context)
+    result.financialEntries = financeStaff ? rows(state, 'financialEntries', context).map(row => view(pick(row, ledgerFields))) : summaryEntries(state, context)
     result.budgets = rows(state, 'budgets', context).map(row => pick(row, ['month', 'fundId', 'category', 'amountCents']))
   }
   result.financialRequests = rows(state, 'financialRequests', context).filter(row => financeStaff || approver || row.requestedBy === context.actorId && own(row)).map(row => pick(row, ['type', 'personId', 'requestedBy', 'amountCents', 'date', 'fundId', 'purpose', 'payee', 'evidenceReference', 'status', 'reviewReason', 'reviewedBy', 'reviewedAt', 'postedEntryId', 'voidReason', 'reversalEntryId']))

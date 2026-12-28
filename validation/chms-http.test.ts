@@ -54,3 +54,34 @@ test('Malformed JSON, unsupported method and missing command envelope return pre
 test('Corrupt persistence fails closed without deleting, reseeding or replacing stored bytes', async () => {
   const f = await fixture(); try { const corrupt = '{incomplete-user-file'; await writeFile(f.storagePath, corrupt, 'utf8'); const isolated = createChmsService({ storagePath: f.storagePath, modules: [module] }); await assert.rejects(isolated.snapshot(demoContext())); assert.equal(await readFile(f.storagePath, 'utf8'), corrupt) } finally { await f.dispose() }
 })
+
+test('Replayed statements remove legacy event identifiers and honor current giving access', async () => {
+  await mkdir('validation/.tmp',{recursive:true})
+  const directory = await mkdtemp(path.resolve('validation/.tmp/receipts-'))
+  const storagePath = path.join(directory,'state.json')
+  try {
+    const service = createChmsService({storagePath})
+    const context = demoContext('parishioner')
+    const personal = {personId:context.personId,year:'2026'}
+    const home = {householdId:context.householdId,year:'2026'}
+    await service.execute(context,'giving.statement',personal,'member-v1')
+    await service.execute(context,'giving.householdStatement',home,'home-v1')
+    const stored = JSON.parse(await readFile(storagePath,'utf8'))
+    for (const id of ['member-v1','home-v1']) {
+      assert.ok(stored.receipts[id].result.gifts.length)
+      stored.receipts[id].result.gifts[0].eventId = 'old-private-service'
+    }
+    await writeFile(storagePath,JSON.stringify(stored))
+    const restarted = createChmsService({storagePath})
+    const replay = await restarted.execute(context,'giving.statement',personal,'member-v1')
+    assert.doesNotMatch(JSON.stringify(replay.result),/old-private-service/)
+    assert.equal(replay.state.revision,stored.revision)
+    const combined = await restarted.execute(context,'giving.householdStatement',home,'home-v1')
+    assert.doesNotMatch(JSON.stringify(combined.result),/old-private-service/)
+    const id = stored.receipts['home-v1'].result.gifts[0].id
+    Object.assign(stored.collections.contributions.find((row:{id:string}) => row.id === id),{householdId:'h010',personId:'p010'})
+    await writeFile(storagePath,JSON.stringify(stored))
+    await assert.rejects(createChmsService({storagePath}).execute(context,'giving.householdStatement',home,'home-v1'),
+      (error:unknown) => error instanceof ChmsError && error.status === 403)
+  } finally { await rm(directory,{recursive:true,force:true}) }
+})

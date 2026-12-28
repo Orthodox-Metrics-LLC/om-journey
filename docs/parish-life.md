@@ -24,7 +24,7 @@ The parishioner role opens the personal home page. Try responding to the choir i
 
 Open **Parish home** and follow a volunteer duty to the exact assignment. A roster manager can record a decline, choose eligible cover and follow the replacement to a separate confirmation. A recurring duty appears on its scheduled Sunday even when the original event belongs to a previous week.
 
-The Sunday plan separates the service schedule, team coverage and unconfirmed requests. Use the staff print view after verifying the date. It omits pending services, private notes and contact information. The printed team list contains names and needs staff handling.
+The Sunday plan separates the service schedule, team coverage and unconfirmed requests. The Sunday printout defaults to public events. Review the date and choose **Include private details** only when preparing an authorized internal copy. Pending services, private notes and contact information stay off the page. The printed team list contains names and needs staff handling.
 
 From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible.
 
@@ -50,10 +50,20 @@ The Remembrance service reads a small fictional fixture in `server/heritage.ts`.
 
 Live service access requires verified server identity, parish and product permissions, approved source connections and identity mappings, and a source-side audit path. The role selector and demonstration headers cannot establish those permissions. Never point the demo service at live sources.
 
+## Count a Sunday offering
+
+As treasurer, open **Stewardship & Finance**. The month arrows change the reporting period. Select a fund in the distribution to filter gifts. The total beside the search results covers just that view and excludes voids. The CSV follows the same filters and keeps the status of each row.
+
+1. Open a check batch dated November 1, 2026, select **Memorial prayers** and give the deposit a name. An optional linked event must fall on the deposit date in parish time.
+2. Record a gift for a named person or household. Try adding an anonymous gift. The service, date and method carry over. An apparent duplicate for the same donor requires a second look.
+3. Enter an independent count. Test a one-cent difference and confirm that posting is disabled. Recount and reconcile, then review each gift before posting it. Return to **Deposits** to find open work across all months.
+
+**Statements** keeps personal and combined household acknowledgments separate. **Finance** uses independently approved expenses and posted income for the council report. Select **Print preview** to check the donor-free handout. The working ledger and accounting export remain separate. Under **Requests**, submit a fictional expense. Another authorized person must approve it before the treasurer can record it. Opening a ledger entry from the approved request selects that entry’s month.
+
 ## Verify locally
 
-Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment`, `pnpm test:routes` and `pnpm validate:data`. The compiled route check uses Chromium to verify cold loads, direct links and recovery from a missing page asset. For browser coverage run `pnpm test:member`, `pnpm test:parish`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
+Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment`, `pnpm test:routes` and `pnpm validate:data`. The compiled route check uses Chromium to verify cold loads, direct links and recovery from a missing page asset. For browser coverage run `pnpm test:member`, `pnpm test:parish`, `pnpm test:stewardship`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
 
 ## Design references
 
-The design exploration included [Planning Center follow-up workflows](https://help.planningcenter.com/en/139207-common-workflows.html), [Breeze person entry](https://support.breezechms.com/hc/en-us/articles/27415611080215-Add-People), [ChurchTrac task automation](https://www.churchtrac.com/support/settings/task-automations) and [Parish Data for Greek Orthodox ministries](https://www.acstechnologies.com/parish-data/ministries/greek-orthodox/). The [Orthodox Church in America on remembrance](https://www.oca.org/questions/deathfunerals/prayers-for-the-departed) provides background for suggested dates. Local practice and the priest's decision govern the service.
+The design exploration included [Planning Center follow-up workflows](https://help.planningcenter.com/en/139207-common-workflows.html), [Breeze person entry](https://support.breezechms.com/hc/en-us/articles/27415611080215-Add-People), [Breeze giving workflows](https://support.breezechms.com/hc/en-us/articles/360001194134-Adding-Giving-Transactions), [ChurchTrac task automation](https://www.churchtrac.com/support/settings/task-automations) and [Parish Data for Greek Orthodox ministries](https://www.acstechnologies.com/parish-data/ministries/greek-orthodox/). The [Orthodox Church in America on remembrance](https://www.oca.org/questions/deathfunerals/prayers-for-the-departed) provides background for suggested dates. Local practice and the priest's decision govern the service.

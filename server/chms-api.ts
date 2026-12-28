@@ -68,6 +68,16 @@ export function createChmsService(options: ApiOptions = {}) {
       const projected = projectState(state!, modules, context)
       const result = { ...next.result }
       if (result.record) { const recordId = result.record.id; const visible = Object.values(projected.collections).flat().find(row => row.id === recordId); if (visible) result.record = visible; else delete result.record }
+      // Legacy command receipts may contain service identifiers. A replay
+      // must honor today's projection, including after a household change.
+      if ((action === 'giving.statement' || action === 'giving.householdStatement') && Array.isArray(result.gifts)) {
+        const allowed = new Set(projected.collections.contributions.map(row => row.id))
+        result.gifts = result.gifts.map((gift: Record<string,any>) => {
+          if (!allowed.has(gift.id)) throw new ChmsError(403, 'This statement is no longer available.')
+          const {eventId, ...statementGift} = gift
+          return statementGift
+        })
+      }
       return { context, state: projected, result }
     })
     queue = pending.then(() => undefined, () => undefined)

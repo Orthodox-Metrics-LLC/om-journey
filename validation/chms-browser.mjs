@@ -112,7 +112,17 @@ try {
   });
   await workflow('06 Record and reconcile Sunday cash with unique source postings',async()=>{
     await role('treasurer'); await goto('/stewardship'); await page.getByText('Open a cash or check batch',{exact:true}).click(); const batch=await submit('Open batch','giving.openBatch',{'Batch name':'Browser Sunday fictional cash','Gift / expense date':'2026-11-01','Sunday service (optional)':'e011'}); persisted.push(['givingBatches',batch.record.id]); await page.getByText('Record a contribution',{exact:true}).click();
-    for(const [person,household,amount] of [['p009','','0.10'],['','h009','0.20']]) { const gift=await submit('Record gift (not posted)','giving.record',{'Person donor (optional)':person,'Household donor (optional)':household,'Amount (USD)':amount,'Gift / expense date':'2026-11-01','Cash/check batch':batch.record.id,'Related event (optional)':'e011'}); sundayGifts.push(gift.record); persisted.push(['contributions',gift.record.id]); }
+    assert.equal(batch.record.eventId,'e011')
+    for(const [who,id,amount] of [['Person','p009','0.10'],['Household','h009','0.20']]) {
+      if (sundayGifts.length) await button('Record a contribution').click()
+      await button(who).click()
+      const gift=await submit('Record gift (not posted)','giving.record',{[who+' donor']:id,'Amount (USD)':amount})
+      assert.equal(gift.record.eventId,'e011')
+      assert.equal(gift.record.date,'2026-11-01')
+      assert.equal(gift.record.batchId,batch.record.id)
+      assert.equal(who === 'Person' ? gift.record.personId : gift.record.householdId,id)
+      sundayGifts.push(gift.record); persisted.push(['contributions',gift.record.id])
+    }
     const mismatch=await submit('Reconcile counted amount','giving.reconcile',{'Counted cash / check deposit total (USD)':'0.31'}); assert.equal(mismatch.record.status,'discrepancy'); assert.ok(await button('Post').first().isDisabled());
     const reconciled=await submit('Reconcile counted amount','giving.reconcile',{'Counted cash / check deposit total (USD)':'0.30'}); assert.equal(reconciled.record.status,'reconciled');
     for(const gift of sundayGifts) { const row=page.getByRole('row').filter({hasText:gift.receiptNumber}); await action('giving.post',()=>button('Post',row).click()) }
