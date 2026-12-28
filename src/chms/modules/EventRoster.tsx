@@ -8,6 +8,7 @@ import { ARRIVAL_REVIEW_MESSAGE } from './events'
 import WalkInPicker, { type WalkIn } from './WalkInPicker'
 import { changeFirst, registrationCandidates, reviewParty } from './registration'
 import { useRegistrationChoices } from './useRegistration'
+import { useProtectDraft } from '../useProtectDraft'
 
 type EventProps = { event: ChmsRow; registrations: ChmsRow[] }
 type RegistrationProps = EventProps & {
@@ -27,7 +28,7 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
   const { context, state, command, busy, clearNotice } = useChms()
   const manager = !familyOnly && can(context, 'events.manage')
   const walkIn = manager && can(context, 'people.manage') ? arrival : undefined
-  const { choice, select, query, search, error, fail, dirty, attempt, inFlight, sendingNow, reset } = draft
+  const { choice, select, query, search, error, fail, dirty, attempt, inFlight, sending, sendingNow, reset } = draft
   const { primary, others } = choice
   const [saved, setSaved] = useState('')
   const form = useRef<HTMLDivElement>(null)
@@ -56,6 +57,18 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
     [state.collections.people, context, familyOnly])
   const { person, household, family, enrolled, payload } = reviewParty(event.id,choice,eligible,state.collections.households,registrations)
   const stale = dirty && !!primary && !payload
+  // A contact passed from family welcome is already a deliberate selection.
+  // Protect it before the first checkbox changes, including a failed retry.
+  const handoff = useRef('')
+  useProtectDraft(!!walkIn && (!!person || stale), !!walkIn && sending,
+    'Discard the walk-in choices? Saved household details and registrations will stay.')
+  useEffect(() => {
+    // Wait for the saved draft to clear its route guard before returning.
+    if (!walkIn || !handoff.current || dirty || sending) return
+    const id = handoff.current
+    handoff.current = ''
+    walkIn.onBooked(id)
+  }, [walkIn,dirty,sending])
   const available = event.waitlisted ? 0 : Math.max(event.capacity - event.occupied, 0)
   const count = payload?.count ?? 0
   const full = !available || count > available
@@ -133,7 +146,7 @@ export function RegistrationEditor({ event, registrations, familyOnly = false, a
             clearNotice()
             reset()
             if (walkIn) {
-              walkIn.onBooked(result.record.id)
+              handoff.current = result.record.id
               return
             }
             setSaved(result.record.id)
@@ -203,6 +216,21 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
   const [refreshed, setRefreshed] = useState(false)
   const needsReview = (row: ChmsRow) => row.requiresParticipantReview === true || onHold.includes(row.id)
   const search = useRef<HTMLInputElement>(null)
+  const reviewCard = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!desk || !selected) return
+    const frame = requestAnimationFrame(() => {
+      const card = reviewCard.current
+      if (!card) return
+      // Review the names together. Focus must not activate the check-in button.
+      card.focus({preventScroll:true})
+      const box = card.getBoundingClientRect()
+      if (box.top < 80 || box.bottom > window.innerHeight - 12) {
+        card.scrollIntoView({block:box.height > window.innerHeight - 96 ? 'start' : 'center'})
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [desk,selected?.id])
   const people = new Map(state.collections.people.map(p => [p.id, nameOf(p)]))
   const families = new Map(state.collections.households.map(h => [h.id, nameOf(h)]))
   const participants = (r: ChmsRow): string[] => r.participantIds ?? [r.personId]
@@ -320,7 +348,8 @@ export function EventRoster({ event, registrations, desk = false, onRegister, re
       <strong>{!registrations.length ? 'No registrations yet' : !query && status === 'confirmed' ? 'Everyone on the confirmed list has arrived' : 'No matching registrations'}</strong>
       {registrations.length > 0 && <Button tone="quiet" onClick={() => { setQuery(''); setStatus('all') }}>Show every registration</Button>}
     </div>}
-    {filtered.map(r => <article key={r.id} className={selected === r ? "ev-guest ev-selected" : "ev-guest"}>
+    {filtered.map(r => <article key={r.id} className={selected === r ? "ev-guest ev-selected" : "ev-guest"}
+      ref={selected === r ? reviewCard : undefined} tabIndex={selected === r ? -1 : undefined}>
       {needsReview(r) ? <div className="ev-guest-name ev-review-party">
         <strong>Party of {r.count}</strong>
         <small>Registration {r.id}</small>

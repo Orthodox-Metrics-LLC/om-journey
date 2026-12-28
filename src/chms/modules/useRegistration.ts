@@ -17,7 +17,7 @@ export function useRegistrationChoices(first: string) {
     search('')
     fail('')
   }
-  return { choice, select, query, search, error, fail, dirty, attempt, inFlight, sendingNow, reset }
+  return { choice, select, query, search, error, fail, dirty, attempt, inFlight, sending, sendingNow, reset }
 }
 
 // EventDetails is keyed by actor and event. Keep the same selection and retry

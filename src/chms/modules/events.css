@@ -322,6 +322,7 @@
   font-weight: 650;
 }
 .ev-desk .ev-guest.ev-selected {
+  scroll-margin-top: 88px;
   background: var(--ev-hover);
   border: 1px solid var(--ev-line);
   border-inline-start: 4px solid var(--ev-gold);

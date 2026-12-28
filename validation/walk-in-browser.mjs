@@ -16,8 +16,16 @@ try {
   const executablePath = process.env.CHMS_CHROMIUM_PATH
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' }) })
   const page = await browser.newPage({ viewport: { width: 390, height: 850 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
+  await page.context().route('**/*',route => route.request().url().startsWith('http://127.0.0.1:' + port + '/') ? route.continue() : route.abort())
   page.setDefaultTimeout(20000)
   const errors = []
+  const prompts = []
+  let leave = false
+  page.on('dialog',async dialog => {
+    prompts.push(dialog.message())
+    if (leave) await dialog.accept()
+    else await dialog.dismiss()
+  })
   page.on('pageerror', error => errors.push(error.message))
   const open = route => page.goto('http://127.0.0.1:' + port + route)
   const button = name => page.getByRole('button', { name, exact: true })
@@ -37,6 +45,11 @@ try {
   const field = (name, owner = page) => owner.getByLabel(new RegExp('^' + name + '(?: \\*)?$'))
   const lookup = page.getByLabel('Find a guest or family')
   const picked = page.locator('.ev-selected')
+  const visibleParty = async () => {
+    await page.locator('.ev-selected:focus').waitFor()
+    const box = await picked.boundingBox()
+    assert.ok(box.y >= 72 && box.y + box.height <= page.viewportSize().height, 'Review the party below the toolbar without scrolling')
+  }
   const next = button('Register walk-in')
   const visitor = button('Welcome a new family')
   const desk = '/events/e010/check-in'
@@ -48,6 +61,7 @@ try {
   await lookup.fill('Alder001')
   await page.getByRole('button', {name:/Alexis.*View booking/}).click()
   await picked.getByRole('button', {name:/Check in Alexis/}).waitFor()
+  await visibleParty()
   await next.click()
   await visitor.click()
   await field('First name').fill('Coralie')
@@ -65,10 +79,22 @@ try {
   assert.equal(await page.locator('.ev-picked strong').innerText(), 'Coralie Willowtest')
   assert.equal(new URL(page.url()).pathname, '/events/e010/arrival')
   assert.equal(await page.evaluate(() => JSON.stringify(history.state).includes('Willowtest')), false)
+  const back = page.getByRole('link',{name:'← Welcome desk'})
+  await back.click()
+  assert.match(prompts[0],/Discard the walk-in choices/)
+  assert.equal(await page.locator('.ev-picked strong').innerText(), 'Coralie Willowtest')
   await also.check()
-  await page.setViewportSize({ width: 320, height: 800 })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goBack()
+  await page.waitForURL('**/events/e010/arrival')
+  assert.equal(prompts.length,2)
+  assert.ok(await also.isChecked())
+  assert.ok(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload',{cancelable:true}))))
   await fits()
   const ids = []
+  let release, received
+  const held = new Promise(resolve => {release = resolve})
+  const committed = new Promise(resolve => {received = resolve})
   await page.route('**/api/chms/command', async route => {
     const command = route.request().postDataJSON()
     if (command.action === 'events.register') {
@@ -76,6 +102,8 @@ try {
       if (ids.length === 1) {
         const response = await route.fetch()
         assert.equal(response.status(), 200)
+        received()
+        await held
         return route.abort('failed')
       }
     }
@@ -83,10 +111,27 @@ try {
   })
   const confirm = button('Confirm registration')
   await confirm.click()
+  let timeout
+  try {
+    await Promise.race([committed,new Promise((_,reject) => {
+      timeout = setTimeout(() => reject(new Error('Missing in-flight walk-in registration')),20000)
+    })])
+    await back.click()
+    assert.equal(new URL(page.url()).pathname,'/events/e010/arrival')
+    assert.equal(prompts.length,2,'No discard option while saving')
+  } finally { clearTimeout(timeout); release() }
   await page.locator('.ev-walkin').getByText(/Failed to fetch/).waitFor()
   assert.equal(await also.isChecked(), true)
+  await back.click()
+  assert.equal(prompts.length,3)
+  assert.ok(await also.isChecked())
   await confirm.click()
   await picked.getByText('With Robin Willowtest').waitFor()
+  await visibleParty()
+  assert.equal(prompts.length,3,'Successful registration returns without a discard prompt')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  assert.ok(await picked.getByRole('button',{name:/Check in Coralie/}).evaluate(node => document.activeElement === node))
   assert.equal(new URL(page.url()).pathname, desk)
   assert.equal(ids.length, 2)
   assert.equal(ids[0], ids[1])
@@ -106,8 +151,19 @@ try {
   await next.click()
   await lookup.fill('p009')
   await page.getByRole('button', {name:/p009.*Choose/}).click()
+  leave = true
+  await page.goBack()
+  await page.waitForURL('**' + desk)
+  await next.waitFor()
+  assert.equal(prompts.length,4)
+  leave = false
+  await next.click()
+  assert.equal(await lookup.inputValue(),'')
+  await lookup.fill('p009')
+  await page.getByRole('button', {name:/p009.*Choose/}).click()
   await button('Join waitlist').click()
   await picked.getByText(/Waitlist only/).waitFor()
+  await visibleParty()
   assert.equal(await picked.getByRole('button', {name:/Check in/}).count(), 0)
   assert.equal(await page.getByLabel('Guest status').inputValue(), 'waitlisted')
   await page.reload()
