@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useChms } from '../chms/api'
 import { can } from '../chms/core'
 import { ChmsIcon } from '../chms/ChmsApp'
-import { searchParish, searchRank } from '../chms/home/search'
+import { matchesWorkspace, searchParish, searchRank, workspaceActions } from '../chms/home/search'
 import { familySearch } from '../chms/family/welcome'
 
 export interface WorkspaceDestination { path: string; label: string; group: string; icon?: ReactNode }
@@ -63,10 +63,11 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     ] : []),
   ]
   const normalized = familySearch(query)
-  const pages = [...shortcuts, ...items].filter(item => {
-    const terms = familySearch(item.label + ' ' + item.group + (item.path === '/remembrance' ? ' OM Cemetery memorials graves' : ''))
-    return normalized.split(' ').every(token => terms.includes(token))
-  }).sort((a, b) => searchRank(a.label, normalized) - searchRank(b.label, normalized))
+  const actions = open ? workspaceActions(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
+  const destinations = [...shortcuts, ...items].filter(item =>
+    matchesWorkspace(item, normalized) && !actions.some(action => action.path === item.path))
+  const pages = [...actions, ...destinations]
+    .sort((a, b) => searchRank(a.label, normalized) - searchRank(b.label, normalized))
   const records = open ? searchParish(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
   const all = [...pages, ...records]
   const matches = all.slice(0, limit)
@@ -107,6 +108,27 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
       if (!previous || document.activeElement !== previous) trigger.current?.focus()
     }
   }, [open])
+  useEffect(() => {
+    // A soft keyboard can shrink the visual viewport without affecting vh.
+    const viewport = window.visualViewport
+    const node = dialog.current
+    if (!open || !node || !viewport) return
+    const fit = () => {
+      node.style.setProperty('--search-height', viewport.height + 'px')
+      node.style.setProperty('--search-offset', viewport.offsetTop + 'px')
+      node.toggleAttribute('data-compact', viewport.height < 480)
+    }
+    fit()
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    return () => {
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+    }
+  }, [open])
+  useEffect(() => {
+    if (open) dialog.current?.querySelector('.workspace-search-results')?.scrollTo(0, 0)
+  }, [open, query])
   function choose(path: string) {
     if (!onNavigate(path)) return
     navigating.current = true

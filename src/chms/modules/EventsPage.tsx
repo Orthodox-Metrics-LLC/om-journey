@@ -2,6 +2,7 @@ import { lazy, useEffect, useState } from 'react'
 import { formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { EventCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
+import { EventBreadcrumb } from '../member/EventBreadcrumb'
 import { can, DEMO_NOW, type ChmsRow } from '../core'
 import { Button, DownloadButton, go, Link, Notice, PageHeader, Panel, StatusBadge, usd } from '../ui'
 import EventCalendar, { defaultCalendar } from './EventCalendar'
@@ -118,7 +119,7 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
       onRegister={() => go(walkIn ? arrivalUrl : url + '/register')} />
   </>
   return <>
-    <PageHeader title={event.title} breadcrumb={<Link href="/events">← Parish calendar</Link>}
+    <PageHeader title={event.title} breadcrumb={<EventBreadcrumb eventId={event.id}/>}
       subtitle={`${parishTime(event.start)} – ${parishTime(event.end)} · ${room?.name ?? 'Parish venue'}`}
       context={<span>Demo clock · {state.settings.timezone.replaceAll('_', ' ')}</span>}
       secondaryActions={event.status === 'published' && <EventCalendarDownload eventId={event.id} />}

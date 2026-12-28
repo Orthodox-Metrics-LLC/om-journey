@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { Button, go, Link, Notice, Panel, StatusBadge } from '../ui'
@@ -8,6 +8,9 @@ import { assignmentPath, comingSunday } from '../home/day'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine, memberInbox, weekendEvents } from './member-week'
+import { MemberEventLink, useEventReturn } from './EventBreadcrumb'
+import { requestUpdates } from './updates'
+import { RequestUpdates } from './RequestUpdates'
 import './member.css'
 import './weekend.css'
 
@@ -22,7 +25,9 @@ export const memberSections = [
 ]
 export function MemberHeader({ section }: { section: string }) {
   const { state, context } = useChms()
-  const {person} = portalSummary(state, context)
+  const summary = portalSummary(state, context)
+  const {person} = summary
+  const updateCount = requestUpdates(state,context,summary).length + summary.requests.filter(request => request.canReply).length
   const unread = memberInbox(state, context).filter(row => !row.read).length
   const current = memberSections.find(item => item.key === section) ?? memberSections[0]
   return <>
@@ -37,10 +42,13 @@ export function MemberHeader({ section }: { section: string }) {
       <h1>{current.title}</h1>
       <Link href="/my-parish"><ChmsIcon name="prev"/> My parish</Link>
     </header>}
+    {updateCount > 0 && <span id="member-request-count" className="omj-sr-only">{updateCount === 1 ? 'One request has an update' : updateCount + ' requests have updates'}</span>}
     <nav className="member-links" aria-label="My parish">
       {memberSections.map(item => <a key={item.key} href={item.path} aria-current={current.key === item.key ? 'page' : undefined}
+        aria-describedby={item.key === 'requests' && updateCount ? 'member-request-count' : undefined}
         onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); go(item.path) } }}>
         <ChmsIcon name={item.icon}/>{item.label}
+        {item.key === 'requests' && updateCount > 0 && <b className="member-request-count" aria-hidden="true">{updateCount > 99 ? '99+' : updateCount}</b>}
         {item.key === 'inbox' && unread > 0 && <b aria-label={unread + ' unread'}>{unread}</b>}
       </a>)}
     </nav>
@@ -59,7 +67,7 @@ export function Invitation({row, event, inSchedule}: {row: ChmsRow; event: ChmsR
       decline(false)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save this response.') }
   }
-  return <article className="member-duty">
+  return <article className="member-duty" data-decision-open={declining || !!error}>
     {inSchedule ? <div className="weekend-invitation">
       <h3>{row.status === 'pending' ? 'Can you serve?' : row.status === 'accepted' ? 'Your next service' : 'Your assignment'}</h3>
       <Link href={assignmentPath(row)}>{row.roleLabel}<ChmsIcon name="next"/></Link>
@@ -83,24 +91,26 @@ export function Invitation({row, event, inSchedule}: {row: ChmsRow; event: ChmsR
   </article>
 }
 
-export function MemberEvent({event, detail, children}: {event: ChmsRow; detail?: string; children?: React.ReactNode}) {
+export function MemberEvent({event, detail, children, query, mine}: {
+  event:ChmsRow; detail?:string; children?:React.ReactNode; query?:string; mine?:boolean
+}) {
   const {state} = useChms()
   const zone = state.settings.timezone
   const {first, last} = eventSpan(event, zone)
   const time = clockText(event.start, zone) + ' – ' + (last === first ? '' : dayText(last,{month:'short',day:'numeric'})+' ') + clockText(event.end, zone)
   return <div className="member-event">
-    <Link href={'/events/' + event.id + '/overview'} className="member-summary">
+    <MemberEventLink className="member-summary" eventId={event.id} query={query} mine={mine}>
       <span className="member-day">{dayText(first, {month:'short'})}<b>{Number(first.slice(-2))}</b></span>
       <div><strong>{event.title}</strong><small>{dayText(first, {weekday:'short'})} · {time}</small>
         {detail && <small className="member-detail">{detail}</small>}
       </div><ChmsIcon name="next"/>
-    </Link>
+    </MemberEventLink>
     {children}
   </div>
 }
 
 export function MemberHome() {
-  const {state, context, busy, refresh} = useChms()
+  const {state, context, busy, error, refresh} = useChms()
   const summary = portalSummary(state, context)
   const inbox = memberInbox(state, context)
   const duties = currentDuties(summary, state.collections.events, state.settings.timezone)
@@ -110,26 +120,47 @@ export function MemberHome() {
   const sunday = comingSunday()
   const saturday = shiftDay(sunday,-1)
   const {all,featured} = weekendEvents(summary.upcoming,zone,[saturday,sunday],showing.map(({row}) => row))
-  const [expanded,expand] = useState(false)
+  const origin = useEventReturn()
+  const [expanded,expand] = useState(origin?.expanded ?? false)
   const weekend = expanded ? all : featured
   const later = summary.upcoming.filter(event => !all.includes(event))
   const matches = (event: ChmsRow, row: ChmsRow) => row.eventId === event.id && eventSpan(event,zone).first === row.date
   const otherDuties = showing.filter(({row}) => !weekend.some(event => matches(event,row)))
   const hasBooking = (event: ChmsRow) => summary.registrations.some(r => r.eventId === event.id && r.status === 'confirmed')
+  const replies = requestUpdates(state,context,summary)
   const updates = inbox.filter(item => !item.personal)
   const questions = summary.requests.filter(request => request.canReply).length
   const privateCount = inbox.filter(item => item.personal && !item.read).length
   const [updated, setUpdated] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const reload = async () => {
+  const hidden = useRef(document.visibilityState === 'hidden')
+  const loading = useRef(false)
+  const reload = useCallback(async (manual:boolean) => {
+    if (busy || loading.current) return
+    if (!manual && (error || document.querySelector('dialog[open],.member-area [data-decision-open=true],.member-area form'))) return
+    loading.current = true
     setRefreshing(true); setUpdated(false)
-    try { await refresh(); setUpdated(true) }
+    // Publish only through the shared provider. Its revision and request
+    // sequence checks protect newer commands and errors from delayed reads.
+    try { await refresh(); if (manual) setUpdated(true) }
     catch { /* The shared notice contains the API error. */ }
-    finally { setRefreshing(false) }
-  }
+    finally { loading.current = false; setRefreshing(false) }
+  }, [busy,error,refresh])
+  useEffect(() => {
+    function resume() {
+      if (document.visibilityState === 'hidden') hidden.current = true
+      else if (document.visibilityState === 'visible' && hidden.current) {
+        hidden.current = false
+        void reload(false)
+      }
+    }
+    document.addEventListener('visibilitychange',resume)
+    return () => document.removeEventListener('visibilitychange',resume)
+  }, [reload])
   return <>
     <div className="member-columns">
       <div>
+        <RequestUpdates updates={replies} compact/>
         {questions > 0 && <Link className="member-summary member-help member-question-callout" href="/my-parish/requests">
           <span className="member-emblem"><ChmsIcon name="forms"/></span>
           <div><strong>{questions === 1 ? 'The parish has a question' : questions + ' questions from the parish'}</strong>
@@ -141,11 +172,11 @@ export function MemberHome() {
             const date = eventSpan(event,zone).first
             const service = showing.filter(({row}) => matches(event,row))
             return <div key={event.id} className="weekend-event">
-              <Link href={'/events/' + event.id + '/overview'} className="member-summary">
+              <MemberEventLink className="member-summary" eventId={event.id} expanded={expanded}>
                 <span className="member-day">{dayText(date, {weekday:'short'})}<b>{Number(date.slice(-2))}</b></span>
                 <div><strong>{event.title}</strong>{hasBooking(event) && <small>Family registration confirmed</small>}</div>
                 <time dateTime={event.start}>{clockText(event.start,zone)}</time><ChmsIcon name="next"/>
-              </Link>
+              </MemberEventLink>
               {service.map(({row}) => <Invitation key={row.id} row={row} event={event} inSchedule/>)}
             </div>
           })}
@@ -183,6 +214,6 @@ export function MemberHome() {
       </Panel>
     </div>
     <div className="member-refresh"><span role="status">{updated && 'Your parish information is up to date.'}</span>
-      <Button disabled={busy} busy={refreshing} tone="quiet" onClick={() => void reload()}>Refresh my parish</Button></div>
+      <Button disabled={busy} busy={refreshing} tone="quiet" onClick={() => void reload(true)}>Refresh my parish</Button></div>
   </>
 }

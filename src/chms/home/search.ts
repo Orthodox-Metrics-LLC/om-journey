@@ -1,9 +1,63 @@
 import { can, type ChmsContext, type ChmsState } from '../core'
 import { familySearch } from '../family/welcome'
-import { eventSpan } from '../modules/event-calendar'
-import { isOffice, personLabel, shortDate } from './day'
+import { checkInOpen, eventSpan } from '../modules/event-calendar'
+import { isOffice, personLabel, shortDate, upcomingEvents } from './day'
 
 type Result = { label: string; group: string; path: string; symbol: string; terms?: string }
+
+export function openDesks(state: ChmsState, context: ChmsContext, day = '') {
+  if (state.tenantId !== context.tenantId || !can(context, 'events.manage')) return []
+  return upcomingEvents(state).filter(event => {
+    if (event.tenantId !== context.tenantId || !checkInOpen(event)) return false
+    if (!day) return true
+    const { first, last } = eventSpan(event, state.settings.timezone)
+    return day >= first && day <= last
+  })
+}
+
+const services = 'baptism christening wedding marriage blessing memorial pastoral clergy appointment catechumen certificate'
+const gifts = 'gifts donations donate offerings contributions'
+const aliases: Record<string, string> = {
+  '/remembrance': 'om cemetery memorials graves',
+  '/my-parish/requests/service': services,
+  '/my-parish/giving': gifts,
+  '/ministries': 'assignments shifts rota schedule volunteers',
+}
+
+const words = (value: string) => familySearch(value.replace(/[-‐‑–]/gu, ' ')).split(' ')
+
+export function matchesWorkspace(item: { path: string; label: string; group: string; terms?: string }, query: string) {
+  const phrase = familySearch(item.label + ' ' + item.group)
+  const extra = (item.terms ?? aliases[item.path] ?? '').split(' ')
+  return words(query).every(word => phrase.includes(word) || extra.some(term => term.startsWith(word)))
+}
+
+// Offer direct actions only while searching. No applicant, donor, or private
+// request data is indexed to provide these shortcuts.
+export function workspaceActions(state: ChmsState, context: ChmsContext, query: string): Result[] {
+  if (state.tenantId !== context.tenantId || familySearch(query).length < 2 || context.role === 'parishioner') return []
+  const actions: Result[] = []
+  // A title-only search should still open the event details, not its desk.
+  if (can(context, 'events.manage') && words(query).some(word => /^(?:che|att|arr)/.test(word))) {
+    const desks = openDesks(state, context)
+    const terms = 'checkin attendance arrivals'
+    for (const event of desks) actions.push({
+      path: '/events/' + event.id + '/check-in', label: 'Check in · ' + event.title,
+      group: 'Open now', symbol: 'people', terms,
+    })
+    if (!desks.length) actions.push({ path: '/events', label: 'Check in', group: 'Find an event', symbol: 'calendar', terms })
+  }
+  if (can(context, 'worship.read')) actions.push({
+    path: '/orthodox/submit', label: 'Request a service', group: 'Baptism, marriage & blessings', symbol: 'cross', terms: services,
+  })
+  if (can(context, 'giving.manage')) {
+    actions.push({ path: '/stewardship/give', label: 'Record a gift', group: 'Stewardship', symbol: 'giving', terms: gifts })
+    actions.push({ path: '/stewardship/deposits', label: 'Deposits', group: 'Stewardship', symbol: 'giving', terms: 'batch reconcile cash' })
+  } else if (can(context, 'giving.read')) {
+    actions.push({ path: '/stewardship/giving', label: 'Find a gift', group: 'Stewardship', symbol: 'giving', terms: gifts })
+  }
+  return actions.filter(item => matchesWorkspace(item, query))
+}
 export function searchRank(label: string, normalized: string) {
   const name = familySearch(label)
   return name === normalized ? 0 : name.startsWith(normalized) ? 1 : 2

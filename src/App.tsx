@@ -423,7 +423,10 @@ function Shell({ path }: { path: string }) {
   const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1023px)')
-    const change = () => setIsCompact(media.matches)
+    const change = () => {
+      setIsCompact(media.matches)
+      if (!media.matches) setMobileOpen(false)
+    }
     media.addEventListener('change', change)
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Tab' && mobileOpen && media.matches && !document.querySelector('dialog[open]')) {

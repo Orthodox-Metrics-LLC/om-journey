@@ -1,11 +1,12 @@
-import { useState } from 'react'
 import { useChms } from '../api'
 import { can, DEMO_DATE, DEMO_NOW, usd } from '../core'
 import { exactSum } from '../management-report'
 import { Button, Link, Panel, go } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
-import { checkInOpen, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
+import { dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { assignmentPath, comingSunday, sundayBriefing, isOffice, parishEventTime, parishTasks, shortDate, upcomingEvents, type Category } from './day'
+import { openDesks } from './search'
+import { parishScope, useParishReturn } from './useParishReturn'
 import ParishLandscape from './ParishLandscape'
 
 function SundayBriefing() {
@@ -35,18 +36,18 @@ function SundayBriefing() {
   </section>
 }
 
-function Attention() {
+type HomeView = Pick<ReturnType<typeof useParishReturn>, 'view' | 'update'>
+
+function Attention({ view: { active, expanded }, update }: HomeView) {
   const { state, context } = useChms()
   const tasks = parishTasks(state, context)
   const categories: Category[] = ['Requests', 'Team']
   if (isOffice(context)) categories.push('Welcome')
-  const [active, setActive] = useState<Category | null>(null)
-  const [expanded, setExpanded] = useState(false)
   const selection = active || tasks.find(task => task.urgent)?.category || categories.find(category => tasks.some(task => task.category === category)) || categories[0]
   const visible = tasks.filter(task => task.category === selection)
   return <Panel title="Needs your attention" className="parish-attention">
     <div className="parish-tabs" role="group" aria-label="Work to review">
-      {categories.map(category => <button key={category} type="button" aria-pressed={selection === category} onClick={() => { setActive(category); setExpanded(false) }}>
+      {categories.map(category => <button key={category} type="button" aria-pressed={selection === category} onClick={() => update({ active: category, expanded: false })}>
         {category} <span>{tasks.filter(row => row.category === category).length}</span>
       </button>)}
     </div>
@@ -58,25 +59,24 @@ function Attention() {
       </Link>)}
     {selection === 'Team' && !!visible.length && <div className="parish-foot"><span>Next seven days</span><Link href="/ministries">Full schedule</Link></div>}
     {!visible.length && <div className="parish-quiet">
-      <ChmsIcon name="check"/><strong>{selection === 'Welcome' ? 'No open family follow-ups' : selection === 'Requests' ? 'You’re caught up on requests' : 'No open shifts to review'}</strong>
+      <ChmsIcon name="check"/><strong>{selection === 'Welcome' ? 'No open family follow-ups' : selection === 'Requests' ? 'No pending parish requests' : 'No open shifts to review'}</strong>
       {selection === 'Welcome' && <Link href="/people/welcome">Welcome a family</Link>}
     </div>}
     {(visible.length > 5 || selection === 'Welcome') && <div className="parish-foot">
-      {visible.length > 5 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : 'View all ' + visible.length + ' ' + selection.toLowerCase() + (selection === 'Requests' ? '' : ' tasks')}</button>}
+      {visible.length > 5 && <button type="button" aria-expanded={expanded} onClick={() => update({ expanded: !expanded })}>{expanded ? 'Show fewer' : 'View all ' + visible.length + ' ' + selection.toLowerCase() + (selection === 'Requests' ? '' : ' tasks')}</button>}
       {selection === 'Welcome' && <Link href="/people/follow-ups">All follow-ups</Link>}
     </div>}
   </Panel>
 }
 
-function Agenda() {
-  const { state, context } = useChms()
+function Agenda({ view: { chosen }, update }: HomeView) {
+  const { state } = useChms()
   const timezone = state.settings.timezone
-  const [chosen, choose] = useState('')
+  const choose = (day: string) => update({ chosen: day })
   const events = upcomingEvents(state).map(event => ({ event, ...eventSpan(event, timezone) }))
   const dates = Array.from({ length: 7 }, (_, i) => shiftDay(DEMO_DATE, i))
   const onDay = (date: string) => events.filter(row => date >= row.first && date <= row.last)
   const display = chosen ? onDay(chosen) : events
-  const desks = can(context, 'events.manage') ? display.filter(({event}) => checkInOpen(event)) : []
   return <Panel title="Coming up" className="parish-agenda" action={<Link href="/events">Calendar <ChmsIcon name="arrow"/></Link>}>
     <div className="parish-days" role="group" aria-label="Filter upcoming events by parish date">
       {dates.map(date => {
@@ -87,9 +87,6 @@ function Agenda() {
         </button>
       })}
     </div>
-    {desks.map(({event}) => <Link className="parish-live" key={event.id} href={'/events/' + event.id + '/check-in'}>
-      <ChmsIcon name="people"/><span>Check in · {event.title}</span><ChmsIcon name="arrow"/>
-    </Link>)}
     <div aria-live="polite">
       {chosen && <div className="parish-foot"><strong>{shortDate(chosen)}</strong><button type="button" onClick={() => choose('')}>Show upcoming</button></div>}
       {display.slice(0, chosen ? display.length : 4).map(({event, first}) => <Link key={event.id} href={'/events/' + event.id} className="chms-list-row parish-event">
@@ -102,27 +99,56 @@ function Agenda() {
   </Panel>
 }
 
+function DailyAction() {
+  const { context } = useChms()
+  const action = can(context, 'people.manage') ? ['Welcome a family', '/people/welcome', 'plus']
+    : can(context, 'giving.manage') ? ['Open deposits', '/stewardship/deposits', 'giving']
+    : can(context, 'operations.manage') ? ['Maintenance tasks', '/maintenance', 'forms']
+    : can(context, 'operations.assigned') ? ['Assigned work', '/overview', 'forms']
+    : can(context, 'ministries.manage') ? ['Service schedule', '/ministries', 'ministries']
+    : can(context, 'finance.summary') ? ['Finance summary', '/stewardship/finance', 'giving']
+    : null
+  if (!action) return null
+  const [label, path, icon] = action
+  return <Button className="parish-primary" data-parish-action="daily" aria-label={path === '/people/welcome' ? 'Register a parish family' : undefined}
+    icon={<ChmsIcon name={icon}/>} onClick={() => go(path)}>{label}</Button>
+}
+
 export default function ParishHome() {
+  const { context } = useChms()
+  return <ParishDay key={parishScope(context)}/>
+}
+
+function ParishDay() {
   const { state, context } = useChms()
+  const { root, view, update } = useParishReturn(context)
+  const desks = openDesks(state, context, view.chosen)
   const c = state.collections
   const name = c.people.find(person => person.id === context.personId)?.firstName
   const hour = Number(new Intl.DateTimeFormat('en-US', {timeZone: state.settings.timezone, hour: 'numeric', hourCycle: 'h23'}).format(new Date(DEMO_NOW)))
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   const net = exactSum(c.financialEntries.filter(row => row.status === 'posted').map(row => row.direction === 'expense' ? -row.amountCents : row.amountCents))
-  return <div className="parish-home">
+  return <div className="parish-home" ref={root}>
     <header className="parish-hero">
       <ParishLandscape/>
       <div className="parish-hello">
         <div className="parish-date"><ChmsIcon name="sunrise"/>{dayText(DEMO_DATE, {dateStyle:'full'})}</div>
         <h1>{greeting}{name && ', ' + name}</h1>
         <div className="parish-actions">
-          {can(context, 'people.manage') && <Button className="parish-primary" aria-label="Register a parish family" icon={<ChmsIcon name="plus"/>} onClick={() => go('/people/welcome')}>Welcome a family</Button>}
-          <Button className="parish-secondary" icon={<ChmsIcon name="book"/>} tone="secondary" onClick={() => go('/parish/sunday')}>Prepare for Sunday</Button>
+          <DailyAction/>
+          <Button className="parish-secondary" data-parish-action="sunday" icon={<ChmsIcon name="book"/>} tone="secondary" onClick={() => go('/parish/sunday')}>Prepare for Sunday</Button>
         </div>
       </div>
     </header>
-    <SundayBriefing/>
-    <div className="chms-dashboard-grid"><Attention/><Agenda/></div>
+    <div className="parish-day-links">
+      {desks.length > 0 && <div className="parish-desks">
+        {desks.map(event => <Link className="parish-live" key={event.id} href={'/events/' + event.id + '/check-in'}>
+          <ChmsIcon name="people"/><span>Check in · {event.title}</span><ChmsIcon name="arrow"/>
+        </Link>)}
+      </div>}
+      <SundayBriefing/>
+    </div>
+    <div className="chms-dashboard-grid"><Attention view={view} update={update}/><Agenda view={view} update={update}/></div>
     <section className="parish-shortcuts" aria-label="Parish shortcuts">
       {isOffice(context) && <Link href="/remembrance"><div className="parish-symbol is-candle"><ChmsIcon name="candle"/></div><span><strong>Remembrance</strong><small>Memorials & grave locations</small></span><ChmsIcon name="next"/></Link>}
       {can(context, 'people.read') && <Link href="/people"><div className="parish-symbol is-family"><ChmsIcon name="people"/></div><span><strong>{c.people.length} parishioners</strong><small>{c.households.length} households</small></span><ChmsIcon name="next"/></Link>}

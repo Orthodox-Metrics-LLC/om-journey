@@ -5,6 +5,7 @@ import { can, type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel, PersonName, StatusBadge } from '../ui'
 import { workflowAnswer, workflowAssigneeRoles, workflowCanManage, workflowStaffAccess, type WorkflowField } from '../modules/workflows'
 import { useIntake } from './actions'
+import ReadRequestUpdates from '../member/ReadRequestUpdates'
 import { careField, privateIntake } from './privacy'
 import { handoffFor, independentReview, label, nextAction, open, ownRequest, relatedRecords, roleLabel, terminal } from './requests'
 
@@ -100,11 +101,12 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const [related, link] = useState('')
   const [created, setCreated] = useState('')
   const heading = useRef<HTMLElement>(null)
+  const reply = useRef<HTMLDivElement>(null)
   const actions = useRef<HTMLDivElement>(null)
   const activity = useRef<HTMLDivElement>(null)
   const assignmentSection = useRef<HTMLDivElement>(null)
   function jumpToStep() {
-    const target = terminal(record) || !manager ? activity.current :
+    const target = record.reviewDecision === 'answer' ? reply.current : terminal(record) || !manager ? activity.current :
       independent && review && assign ? assignmentSection.current : actions.current
     target?.focus({ preventScroll:true })
     target?.scrollIntoView({ block:'start' })
@@ -158,8 +160,12 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
           : <strong>{nextAction(context,record)}</strong>}</div>
       </div>
       {requester && <div className="iq-linked"><Link href="/my-parish/requests">My parish requests →</Link></div>}
-      {record.reviewDecision && <div className="iq-result" data-private={privateIntake(record)}><strong>{record.reviewDecision === 'answer' ? 'Parish office reply' : record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
+      {record.reviewDecision && <div className="iq-result iq-target" tabIndex={-1} ref={reply} data-private={privateIntake(record)}><strong>{record.reviewDecision === 'answer' ? 'Parish office reply' : record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
         <p>{record.reviewReason}</p></div>}
+      {requester && <ReadRequestUpdates record={record} jump={() => {
+        activity.current?.focus({preventScroll:true})
+        activity.current?.scrollIntoView({block:'start'})
+      }}/>}
       {record.relatedRecordId && <div className="iq-row iq-linked">
         <span>Linked record · <strong>{record.relatedRecordId}</strong></span>
         {family && can(context, 'people.directory') ? <Link href={'/people/' + encodeURIComponent(record.relatedRecordId)}>Open family profile</Link> :

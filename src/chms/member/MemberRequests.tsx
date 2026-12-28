@@ -8,6 +8,8 @@ import { formatParishDate } from '../../domain/dates'
 import MemberForms from './MemberForms'
 import { privateIntake } from '../intake/privacy'
 import { dateForForm, dateForService } from './request-history'
+import { requestUpdates } from './updates'
+import { RequestUpdates } from './RequestUpdates'
 import './requests.css'
 import { dayText } from '../modules/event-calendar'
 import { human } from '../home/day'
@@ -155,6 +157,7 @@ export default function MemberRequests({path}:{path:string}) {
         <Notice>Choose an available request from All requests.</Notice>}
   </>
   return <>
+    <RequestUpdates updates={requestUpdates(state,context,summary)}/>
     <div className="member-options">
       {[['service','cross','Request a service','Memorials, blessings and appointments'],['contact','message','Contact the parish','Ask the office a question'],['forms','forms','Parish forms','Choose a form for your family']].filter(([key]) => key !== 'service' || serviceAllowed).map(([key,icon,title,hint]) =>
         <Link key={key} className="member-summary member-help" href={'/my-parish/requests/'+key}><span className="member-emblem"><ChmsIcon name={icon}/></span>

@@ -4,7 +4,11 @@ Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional paris
 
 ## On the home screen
 
+When a service is in progress, office staff can open check-in directly on Parish home. Try searching for “check in,” “baptism” or “deposit” with Ctrl+K or Command+K. Available actions depend on your role. From the task list, open a longer queue or a day’s agenda, open an item and use Back to return to it.
+
 On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
+
+In My Parish, a new office reply links directly to its request. The reply itself stays inside the request. Choose **Mark updates read** when you have seen the changes. Bookings are ordered by event time. **View my booking** opens the selected party and Back returns to the filtered event list.
 
 In My Parish, **This weekend** shows public Saturday and Sunday events in parish time. On busy weekends it highlights worship and your personal commitments. Expand the list to see every public event. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
 

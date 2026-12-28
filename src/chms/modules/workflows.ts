@@ -191,6 +191,24 @@ function projectSubmission(row: ChmsRow, staff: boolean): ChmsRow {
   return result
 }
 function ownProjection(state: ChmsState, context: ChmsContext, row: ChmsRow) { const actor = rows(state, 'people', context).find(person => person.id === context.personId), person = rows(state, 'people', context).find(person => person.id === row.personId); return row.requesterPersonId === context.personId && row.requesterActorId === context.actorId && actor?.householdId === context.householdId && person?.householdId === row.householdId && (person?.id === context.personId || person?.householdId === context.householdId) }
+// Each requester-visible history entry generates one personal notice. Match
+// in creation order (the demo clock can give multiple entries the same time).
+// Only expose a signal, never a staff identity or the text in a role notice.
+function requesterUpdates(run: ChmsRow, context: ChmsContext) {
+  const updates = new Set<ChmsRow>()
+  if (run.requesterActorId !== context.actorId || run.requesterPersonId !== context.personId) return updates
+  const timeline = (run.history ?? []).filter((item:ChmsRow) => item.visibility === 'requester')
+  const notices = (run.notifications ?? []).filter((item:ChmsRow) =>
+    !item.recipientRole && item.recipientPersonId === context.personId)
+  if (timeline.length !== notices.length) return updates
+  notices.forEach((notice:ChmsRow, index:number) => {
+    const entry = timeline[index]
+    if (entry.at === notice.at && entry.event === notice.event && entry.actorId && entry.actorId !== context.actorId &&
+      ['note_added','review_approved','review_rejected','completed'].includes(entry.event)) updates.add(notice)
+  })
+  return updates
+}
+
 function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
   const actor = rows(state, 'people', context).find(row => row.id === context.personId)
   if (context.tenantId !== state.tenantId || !can(context, 'portal.self') || !actor || actor.householdId !== context.householdId) return { forms: [], submissions: [], workflowRuns: [] }
@@ -236,10 +254,12 @@ function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
       notes: record.careRestricted ? 'Private details withheld.' : entry.notes, visibility: entry.visibility,
       ...(staff ? { actorId: entry.actorId, actorRole: entry.actorRole } : {}),
     }))
+    const updates = requesterUpdates(row, context)
     result.notifications = (row.notifications ?? []).filter((entry: ChmsRow) =>
       entry.recipientPersonId === context.personId || staff && entry.recipientRole === context.role)
       .map((entry: ChmsRow) => ({ id:entry.id, at:entry.at, event:entry.event,
         message: privateIntake(record) ? privateUpdate : entry.message,
+        ...(updates.has(entry) ? { requesterUpdate:true } : {}),
         read: (entry.readByActorIds ?? []).includes(context.actorId) }))
     return [result]
   })
