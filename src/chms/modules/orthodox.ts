@@ -66,7 +66,7 @@ function validateMemorial(state: ChmsState, context: ChmsContext, applicant: Chm
   if (memorialOnDate(rows(state, 'worshipRequests', context), departed.id, date, requestId)) fail('A memorial already exists for this person and date. Open the existing request.', 409)
   return departed.id
 }
-function namesList(value: unknown): string[] {
+export function memorialNames(value: unknown): string[] {
   const input = typeof value === 'string' ? value.split(/[,;\n]/).filter(name => name.trim()) : value ?? []
   if (!Array.isArray(input) || input.length > 50 || input.some(name => typeof name !== 'string')) fail('Use at most 50 names as text or a text array.')
   return [...new Set(input.map(name => text(name, 'Name', true, 120)))]
@@ -183,7 +183,7 @@ export const orthodoxModule: DomainModule = {
       if (['deceased', 'transferred'].includes(person.status)) fail('Requests require a living parish-connected applicant. Enter memorial names separately.')
       const requestedDate = businessDate(payload.requestedDate, 'Requested date')
       if (requestedDate < DEMO_DATE) fail('Requested date cannot precede the demo business date.')
-      const names = namesList(payload.names), notes = text(payload.notes, 'Applicant notes', false, 2000)
+      const names = memorialNames(payload.names), notes = text(payload.notes, 'Applicant notes', false, 2000)
       if (payload.type === 'memorial' && names.length === 0) fail('Provide at least one memorial name.')
       if ('departedPersonId' in payload && payload.type !== 'memorial') fail('A departed profile can only be linked to a memorial.')
       const memorial = 'departedPersonId' in payload

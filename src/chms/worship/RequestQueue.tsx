@@ -6,6 +6,7 @@ import { Button, DataTable, DownloadButton, Field, go, nameOf, PersonName, Statu
 import { dayText, matchesSearch } from '../modules/event-calendar'
 import { exportRequests, REQUEST_STATUSES, REQUEST_TYPES } from '../modules/orthodox'
 import { human } from '../home/day'
+import { serviceIcon } from './service-icons'
 import './requests.css'
 
 const groups = [
@@ -106,7 +107,7 @@ export function RequestQueue({ active, office }:{active:boolean; office:boolean}
         return <button key={row.id} className="worship-item" data-request={row.id} type="button" onClick={() => opening(row.id)}
           aria-label={[human(row.type), people.get(row.personId) || 'Parish applicant',
             date(row.scheduleDate || row.requestedDate), human(row.status), note, row.id].filter(Boolean).join(', ')}>
-          <span className="worship-symbol" data-kind={row.type}><ChmsIcon name={row.type === 'memorial' ? 'candle' : row.type === 'house_blessing' ? 'home' : row.type === 'certificate' ? 'forms' : 'cross'}/></span>
+          <span className="worship-symbol" data-kind={row.type}><ChmsIcon name={serviceIcon(row.type)}/></span>
           <span className="worship-person"><strong>{human(row.type)}</strong>
             <small>{people.get(row.personId) || 'Parish applicant'}</small>
             {note && <b>{note}</b>}

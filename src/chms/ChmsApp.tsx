@@ -55,6 +55,11 @@ export function chmsNavAllowed(path: string, context: ReturnType<typeof useChms>
 export function operationsAllowed(role: ChmsRole) { return !['parishioner', 'ministry_leader'].includes(role) }
 export function ChmsIcon({ name }: { name: string }) {
   const icons: Record<string, string> = {
+    blessing: 'M2 11 12 3l10 8M5 9v12h14V9M12 9v9m-3-6h6',
+    rings: 'M15 13a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM22 13a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM12 2v2m-5-1 1 1m9-1-1 1',
+    font: 'M12 2c-1 2-3 4-3 5a3 3 0 0 0 6 0c0-1-2-3-3-5ZM3 12h18M5 12c0 7 14 7 14 0M12 17v4m-5 0h10',
+    conversation: 'M7 18H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 4v-4ZM12 7v8m-3-5h6',
+    seal: 'M18 10V3H4v17h7M8 7h6m-6 4h3M20 15a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM14 18l-1 4 3.5-1.5L20 22l-1-4',
     candle: 'M8 11h8v9H8zM5 21h14M12 9c-4 0-3-4 0-7 1 3 5 7 0 7ZM8 14h3v2a1 1 0 0 0 2 0v-3h3',
     sunrise: 'M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 4v3M4 8l2 2m12 0 2-2',
     plus: 'M12 4v16M4 12h16',

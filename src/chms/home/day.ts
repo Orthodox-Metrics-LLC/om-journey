@@ -1,4 +1,5 @@
 import { can, DEMO_DATE, DEMO_NOW, ROLE_LABELS, type ChmsContext, type ChmsRole, type ChmsRow, type ChmsState } from '../core'
+import { serviceIcon } from '../worship/service-icons'
 import { workflowCanManage } from '../modules/workflows'
 import { dateInTimeZone } from '../../domain/dates'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
@@ -59,7 +60,7 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
         : row.status === 'approved' && clergy ? 'Schedule'
         : row.status === 'scheduled' && row.scheduleDate && row.scheduleDate <= DEMO_DATE && clergy ? 'Follow up' : ''
       if (action) tasks.push({
-        href: '/orthodox/' + row.id, icon: 'cross', category: 'Requests', title: human(row.type), action, urgent:action === 'Review reply',
+        href: '/orthodox/' + row.id, icon: serviceIcon(row.type), category: 'Requests', title: human(row.type), action, urgent:action === 'Review reply',
         date: row.scheduleDate || row.requestedDate, detail: people.get(row.personId) || 'Faith & worship',
       })
     }

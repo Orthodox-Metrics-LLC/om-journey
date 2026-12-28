@@ -37,7 +37,7 @@ try {
   await open('/parish')
   await chooseRole('parishioner')
   await open('/my-parish/requests/service')
-  await page.getByLabel(/^Request type/).selectOption('memorial')
+  await button('Memorial').click()
   await page.getByLabel(/^Preferred date/).fill('2026-11-22')
   await page.getByLabel(/^Names to remember/).fill('Irene')
   await button('Review request').click()

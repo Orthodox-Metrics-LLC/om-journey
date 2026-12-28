@@ -12,6 +12,12 @@ In My Parish, a new office reply links directly to its request. The reply itself
 
 In My Parish, **This weekend** shows public Saturday and Sunday events in parish time. On busy weekends it highlights worship and your personal commitments. Expand the list to see every public event. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
 
+## Ask the parish for a service
+
+In My Parish, choose **Requests** and **Request a service**. Each choice explains the next step. **Memorial** offers the next two Sundays as suggestions, or you can enter another preferred day. An existing family request for that date is linked for review. The office must confirm service dates.
+
+The review shows the names as they will be recorded. If two people share the same name, provide enough of each name to distinguish them. The submitted request opens directly so you can check its status. Changing the service clears the details only after you confirm.
+
 ## Prepare the parish bulletin
 
 In **Prepare for Sunday**, select **Prepare bulletin** as the secretary, priest or administrator. The handout covers Sunday through Saturday in parish time. A new bulletin in Communications also links here.
