@@ -42,8 +42,8 @@ export default function SundayVisits({day}:{day:string}) {
           recheck()
         }}>Preview {selected.length} {selected.length === 1 ? 'stop' : 'stops'}</Button>}
       </>}
-    {preview.length > 0 && <VisitSheet entries={reviewed.map(stop => ({...stop,dates:[]}))}
+    {preview.length > 0 && <VisitSheet day={day} entries={reviewed.map(stop => ({...stop,dates:[]}))}
       refreshing={!entries || !!changed} error={changed ? 'The visit list changed. Close this sheet and review the confirmed stops again.' : error}
-      retry={reload} onClose={() => show([])}/>}
+      recheck={recheck} onClose={() => show([])}/>}
   </div>
 }

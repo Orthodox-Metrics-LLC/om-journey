@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useChms } from '../api'
+import { useVisitGate } from './useVisitGate'
 import { Button, nameOf } from '../ui'
 import type { RemembranceEntry } from './HeritagePage'
 import VisitGuide, { visitStops, type VisitProgress } from './VisitGuide'
@@ -32,13 +33,14 @@ function Sheet({ entries }: { entries: RemembranceEntry[] }) {
 
 type VisitSheetProps = {
   entries: RemembranceEntry[]
+  day?: string
   refreshing: boolean
   error?: string
-  retry: () => Promise<void>
+  recheck: () => void
   onClose: () => void
 }
 
-export function VisitSheet({ entries, refreshing, error, retry, onClose }: VisitSheetProps) {
+export function VisitSheet({ entries, day, refreshing, error, recheck, onClose }: VisitSheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const [walking,walk] = useState(false)
   const [progress,update] = useState<VisitProgress>({visited:[],covered:false,overview:false})
@@ -48,6 +50,11 @@ export function VisitSheet({ entries, refreshing, error, retry, onClose }: Visit
     return graveLabel(first).localeCompare(graveLabel(second), 'en', { numeric: true })
   })
   const stops = visitStops(ordered)
+  const cover = useCallback(() => update(current => current.covered ? current : {...current,covered:true}),[])
+  const gate = useVisitGate({entries:ordered,day,blocked:refreshing || !!error,cover,recheck})
+  const problem = error || gate.issue
+  const checking = refreshing || gate.checking || !!problem
+  const resume = () => void gate.authorize(() => update(current => ({...current,covered:false})))
   useEffect(() => {
     // During refresh, missing entries are temporary. Reconcile only after a
     // successful source read, and never carry an arrival to a moved marker.
@@ -58,54 +65,49 @@ export function VisitSheet({ entries, refreshing, error, retry, onClose }: Visit
       update({ ...progress, current: undefined, overview: true, changed: true, visited })
     }
   }, [refreshing, error, progress, stops])
-  const begin = () => {
+  const begin = () => void gate.authorize(() => {
     if (!progress.current && !progress.overview) update({...progress,current:stops[0]?.key})
     walk(true)
-  }
+  })
   useEffect(() => {
     const dialog = ref.current!
     const opener = document.activeElement
     dialog.showModal()
-    const cover = () => {
-      if (document.visibilityState !== 'visible') update(previous => ({...previous,covered:true}))
-    }
-    document.addEventListener('visibilitychange',cover)
     return () => {
-      document.removeEventListener('visibilitychange',cover)
       dialog.close()
       if (opener instanceof HTMLElement) opener.focus()
     }
   }, [])
   useEffect(() => {
     const dialog = ref.current
-    if (!dialog || (walking && !refreshing)) return
+    if (!dialog || (walking && !checking)) return
     dialog.querySelector<HTMLElement>('h2, [role="status"]')?.focus({preventScroll:true})
     dialog.scrollTo(0,0)
-  }, [walking, refreshing, progress.covered, error])
+  }, [walking, checking, progress.covered, problem])
   const finish = () => {
     if (!progress.visited.length || window.confirm('Close the visit sheet and clear the visit marks on this device?')) onClose()
   }
-  const printing = !walking && !refreshing && !progress.covered
+  const printing = gate.printing && !walking && !checking && !progress.covered
   return createPortal(<>
     <dialog className="rem-preview" aria-label={walking ? 'Cemetery visit' : 'Clergy visit sheet'} ref={ref}
-      data-visit={walking} data-hidden={progress.covered || refreshing} onCancel={e => {e.preventDefault(); finish()}}>
-      {refreshing ? <div className="visit-covered">
-        <p role="status" tabIndex={-1}>{error || 'Checking the latest parish records…'}</p>
-        {error && <Button onClick={() => void retry()}>Check again</Button>}
+      data-visit={walking} data-hidden={progress.covered || checking} onCancel={e => {e.preventDefault(); finish()}}>
+      {checking ? <div className="visit-covered">
+        <p role="status" tabIndex={-1}>{problem || 'Checking the latest parish records…'}</p>
+        {problem && <Button onClick={gate.retryCheck}>Check again</Button>}
         <Button tone="quiet" onClick={finish}>Close</Button>
       </div> :
-        walking ? <VisitGuide entries={ordered} progress={progress} setProgress={update}
-          toSheet={() => {walk(false); ref.current?.scrollTo(0,0)}} finish={finish}/> :
+        walking ? <VisitGuide entries={ordered} progress={progress} setProgress={update} resume={resume}
+          toSheet={() => void gate.authorize(() => walk(false))} finish={finish}/> :
         progress.covered ? <div className="visit-covered">
           <h2 tabIndex={-1}>Visit sheet hidden</h2>
-          <Button onClick={() => update({...progress,covered:false})}>Show visit sheet</Button>
+          <Button onClick={resume}>Show visit sheet</Button>
           <Button tone="quiet" onClick={finish}>Close</Button>
         </div> : <>
           <Sheet entries={ordered}/>
           <div className="rem-print-actions">
             <Button tone="quiet" onClick={finish}>Close</Button>
             {stops.length > 0 && <Button tone="secondary" onClick={begin}>{progress.current || progress.overview ? 'Continue visit' : 'Start visit'}</Button>}
-            <Button disabled={!entries.length} onClick={() => window.print()}>Print visit sheet</Button>
+            <Button disabled={!entries.length} onClick={() => void gate.authorize('print')}>Print visit sheet</Button>
           </div>
         </>}
     </dialog>

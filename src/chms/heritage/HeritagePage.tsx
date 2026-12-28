@@ -105,6 +105,8 @@ export default function HeritagePage({ path }: { path: string }) {
   const sheet = all.filter(entry => sheetIds.includes(entry.person.id))
   // A list-only phone view has no open profile. Never print the first search hit by accident.
   const visit = sheet.length ? sheet : requested && selected ? [selected] : []
+  const reviewed = all.filter(entry => preview.includes(entry.person.id))
+  const missing = preview.length !== reviewed.length
   const clearFilters = () => { setQuery(''); setFilter('All') }
   return <div className={'rem-page' + (requested ? ' rem-open' : '')}>
     <PageHeader title="Remembrance" subtitle="Prepare a memorial with the family or gather names for a cemetery visit."
@@ -173,7 +175,8 @@ export default function HeritagePage({ path }: { path: string }) {
         : <div className="rem-empty">Choose a name to begin.</div>}
       </div>
     </div>
-    {preview.length > 0 && <VisitSheet key={role} refreshing={!entries} error={error} retry={reload}
-      entries={all.filter(entry => preview.includes(entry.person.id))} onClose={() => setPreview([])}/>}
+    {preview.length > 0 && <VisitSheet key={role} refreshing={!entries || missing}
+      error={missing ? 'The visit list changed. Close the sheet and review the names again.' : error}
+      recheck={recheck} entries={reviewed} onClose={() => setPreview([])}/>}
   </div>
 }

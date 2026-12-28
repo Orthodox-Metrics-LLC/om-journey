@@ -13,7 +13,7 @@ import { browserProjection, readCertificateStart, readReference } from './refere
 import { confirmedAdult } from '../src/chms/modules/people'
 import { inspectMerge, requireApprovedPair, requireMergeRole } from '../src/chms/modules/merge-review'
 import { hasRegisterIdentity, readRegisterPreview } from './register-preview'
-import { checkSampleBurialLink, hasHeritageIdentity, readRemembrance } from './heritage'
+import { checkSampleBurialLink, hasHeritageIdentity, readRemembrance, readVisit } from './heritage'
 
 export interface ApiOptions { storagePath?: string; modules?: DomainModule[] }
 function validateStoredState(state: ChmsState): void {
@@ -195,6 +195,9 @@ export function createChmsService(options: ApiOptions = {}) {
         if (context.role !== 'priest') throw new ChmsError(403, 'Only the priest can review references in this demonstration parish.')
         const selection = {id:request.headers['x-om-reference'], requestId:request.headers['x-om-request'], personId:request.headers['x-om-person']}
         return respond(response, 200, readRegisterPreview(await project(context, clergy), context, selection))
+      }
+      if (request.method === 'GET' && pathname === '/api/chms/remembrance/visit') {
+        return respond(response, 200, readVisit(await project(context, clergy), context, request.headers['x-om-visit']))
       }
       if (request.method === 'GET' && pathname === '/api/chms/remembrance') {
         const view = await project(context, context.role === 'priest' ? clergy : people)

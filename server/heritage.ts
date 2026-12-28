@@ -1,5 +1,7 @@
 import { can, ChmsError, DEMO_DATE, DEMO_TENANT, type ChmsContext, type ChmsRow, type ChmsState } from '../src/chms/core'
 import { type RemembranceSource, type RegisterReview, type RemembranceSources, civilDate } from '../src/chms/heritage/remembrance'
+import { distinctSources, memorialSubject, scheduledVisits } from '../src/chms/heritage/scheduled-visits'
+import { changedVisit, visitItem } from '../src/chms/heritage/visit-review'
 import { sectionFor, sampleSections, type Section } from './cemetery-plan'
 
 // Field names follow OM Cemetery's tenant-people projection and OM Records'
@@ -117,6 +119,39 @@ export function readRemembrance(view: ChmsState, context: ChmsContext, source = 
       }
     })
   return { demo: true, entries, revision: view.revision }
+}
+
+// Rebuild the exact selection from a fresh role projection, never from
+// browser-supplied names, dates of repose, record data or locations.
+export function readVisit(view:ChmsState, context:ChmsContext, header:unknown, source = sample) {
+  const current = readRemembrance(view,context,source)
+  let selection
+  try { selection = typeof header === 'string' && JSON.parse(header) }
+  catch { throw new ChmsError(400,'Select names for the visit again.') }
+  const {people,day,revision} = selection || {}
+  if (!selection || Object.keys(selection).some(key => !['revision','people','day'].includes(key)) ||
+      !Array.isArray(people) || !people.length || !people.every(id => typeof id === 'string' && !!id) ||
+      new Set(people).size !== people.length || !Number.isSafeInteger(revision) || revision < 0 ||
+      day !== undefined && (typeof day !== 'string' || civilDate(day).getUTCDay() !== 0)) {
+    throw new ChmsError(400,'Select names for the visit again.')
+  }
+  if (current.revision !== revision) throw new ChmsError(409,changedVisit)
+  const sources = distinctSources(current.entries)
+  const departed = new Map(view.collections.people.filter(row => row.status === 'deceased' && row.tenantId === context.tenantId)
+    .map(row => [row.id,row]))
+  const subject = memorialSubject(view,context)
+  const stops = day ? scheduledVisits(view,context,day,current.entries).stops : undefined
+  const items = people.map(id => {
+    const person = departed.get(id)
+    const source = sources.get(id)
+    const stop = stops?.find(item => item.person.id === id)
+    if (!person || !source || (day && !stop)) throw new ChmsError(409,changedVisit)
+    const requests = stop?.requests ?? view.collections.worshipRequests.filter(row =>
+      row.status === 'scheduled' && row.departedPersonId === id && subject(row)?.id === id)
+    if (requests.some(row => !row.approvedBy)) throw new ChmsError(409,changedVisit)
+    return visitItem({person,source,requests})
+  })
+  return {tenantId:context.tenantId,role:context.role,actorId:context.actorId,day,revision,items}
 }
 
 // The generic reference editor also accepts opaque IDs. A known sample

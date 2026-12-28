@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { captureVisitPrint } from './visit-print.mjs'
 
 const runtime = await mkdtemp(join(tmpdir(), 'journey-memorial-'))
 process.env.OM_CHMS_STORAGE_PATH = join(runtime, 'state.json')
@@ -88,13 +89,11 @@ try {
   await posted('orthodox.linkReference','Link for clergy')
   await button('Preview visit sheet').click()
   await button('Print visit sheet').waitFor()
-  await page.emulateMedia({media:'print'})
-  const sheet = await page.locator('body').innerText()
+  const sheet = await captureVisitPrint(page)
   assert.equal((sheet.match(/Confirmed memorial · November 22/g) ?? []).length,1)
   assert.match(sheet,/St. George/)
   assert.match(sheet,/OM Records · Reposed August 12/)
   assert.doesNotMatch(sheet,/Private clergy review|Internal schedule check|spelling|please use|FICTIONAL-OMR/)
-  await page.emulateMedia({media:'screen'})
   await button('Close').click()
   await page.setViewportSize({width:360,height:780})
   await open('/parish/sunday/2026-11-22')

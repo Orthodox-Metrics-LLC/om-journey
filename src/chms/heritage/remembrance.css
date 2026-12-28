@@ -121,8 +121,10 @@
   .rem-submit button { width: 100%; }
 }
 @media print {
+  .rem-page, .rem-preview { display: none !important; }
   body:has(> .rem-print-only) { min-height: 0 !important; }
   body:has(> .rem-print-only) > :not(.rem-print-only) { display: none !important; }
   body > .rem-print-only { display: block !important; color: #182331; background: #fff; }
   .rem-print-only .rem-paper { padding: 0; }
+  .rem-print-only:empty::before { content: "Return to Journey and choose Print visit sheet to check current services and grave locations."; }
 }

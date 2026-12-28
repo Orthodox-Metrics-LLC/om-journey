@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { captureVisitPrint } from './visit-print.mjs'
 
 const runtime = await mkdtemp(join(tmpdir(), 'journey-remembrance-'))
 process.env.OM_CHMS_STORAGE_PATH = join(runtime, 'state.json')
@@ -96,13 +97,11 @@ try {
   await page.getByRole('checkbox', { name: /Add Anna/ }).check()
   await button('Visit sheet (2)').click()
   await button('Print visit sheet').waitFor()
-  await page.emulateMedia({ media: 'print' })
-  const sheet = await page.locator('body').innerText()
+  const sheet = await captureVisitPrint(page)
   assert.match(sheet, /Confirmed memorial · November 8/)
   assert.match(sheet, /OM Records · Reposed October 2/)
   assert.ok(sheet.includes('Holy Cross') && sheet.indexOf('Holy Cross') < sheet.indexOf('St. George'))
   assert.doesNotMatch(sheet, /Sensitive test note|example.invalid|FICTIONAL-OMR|Review register|Find a name/)
-  await page.emulateMedia({ media: 'screen' })
   const writes = []
   const commands = req => { if (req.method() === 'POST') writes.push(req.url()) }
   page.on('request',commands)
@@ -184,13 +183,17 @@ try {
   await button('Resume visit').waitFor()
   // The same plot label can point at corrected marker geometry after a
   // Cemetery review. A visit at the old location does not count there.
-  await page.route('**/api/chms/remembrance', async handler => {
+  // Use the same corrected fixture on return, recheck and final
+  // authorization. A disagreement between those reads must stop the visit.
+  const updated = async handler => {
     const response = await handler.fetch()
     const data = await response.json()
-    const plan = data.entries.find(entry => entry.personId === 'p086').grave.plan
+    const plan = (data.entries || data.items).find(entry => entry.personId === 'p086').grave.plan
     plan.outlines[plan.focus].x += 5
     await handler.fulfill({response,json:data})
-  }, {times:1})
+  }
+  await page.route('**/api/chms/remembrance',updated,{times:2})
+  await page.route('**/api/chms/remembrance/visit',updated,{times:1})
   const loaded = page.waitForResponse(res => res.url().endsWith('/api/chms/remembrance'))
   await visibility('visible')
   await loaded
@@ -247,11 +250,9 @@ try {
   await button('Preview visit sheet').click()
   await button('Print visit sheet').waitFor()
   assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth))
-  await page.emulateMedia({ media: 'print' })
-  const single = await page.locator('body').innerText()
+  const single = await captureVisitPrint(page)
   assert.match(single, /Anna Field086/)
   assert.doesNotMatch(single, /OM Records|Nicholas|Irene|example.invalid|FICTIONAL-OMR/)
-  await page.emulateMedia({ media: 'screen' })
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   await chooseRole('parishioner')

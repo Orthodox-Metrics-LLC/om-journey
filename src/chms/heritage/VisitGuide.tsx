@@ -32,6 +32,7 @@ type Props = {
   entries:RemembranceEntry[]
   progress:VisitProgress
   setProgress:(next:VisitProgress)=>void
+  resume:()=>void
   toSheet:()=>void
   finish:()=>void
 }
@@ -44,7 +45,7 @@ function Lantern() {
   </svg>
 }
 
-export default function VisitGuide({entries,progress,setProgress,toSheet,finish}:Props) {
+export default function VisitGuide({entries,progress,setProgress,resume,toSheet,finish}:Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const stops = visitStops(entries)
   const unplaced = entries.length - stops.length
@@ -66,7 +67,7 @@ export default function VisitGuide({entries,progress,setProgress,toSheet,finish}
   if (progress.covered) return <div className="visit-covered">
     <Lantern/><h2 ref={heading} tabIndex={-1}>Visit paused</h2>
     <p>Names and locations are hidden.</p>
-    <Button onClick={() => setProgress({...progress,covered:false})}>Resume visit</Button>
+    <Button onClick={resume}>Resume visit</Button>
     <Button tone="quiet" onClick={finish}>Close visit</Button>
   </div>
   return <div className="visit-guide">
