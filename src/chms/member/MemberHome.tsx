@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
-import { Button, go, Link, Notice, Panel, StatusBadge } from '../ui'
+import { Button, Link, Notice, Panel, StatusBadge } from '../ui'
 import { can, DEMO_DATE, type ChmsRow } from '../core'
 import ParishLandscape from '../home/ParishLandscape'
 import { comingSunday } from '../home/day'
@@ -10,7 +10,7 @@ import './serving.css'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
 import { bookingState, currentDuties, dutyLine, memberInbox, weekendEvents } from './member-week'
-import { MemberEventLink, useEventReturn } from './EventBreadcrumb'
+import { MemberEventLink, MemberNavigationLink, useEventReturn } from './EventBreadcrumb'
 import { requestUpdates } from './updates'
 import { RequestUpdates } from './RequestUpdates'
 import './member.css'
@@ -35,17 +35,16 @@ export function MemberHeader({ section, title }: { section: string; title?:strin
       </div>
     </header> : <header className="member-heading">
       <h1>{title || current?.title || "My parish"}</h1>
-      <Link href="/my-parish"><ChmsIcon name="prev"/> My parish</Link>
+      <MemberNavigationLink href="/my-parish"><ChmsIcon name="prev"/> My parish</MemberNavigationLink>
     </header>}
     {updateCount > 0 && <span id="member-request-count" className="omj-sr-only">{updateCount === 1 ? 'One request has an update' : updateCount + ' requests have updates'}</span>}
     <nav className="member-links" aria-label="My parish">
-      {memberSections.map(item => <a key={item.key} href={item.path} aria-current={current?.key === item.key ? 'page' : undefined}
-        aria-describedby={item.key === 'requests' && updateCount ? 'member-request-count' : undefined}
-        onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); go(item.path) } }}>
+      {memberSections.map(item => <MemberNavigationLink key={item.key} href={item.path} aria-current={current?.key === item.key ? 'page' : undefined}
+        aria-describedby={item.key === 'requests' && updateCount ? 'member-request-count' : undefined}>
         <ChmsIcon name={item.icon}/>{item.label}
         {item.key === 'requests' && updateCount > 0 && <b className="member-request-count" aria-hidden="true">{updateCount > 99 ? '99+' : updateCount}</b>}
         {item.key === 'inbox' && unread > 0 && <b aria-label={unread + ' unread'}>{unread}</b>}
-      </a>)}
+      </MemberNavigationLink>)}
     </nav>
   </>
 }
@@ -116,10 +115,10 @@ export function MemberEvent({event, detail, children, query, mine}: {
   </div>
 }
 
-export function SundayPlanLink() {
-  return <Link className="member-plan-sunday" href="/my-parish/events/sunday">
+export function SundayPlanLink(position:{query?:string;mine?:boolean;expanded?:boolean}) {
+  return <MemberNavigationLink position={position} className="member-plan-sunday" href="/my-parish/events/sunday">
     <ChmsIcon name="sunrise"/><span>Sunday plan</span><small>Times & rooms</small><ChmsIcon name="next"/>
-  </Link>
+  </MemberNavigationLink>
 }
 
 export function MemberHome() {
@@ -206,7 +205,7 @@ export function MemberHome() {
           {all.length > featured.length && <Button tone="quiet" aria-expanded={expanded} onClick={() => expand(!expanded)}>
             {expanded ? 'Show weekend highlights' : 'View all ' + all.length + ' weekend events'}
           </Button>}
-          <SundayPlanLink/>
+          <SundayPlanLink expanded={expanded}/>
           <div className="member-cal-foot"><small>{dayText(saturday,{month:'short',day:'numeric'})}–{saturday.slice(0,7) === sunday.slice(0,7) ? Number(sunday.slice(-2)) : dayText(sunday,{month:'short',day:'numeric'})} · Parish time</small><Link href="/my-parish/serve">All duties</Link></div>
         </Panel>}
         {otherDuties.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}

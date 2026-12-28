@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { requestMember } from './member-scope'
 import ReferenceDesk from '../heritage/ReferenceDesk'
@@ -10,7 +10,9 @@ import { MemberResource } from '../member/MemberResource'
 import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
-import { calendarRows, CALENDAR_DISCLAIMER, COUNCIL_POSITIONS, exportCalendar, exportCouncil, REQUEST_TYPES } from './orthodox'
+import { COUNCIL_POSITIONS, exportCouncil, REQUEST_TYPES } from './orthodox'
+
+const ChurchDates = lazy(() => import('../worship/ChurchDates'))
 
 const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase())
 const choices = (values: readonly string[]) => values.map(value => ({ value, label: label(value) }))
@@ -53,7 +55,6 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const { state, context, busy, command } = useChms()
   const clergy = context.role === 'priest'
   const queue = ['priest', 'administrator', 'secretary'].includes(context.role) && can(context, 'worship.read')
-  const settingsEditor = ['priest', 'administrator'].includes(context.role)
   const current = path.split('/').filter(Boolean)[1] ?? ''
   const view = current === 'settings' ? 'calendar' : ['references','council','calendar','submit','notifications'].includes(current) ? current : 'requests'
   const selectedId = view === 'requests' && current !== 'requests' ? current : ''
@@ -93,11 +94,14 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const sections = [
     {id:'requests', title:queue ? 'Requests' : 'My requests'},
     {id:'references', title:'OM Records'},
-    {id:'calendar', title:'Calendar & settings'},
+    {id:'calendar', title:'Church dates'},
     {id:'council', title:'Parish council'},
     {id:'notifications', title:unreadNotices ? 'Notices ('+unreadNotices+')' : 'Notices'},
   ]
   if (!can(context, 'worship.read')) return <Notice tone="warning">Faith & Worship is unavailable for this role.</Notice>
+  if (context.role === 'parishioner' && view === 'calendar') return <MemberResource title="Church dates">
+    <ChurchDates/>
+  </MemberResource>
   if (context.role === 'parishioner' && view === 'references') return <MemberResource title="Family records">
     <div className="worship-desk">
       <ReferenceDesk key={profileId ?? 'all'} profileId={profileId}/>
@@ -183,26 +187,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
 
     {view === 'references' && <ReferenceDesk key={profileId ?? 'all'} profileId={profileId}/>}
 
-    {view === 'calendar' && <>
-      <Panel title={`${state.settings.calendar === 'old' ? 'Old' : 'New'} calendar — sample administrative fixtures`} action={<DownloadButton filename={`orthodox-sample-calendar-${state.settings.calendar}.csv`} content={() => exportCalendar(state.settings.calendar)}>Export labeled sample calendar</DownloadButton>}>
-        <Notice tone="warning" title="Not an authoritative liturgical calendar">{CALENDAR_DISCLAIMER}</Notice>
-        <p className="chms-inline-note"><strong>Administrative jurisdiction label:</strong> {state.settings.jurisdiction}</p>
-        <DataTable rows={calendarRows(state.settings.calendar)} columns={[
-          { key: 'title', label: 'Sample item' },
-          { key: 'kind', label: 'Kind', render: row => label(row.kind) },
-          { key: 'start', label: 'Sample civil start', render: row => dateLabel(row.start) },
-          { key: 'end', label: 'Sample civil end', render: row => dateLabel(row.end) },
-          { key: 'names', label: 'Sample name-day names' },
-        ]} />
-      </Panel>
-      {settingsEditor ? <Panel title="Save administrative settings">
-        <p className="chms-intro">Choose the sample fixture convention and maintain the local jurisdiction label. This does not establish canonical affiliation or verify liturgical dates.</p>
-        <ActionForm key={`settings-${state.revision}`} action="orthodox.saveSettings" initialValues={{ calendar: state.settings.calendar, jurisdiction: state.settings.jurisdiction }} fields={[
-          { key: 'calendar', label: 'Calendar convention', required: true, options: [{ value: 'new', label: 'New calendar — sample fixture set' }, { value: 'old', label: 'Old calendar — sample fixture set' }] },
-          { key: 'jurisdiction', label: 'Administrative jurisdiction label', required: true, help: 'A local label only; not a canonical affiliation or jurisdiction transfer.' },
-        ]} submitLabel="Save calendar and jurisdiction label" />
-      </Panel> : <Notice>Calendar settings are read-only for this role. The priest or parish administrator can change the administrative convention and label.</Notice>}
-    </>}
+    {view === 'calendar' && <ChurchDates/>}
 
     {view === 'council' && <>
       <Panel title="Parish council terms" action={<DownloadButton filename={`orthodox-council-${DEMO_DATE}.csv`} content={() => exportCouncil(council)}>Export permitted council roster</DownloadButton>}>

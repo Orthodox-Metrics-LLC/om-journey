@@ -375,7 +375,12 @@ export const orthodoxModule: DomainModule = {
     } },
     'orthodox.saveSettings': { capability: 'worship.read', run(state, context, payload) {
       scope(state, context, 'worship.read'); if (!['priest', 'administrator'].includes(context.role)) fail('Only the priest or parish administrator may save administrative calendar settings.', 403)
-      keys(payload, ['calendar', 'jurisdiction'])
+      keys(payload, ['calendar', 'jurisdiction', 'expected'])
+      // Check just these two settings so unrelated parish work cannot invalidate a draft.
+      if ('expected' in payload && (payload.expected?.calendar !== state.settings.calendar ||
+        payload.expected?.jurisdiction !== state.settings.jurisdiction)) {
+        fail('Calendar settings changed while you were editing. Review the current parish settings before saving.', 409)
+      }
       if (!['new', 'old'].includes(payload.calendar)) fail('Choose the New or Old calendar convention.')
       const jurisdiction = text(payload.jurisdiction, 'Administrative jurisdiction label', true, 200)
       state.settings.calendar = payload.calendar; state.settings.jurisdiction = jurisdiction

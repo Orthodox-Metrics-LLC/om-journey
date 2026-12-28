@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import { MemberEventLink, useEventReturn } from '../member/EventBreadcrumb'
 import type { ChmsRow } from '../core'
 import { useChms } from '../api'
 import { can, DEMO_NOW } from '../core'
@@ -85,20 +86,23 @@ function NowAtParish({event,location}:{event:ChmsRow;location:string}) {
   </article>
 }
 
-function AgendaRow({ event, location }: { event: ChmsRow; location: string }) {
+function AgendaRow({ event, location, expanded }: { event: ChmsRow; location: string; expanded: boolean }) {
   const { state, context } = useChms()
   const zone = state.settings.timezone
   const manager = can(context, 'events.manage')
   const ongoing = underway(event)
   const sameDate = dateInTimeZone(event.start, zone) === dateInTimeZone(event.end, zone)
   const self = !manager && state.collections.registrations.find(r => r.eventId === event.id && r.status !== 'cancelled')
+  const openEvent = (part:'title'|'open', children:React.ReactNode) => context.role === 'parishioner'
+    ? <MemberEventLink eventId={event.id} agenda={part} expanded={expanded} className={'ev-' + part}>{children}</MemberEventLink>
+    : <Link className={'ev-' + part} href={`/events/${event.id}`}>{children}</Link>
   return <article className="ev-row" data-live={ongoing} data-kind={event.type}>
     <div className="ev-hours">
       <time dateTime={event.start}>{clockText(event.start, zone)}</time>
       <time dateTime={event.end}>{!sameDate && dayText(dateInTimeZone(event.end, zone), { month: 'short', day: 'numeric' }) + ' '}{clockText(event.end, zone)}</time>
     </div>
     <div className="ev-row-main">
-      <Link className="ev-title" href={`/events/${event.id}`}>{event.title}</Link>
+      {openEvent('title',event.title)}
       <span>{location} · {event.type === 'liturgical' ? 'Liturgical' : 'Community'}{event.visibility === 'private' && ' · Private'}{event.recurrence?.frequency === 'weekly' && ' · Weekly'}</span>
     </div>
     <div className="ev-row-meta">
@@ -107,14 +111,15 @@ function AgendaRow({ event, location }: { event: ChmsRow; location: string }) {
       {ongoing && <strong>In progress</strong>}
     </div>
     {manager && checkInOpen(event) ? <Button className="ev-live-button" onClick={() => go(`/events/${event.id}/check-in`)}>Open check-in</Button> :
-      <Link className="ev-open" href={`/events/${event.id}`}><span className="omj-sr-only">Open {event.title}</span><span aria-hidden="true">›</span></Link>}
+      openEvent('open',<><span className="omj-sr-only">Open {event.title}</span><span aria-hidden="true">›</span></>)}
   </article>
 }
 
 export default function EventCalendar({ filters, onChange }: { filters: CalendarFilters; onChange: (filters: CalendarFilters) => void }) {
   const { state, context } = useChms()
   const [exporting,showExport] = useState(false)
-  const [advanced,expand] = useState(false)
+  const origin = useEventReturn()
+  const [advanced,expand] = useState(!!origin?.agenda && !!origin.expanded)
   const filterId = useId()
   const manager = can(context, 'events.manage')
   const { day, view, query, period, type } = filters
@@ -195,7 +200,7 @@ export default function EventCalendar({ filters, onChange }: { filters: Calendar
       </div>
       {[...groups].map(([date, rows]) => <section key={date} className="ev-group">
         <h3><time dateTime={date}>{date === defaults.day && 'Today · '}{describeDay(date)}{view === 'all' && ', ' + date.slice(0, 4)}</time></h3>
-        {rows.map(({ event, location }) => <AgendaRow key={event.id} event={event} location={location} />)}
+        {rows.map(({ event, location }) => <AgendaRow key={event.id} event={event} location={location} expanded={advanced} />)}
       </section>)}
       {!results.length && <div className="chms-empty-state">
         <strong>{filtered ? 'No matching events here' : 'No events on this schedule'}</strong>

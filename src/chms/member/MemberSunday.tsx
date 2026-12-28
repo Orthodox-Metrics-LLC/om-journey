@@ -6,7 +6,7 @@ import { clockText, dayText } from '../modules/event-calendar'
 import { portalSummary } from '../modules/portal'
 import { referenceChannel } from '../reference-channel'
 import { Button, Link, Notice } from '../ui'
-import { MemberEventLink, useEventReturn } from './EventBreadcrumb'
+import { MemberEventLink, MemberNavigationLink, useEventReturn } from './EventBreadcrumb'
 import { between, sundayItinerary } from './sunday'
 import './sunday.css'
 
@@ -111,7 +111,7 @@ function Itinerary() {
       <div className="sunday-reminders">
         {invitations.length > 0 && <p>{invitations.length === 1 ? 'One service invitation needs your reply.' :
           invitations.length + ' service invitations need your reply.'}</p>}
-        <Link href="/my-parish/events"><span>Bookings & calendar</span><ChmsIcon name="next"/></Link>
+        <MemberNavigationLink href="/my-parish/events"><span>Bookings & calendar</span><ChmsIcon name="next"/></MemberNavigationLink>
         <Link href="/my-parish/serve"><span>My volunteer duties</span><ChmsIcon name="next"/></Link>
       </div>
     </div>

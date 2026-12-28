@@ -1,8 +1,9 @@
 import { lazy, useEffect, useState } from 'react'
-import { formatParishDate } from '../../domain/dates'
+import { assertBusinessDate, formatParishDate } from '../../domain/dates'
 import { useChms } from '../api'
 import { EventCalendarDownload } from '../calendar-export/PersonalCalendarDownload'
 import { EventBreadcrumb } from '../member/EventBreadcrumb'
+import FamilyEvent from '../member/FamilyEvent'
 import { can, DEMO_NOW, type ChmsRow } from '../core'
 import { Button, DownloadButton, go, Link, Notice, PageHeader, Panel, StatusBadge, usd } from '../ui'
 import EventCalendar, { defaultCalendar } from './EventCalendar'
@@ -99,7 +100,9 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
     ...(accepts ? [{ id: 'register', label: 'Register' }] : []),
     ...(desk ? [{ id: 'check-in', label: 'Check-in' }] : []),
   ]
-  const page = section && sections.some(s => s.id === section) ? section : !manager && accepts ? 'register' : 'overview'
+  const family = context.role === 'parishioner'
+  const page = section && sections.some(s => s.id === section) ? section : !manager && !family && accepts ? 'register' : 'overview'
+  const familyOverview = family && page === 'overview'
   const registering = accepts && page === 'register'
   const separateDesk = page === 'check-in' || walkIn && (section === 'arrival' || section === 'welcome')
   const draft = useEventRegistration(manager ? '' : context.personId, event.id, accepts && !separateDesk)
@@ -123,18 +126,18 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
       onRegister={() => go(walkIn ? arrivalUrl : url + '/register')} />
   </>
   return <>
-    <PageHeader title={event.title} className={registering ? 'ev-register-head' : undefined} breadcrumb={<EventBreadcrumb eventId={event.id}/>}
-      subtitle={`${parishTime(event.start)} – ${parishTime(event.end)} · ${room?.name ?? 'Parish venue'}`}
-      context={<span>Demo clock · {state.settings.timezone.replaceAll('_', ' ')}</span>}
-      secondaryActions={!registering && event.status === 'published' && <EventCalendarDownload eventId={event.id} />}
+    <PageHeader title={event.title} className={registering ? 'ev-register-head' : familyOverview ? 'ev-family-heading' : undefined} breadcrumb={<EventBreadcrumb eventId={event.id}/>}
+      subtitle={familyOverview ? undefined : `${parishTime(event.start)} – ${parishTime(event.end)} · ${room?.name ?? 'Parish venue'}`}
+      context={!familyOverview && <span>Demo clock · {state.settings.timezone.replaceAll('_', ' ')}</span>}
+      secondaryActions={!registering && !familyOverview && event.status === 'published' && <EventCalendarDownload eventId={event.id} />}
       primaryAction={desk && page !== 'check-in' ? <Button onClick={() => go(`${url}/check-in`)}>Open check-in</Button> :
-        accepts && page !== 'register' && page !== 'check-in' ? <Button onClick={() => go(`${url}/register`)}>Register attendees</Button> : undefined} />
+        accepts && !familyOverview && page !== 'register' && page !== 'check-in' ? <Button onClick={() => go(`${url}/register`)}>Register attendees</Button> : undefined} />
     {section && page !== section && <Notice tone="warning">This view is unavailable for your role or the current event time.</Notice>}
     {registering ? <div className="ev-register-band">
       <strong>{event.waitlisted || event.occupied >= event.capacity ? 'Waitlist open' : 'Registration open'}</strong>
       <span>{event.type === 'liturgical' ? 'Liturgical' : 'Community'} · {event.visibility === 'private' ? 'Private' : 'Public'}</span>
       <small>{event.occupied} of {event.capacity} seats filled · {event.waitlisted} waitlisted{manager && ' · ' + event.checkedIn + ' checked in'}</small>
-    </div> : <div className="ev-banner">
+    </div> : familyOverview ? <FamilyEvent event={event} venue={room?.name ?? 'Parish venue'} accepts={accepts} /> : <div className="ev-banner">
       <div><span>{event.type === 'liturgical' ? 'Liturgical' : 'Community'} · {event.visibility === 'private' ? 'Private' : 'Public'}</span>
         <strong>{!open ? 'Event ended' : event.status === 'draft' ? 'Draft for review' : event.waitlisted || event.occupied >= event.capacity ? 'Waitlist open' : 'Registration open'}</strong>
       </div>
@@ -154,7 +157,7 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
       <span>Registration in progress</span>
       <Link href={url + '/register'}>Return to your group →</Link>
     </div>}
-    {page === 'overview' && <EventOverview event={event} showDesk={desk} open={open} />}
+    {page === 'overview' && !family && <EventOverview event={event} showDesk={desk} open={open} />}
     {page === 'prepare' && manager && <EventPreparation event={event} />}
     {page === 'invite' && manager && open && <EventInvitations event={event} />}
     {registering && <>
@@ -167,17 +170,27 @@ function EventDetails({ event, section }: { event: ChmsRow; section?: string }) 
   </>
 }
 
+// Only a civil date can travel from the planning calendar. Never borrow an
+// event title or assert an association with an unverified church date.
+function DatedEvent({path, day}:{path:string; day:string}) {
+  try { assertBusinessDate(day) }
+  catch { return <Notice tone="warning">Choose a valid event date. <Link href="/events">Return to calendar</Link></Notice> }
+  if (path !== '/events/new/'+day) return <Notice tone="warning">Check this date link. <Link href="/events">Return to calendar</Link></Notice>
+  return <NewEvent key={day} day={day}/>
+}
+
 export default function EventsPage({ path = '/events' }: { path?: string }) {
   const { state, context } = useChms()
   const [filters, setFilters] = useState(() => defaultCalendar(state.settings.timezone))
   const [, id, section] = path.split('/').filter(Boolean)
   const event = state.collections.events.find(e => e.id === id)
   return <div className="ev-page">
-    {id === 'new' && can(context, 'events.manage') ? <NewEvent day={filters.day} /> :
+    {id === 'new' && can(context, 'events.manage') ?
+      section ? <DatedEvent path={path} day={section}/> : <NewEvent day={filters.day}/> :
       event ? <EventDetails key={context.actorId + ':' + event.id} event={event} section={section} /> :
         <>
           {id && <Notice tone="warning">That event is unavailable for your parish role or invitation.</Notice>}
-          <EventCalendar filters={filters} onChange={setFilters} />
+          <EventCalendar key={id} filters={filters} onChange={setFilters} />
         </>}
   </div>
 }

@@ -72,7 +72,7 @@ export default function MemberCalendar() {
   const services = scheduledServices(summary)
   const duties = currentDuties(summary, state.collections.events, state.settings.timezone, true)
     .filter(({row}) => row.status === 'accepted' || personalCoverUpdate(row))
-  const [query, search] = useState(() => origin && summary.upcoming.some(row => row.id === origin.eventId) ? origin.query ?? '' : '')
+  const [query, search] = useState(() => origin && (!origin.eventId || summary.upcoming.some(row => row.id === origin.eventId)) ? origin.query ?? '' : '')
   const [id, select] = useState('')
   const [mine,setMine] = useState(origin?.mine ?? false)
   const upcoming = summary.upcoming
@@ -144,7 +144,7 @@ export default function MemberCalendar() {
         input?.focus({preventScroll:true})
         input?.scrollIntoView({block:'center'})
       }}>Find events</Button>}>
-        <SundayPlanLink/>
+        <SundayPlanLink query={query} mine={mine}/>
         {!!services.length && <section className="mr-services" aria-label="Private family services">
           <h3>Family services</h3>
           <small>Private to your family here. These dates stay out of calendar downloads.</small>
