@@ -54,7 +54,7 @@ try {
   await page.setViewportSize({width:360,height:780})
   await page.getByRole('link',{name:/The parish has a question/}).click()
   const details = page.locator('details').filter({hasText:question})
-  await details.locator('summary').click()
+  await details.locator(':scope > summary').click()
   assert.doesNotMatch(await page.locator('body').innerText(),/Internal schedule check|St. George|Row 5|Plot 9/)
   await page.getByLabel(/^Your reply/).fill('Yes, please use Irene.')
   const result = await posted('orthodox.replyRequest','Submit reply')
@@ -122,7 +122,8 @@ try {
   assert.equal(await button('Review cemetery visits').count(),0)
   assert.doesNotMatch(await page.locator('body').innerText(),/Irene Iris|St. George|Plot 9/)
   await open('/my-parish/requests')
-  await details.locator('summary').click()
+  // A scheduled request may also contain an Earlier updates disclosure.
+  await details.locator(':scope > summary').click()
   assert.match(await details.innerText(),/Scheduled for Nov 22/)
   assert.doesNotMatch(await details.innerText(),/Private clergy review|Internal schedule check|Open this request to reply|St. George|Row 5|Plot 9/)
   assert.deepEqual(errors,[])

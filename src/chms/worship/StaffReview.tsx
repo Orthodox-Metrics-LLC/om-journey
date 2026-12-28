@@ -11,7 +11,7 @@ import RequestRecords from '../heritage/RequestRecords'
 import { supportsRecords } from '../heritage/register'
 import FamilyReply from '../member/FamilyReply'
 import { serviceIcon } from './service-icons'
-import { decisionHelp, nextStep, type Decision } from './review'
+import { decisionHelp, nextStep, recipientStatus, type Decision } from './review'
 import { focusTarget, useRequestDraft } from './RequestDraft'
 import './review.css'
 
@@ -98,8 +98,9 @@ function DecisionEditor({ request, choices, compose, onSaved }:{
 export default function StaffReview({request, close, children}:{
   request:ChmsRow; close:() => void; children:ReactNode
 }) {
-  const { context } = useChms()
-  const plan = nextStep(request,context.role)
+  const { context, state } = useChms()
+  const recipient = recipientStatus(state,request)
+  const plan = nextStep(request,context.role,recipient)
   const priest = context.role === 'priest'
   const reasonId = useId()
   const work = useRef<HTMLDivElement>(null)
@@ -110,7 +111,7 @@ export default function StaffReview({request, close, children}:{
   const history = useRef<HTMLDivElement>(null)
   const compose = useRef<(() => void) | null>(null)
   if (!plan) return null
-  const hasRecords = priest && supportsRecords(request)
+  const hasRecords = priest && recipient === 'current' && supportsRecords(request)
   const memorial = request.type === 'memorial' && (request.departedPersonId ||
     ['submitted','triaged','information_requested','approved','scheduled'].includes(request.status))
   const conversation = !!request.correspondence?.length
@@ -156,6 +157,8 @@ export default function StaffReview({request, close, children}:{
             aria-label={request.scheduleDate ? plan.title+' · '+format(request.scheduleDate) : plan.title}>
             <strong>{plan.title}</strong>
             <p id={reasonId}>{plan.reason}</p>
+            {recipient !== 'current' && !['cancelled','rejected','completed'].includes(request.status) &&
+              <Link href={'/people/'+request.personId}>Review applicant profile</Link>}
             {plan.action && <Button onClick={review}>{plan.action} <span aria-hidden="true">↓</span></Button>}
           </div>
           <div className="wr-shortcuts" role="group" aria-label="Request sections">

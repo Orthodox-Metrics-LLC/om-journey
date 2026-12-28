@@ -13,6 +13,11 @@ export function listedMember(person?: ChmsRow, household?: ChmsRow, legacyReques
       Array.isArray(household.memberIds) && household.memberIds.includes(person.id))
 }
 
+// A new worship request or grant needs the person's current, active roster.
+export function currentRosterMember(person?: ChmsRow, household?: ChmsRow): boolean {
+  return household?.status === 'active' && currentPerson(person) && listedMember(person, household)
+}
+
 export function requestMember(person?: ChmsRow, household?: ChmsRow): boolean {
   return household?.status === 'active' && currentPerson(person) && listedMember(person, household, true)
 }

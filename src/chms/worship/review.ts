@@ -1,4 +1,5 @@
-import { DEMO_DATE, type ChmsRole, type ChmsRow } from '../core'
+import { currentRosterMember } from '../modules/member-scope'
+import { DEMO_DATE, type ChmsRole, type ChmsRow, type ChmsState } from '../core'
 
 export type Decision = 'triage' | 'request_information' | 'approve' | 'reject' | 'schedule' | 'complete'
 type NextStep = { title: string; reason: string; action: string; decisions: Decision[] }
@@ -9,12 +10,20 @@ export const decisionHelp: Record<Decision,string> = {
   approve: 'Add a date to confirm in one step, or leave it empty to approve without scheduling.',
   schedule: 'Use the date agreed with the family. Saving will confirm it in My Parish.',
   complete: 'Save only after the service or request has been fulfilled. This closes the request.',
-  reject: 'This closes the request. The family will see the outcome. Your reason stays private to the priest.',
+  reject: 'This closes the request. Only the outcome can appear in My Parish. Your reason stays private to the priest.',
 }
 
 // The server still validates every transition. This is staff guidance derived
 // only from the request visible to the current role.
-export function nextStep(request: ChmsRow, role: ChmsRole): NextStep | null {
+export function recipientStatus(state: ChmsState, request: ChmsRow) {
+  const local = (row: ChmsRow) => row.tenantId === state.tenantId
+  const applicant = state.collections.people.find(row => local(row) && row.id === request.personId)
+  const home = state.collections.households.find(row => local(row) && row.id === request.householdId)
+  if (!local(request) || !home || !applicant || applicant.householdId !== home.id) return 'changed'
+  return currentRosterMember(applicant, home) ? 'current' : 'inactive'
+}
+
+export function nextStep(request: ChmsRow, role: ChmsRole, recipient: ReturnType<typeof recipientStatus> = 'current'): NextStep | null {
   const priest = role === 'priest'
   if (!priest && role !== 'administrator' && role !== 'secretary') return null
   const status = request.status
@@ -24,6 +33,17 @@ export function nextStep(request: ChmsRow, role: ChmsRole): NextStep | null {
   const finished = (title:string,reason:string): NextStep => ({title,reason,action:'',decisions:[]})
   if (['approved','scheduled'].includes(status) && !request.approvedBy) {
     return finished('Check the approval','This request is missing its priest authorization. Review the history with the parish office.')
+  }
+  if (recipient !== 'current' && ['submitted','triaged','information_requested','approved','scheduled'].includes(status)) {
+    const title = 'Check the applicant’s household'
+    if (recipient === 'changed') return finished(title, 'The original household no longer matches this applicant. Review the parish profile before continuing.')
+    const reason = 'The applicant needs a current place on the active household roster to receive questions, approval or scheduling.'
+    const decisions: Decision[] = pending.filter(value => value === 'triage' || value === 'reject')
+    if (['submitted','triaged','information_requested'].includes(status))
+      return {title, reason, action:'Review office options', decisions}
+    if (status === 'approved' || !priest) return finished(title, reason)
+    return {title, reason:'The family cannot see this update in My Parish. Record completion only after the service is fulfilled.',
+      action:'Review completion', decisions:['complete']}
   }
   switch (status) {
     case 'submitted':

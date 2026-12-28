@@ -1,6 +1,6 @@
-import { ChmsError, type ChmsContext, type ChmsState } from '../src/chms/core'
+import { can, ChmsError, type ChmsContext, type ChmsState } from '../src/chms/core'
 import { canRequestCopy } from '../src/chms/heritage/certificate'
-import { REFERENCE_TYPES } from '../src/chms/modules/orthodox'
+import { hasAuthority, intactLink, retainedReferences } from '../src/chms/heritage/reference-grant'
 
 // Keep identifiers server-side until an authorized user requests one link.
 export function browserProjection(state: ChmsState): ChmsState {
@@ -22,10 +22,8 @@ const unavailable = () => new ChmsError(404, 'This reference is unavailable. Ref
 function authorizedReference(state: ChmsState, context: ChmsContext, key: unknown) {
   const row = typeof key === 'string' && state.collections.sacramentalReferences.find(entry => entry.id === key)
   if (!state.settings.demo || state.tenantId !== context.tenantId || !row || row.tenantId !== context.tenantId ||
-      row.status !== 'linked' || row.recordSystem !== 'OM Records' || !REFERENCE_TYPES.includes(row.type) ||
-      row.authorizedRole !== 'priest' || !row.authorizedAt || typeof row.externalId !== 'string' ||
-      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(row.externalId) ||
-      (context.role === 'priest' ? !row.authorizedBy || !row.authorizationReason : row.visibleToFamily !== true || row.requestId)) {
+      !can(context, 'worship.read') || !intactLink(row, retainedReferences(state.collections.sacramentalReferences, context.tenantId)) ||
+      (context.role === 'priest' ? !hasAuthority(row) : row.visibleToFamily !== true || 'authorizedBy' in row || 'authorizationReason' in row)) {
     throw unavailable()
   }
   return row
@@ -35,7 +33,7 @@ function authorizedReference(state: ChmsState, context: ChmsContext, key: unknow
 // reveals a register number or associates the eventual request with a link.
 export function readCertificateStart(state: ChmsState, context: ChmsContext, key: unknown) {
   const row = authorizedReference(state, context, key)
-  if (!canRequestCopy(state, context, row) || row.externalId !== row.externalRecordId) throw unavailable()
+  if (!canRequestCopy(state, context, row)) throw unavailable()
   return { demo:true, tenantId:context.tenantId, role:context.role, revision:state.revision, type:'certificate', personId:row.personId }
 }
 

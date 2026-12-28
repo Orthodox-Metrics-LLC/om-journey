@@ -13,6 +13,7 @@ function fixture(): ChmsState {
     state.collections.people.push(makeRow(`p${suffix}`, { firstName: 'Fictional', lastName: `Person ${n}`, householdId: `h${suffix}`, status: n === 17 ? 'catechumen' : 'active', birthDate: '1980-01-01' }))
   }
   state.collections.people.push(makeRow('p129', { firstName: 'Fictional', lastName: 'Household adult', householdId: 'h009', status: 'active', birthDate: '1985-01-01' }), makeRow('p249', { firstName: 'Fictional', lastName: 'Household child', householdId: 'h009', status: 'active', birthDate: '2015-01-01' }))
+  for (const home of state.collections.households) home.memberIds = state.collections.people.filter(person => person.householdId === home.id).map(person => person.id)
   return state
 }
 let sequence = 0

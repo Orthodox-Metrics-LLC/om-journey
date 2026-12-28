@@ -1,3 +1,5 @@
+import { currentRosterMember } from '../modules/member-scope'
+import { intactLink, retainedReferences } from './reference-grant'
 import { can, ChmsError, DEMO_TENANT, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 
 export type ReviewOutcome = 'reviewed' | 'follow_up'
@@ -24,8 +26,7 @@ export function recordFamily(state: ChmsState, request: ChmsRow) {
   const { people, households } = state.collections
   const home = households.find(row => row.tenantId === state.tenantId && row.id === request.householdId)
   if (request.tenantId !== state.tenantId || home?.status !== 'active' || !Array.isArray(home.memberIds)) return []
-  const members = people.filter(row => row.tenantId === state.tenantId && row.householdId === home.id &&
-    home.memberIds.includes(row.id) && ['active', 'visitor', 'catechumen', 'inactive'].includes(row.status))
+  const members = people.filter(row => currentRosterMember(row, home))
   return members.some(row => row.id === request.personId) ? members : []
 }
 
@@ -52,10 +53,7 @@ function reviewLink(state: ChmsState, { id, personId, requestId }: ReviewSelecti
   const link = links.find(row => row.id === id && row.tenantId === state.tenantId)
   if (!request || !link || !reviewableLink(link, request) || link.personId !== personId ||
       !recordFamily(state, request).some(row => row.id === personId) ||
-      typeof link.externalId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(link.externalId) ||
-      link.externalId !== link.externalRecordId || link.type !== link.recordType ||
-      links.some(other => other !== link && other.tenantId === state.tenantId &&
-        other.recordSystem === link.recordSystem && other.externalId === link.externalId)) return
+      !intactLink(link, retainedReferences(links, state.tenantId))) return
   return { request, link }
 }
 

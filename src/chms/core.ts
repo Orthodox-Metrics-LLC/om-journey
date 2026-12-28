@@ -157,12 +157,17 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const clergyReferenceIds = new Set(state.collections.sacramentalReferences.map(row => row.id))
   const result = { ...state, collections: emptyCollections(), receipts: {}, audit: state.audit.filter(row => !(context.role !== 'priest' && (row.action === 'orthodox.linkReference' || row.action === 'orthodox.revokeReference' || row.recordIds.some(id => clergyReferenceIds.has(id))))).filter(row => row.actorId === context.actorId || context.role === 'administrator' || (row.action.startsWith('people.') && can(context, 'people.read')) || (row.action.startsWith('giving.') && can(context, 'giving.read')) || (row.action.startsWith('finance.') && can(context, 'finance.read')) || (row.action.startsWith('orthodox.') && context.role === 'priest')) }
   for (const module of modules) { const projection = module.project(state, context); for (const name of module.collections) result.collections[name] = (projection[name] ?? []).filter(row => row.tenantId === context.tenantId) }
+  // A submission or reply made before a transfer can outlive the family's
+  // access to that request. Keep staff history and the stored audit intact.
+  const hiddenRequests = new Set(state.collections.worshipRequests.map(row => row.id))
+  for (const request of result.collections.worshipRequests) hiddenRequests.delete(request.id)
   const assignments = new Set(result.collections.assignments.map(row => row.id))
   const offers = new Set(result.collections.ministryApplications.map(row => row.id))
   const volunteers = new Set(result.collections.volunteers.map(row => row.id))
   const givingIds = can(context, 'giving.read') ? null :
     new Set([...result.collections.pledges, ...result.collections.recurringGifts, ...result.collections.contributions].map(row => row.id))
   result.audit = result.audit.flatMap(entry => {
+    if (entry.action.startsWith('orthodox.') && entry.recordIds.some(id => hiddenRequests.has(id))) return []
     if (givingIds && entry.action.startsWith('giving.')) {
       // Older statement activity summaries can include other donors' amounts and IDs.
       if (!can(context, 'giving.self') || !entry.recordIds.length || entry.recordIds.some(id => !givingIds.has(id))) return []

@@ -5,7 +5,7 @@ import { ChmsError, DEMO_DATE } from '../core'
 import { familyIndex, familyQuery } from '../family/welcome'
 import { human } from '../home/day'
 import { dayText } from '../modules/event-calendar'
-import { requestMember } from '../modules/member-scope'
+import { currentRosterMember } from '../modules/member-scope'
 import { memorialNames, REQUEST_TYPES } from '../modules/orthodox'
 import { Button, Field, go, Link, nameOf, Notice, Panel } from '../ui'
 import { useProtectDraft } from '../useProtectDraft'
@@ -39,10 +39,10 @@ export default function StaffRequest() {
       .map(person => {
         const home = homes.get(person.householdId)
         const name = nameOf(person), family = nameOf(home)
-        const eligible = requestMember(person,home)
+        const eligible = currentRosterMember(person,home)
         const value = {id:person.id,home:person.householdId,name,family}
         const index = familyIndex([name,person.ecclesiasticalName,person.id,person.householdId,family])
-        const label = name+' · '+family+' ('+person.id+')'+(eligible ? '' : ' · Unavailable for memorials')
+        const label = name+' · '+family+' ('+person.id+')'+(eligible ? '' : ' · Unavailable for memorials and other requests')
         return {value,index,option:{value:person.id,label,disabled:!eligible}}
       }).sort((a,b) => a.option.label.localeCompare(b.option.label))
   },[state.collections.people,state.collections.households,context.tenantId])

@@ -1,3 +1,4 @@
+import { hasAuthority, intactLink, opaqueIdentifier, retainedReferences } from '../src/chms/heritage/reference-grant'
 import { can, ChmsError, DEMO_DATE, DEMO_TENANT, type ChmsContext, type ChmsRow, type ChmsState } from '../src/chms/core'
 import { type RemembranceSource, type RegisterReview, type RemembranceSources, civilDate } from '../src/chms/heritage/remembrance'
 import { distinctSources, memorialSubject, scheduledVisits } from '../src/chms/heritage/scheduled-visits'
@@ -77,17 +78,15 @@ function placementFor(source: HeritageData, person: ChmsRow, id?: number): Pick<
     ...(check.kind === 'verified' ? { plan: check.plan } : {}) } }
 }
 
-function registerFor(source: HeritageData, person: ChmsRow, references: ChmsRow[], id?: string): RegisterReview {
-  if (!id || !only(source.links.filter(link => link.registerId === id))) return { status: 'unavailable' }
+function registerFor(source: HeritageData, person: ChmsRow, references: ReturnType<typeof retainedReferences>, id?: string): RegisterReview {
+  if (!opaqueIdentifier(id) || !only(source.links.filter(link => link.registerId === id))) return { status: 'unavailable' }
   const row = only(source.funerals.filter(item => item.id === id))
   if (!row) return { status: 'unavailable' }
   // A revocation must also suppress the review preview. A merged or reassigned
   // profile needs independent reconciliation at the source.
-  const retained = references.filter(ref => ref.recordSystem === 'OM Records' && ref.externalId === id)
-  const ref = only(retained)
-  if (retained.length && (!ref || ref.tenantId !== person.tenantId || ref.status !== 'linked' ||
-      ref.personId !== person.id || ref.type !== 'burial' || ref.authorizedRole !== 'priest' ||
-      !ref.authorizedBy || !ref.authorizedAt || !ref.authorizationReason)) return { status: 'unavailable' }
+  const ref = references.get(id)
+  if (ref === null || ref && (ref.personId !== person.id || ref.type !== 'burial' ||
+      !intactLink(ref, references) || !hasAuthority(ref))) return { status: 'unavailable' }
   try {
     if (!row.name || !row.lastname || row.deceased_date !== person.deceasedDate ||
       civilDate(row.burial_date) < civilDate(row.deceased_date) || row.burial_date > DEMO_DATE) return { status: 'conflict' }
@@ -106,6 +105,7 @@ export function readRemembrance(view: ChmsState, context: ChmsContext, source = 
       !['administrator', 'secretary', 'priest'].includes(context.role)) {
     throw new ChmsError(403, 'Remembrance is available to parish office staff and clergy.')
   }
+  const references = retainedReferences(view.collections.sacramentalReferences, context.tenantId)
   const entries = view.collections.people
     .filter(person => person.tenantId === view.tenantId && person.status === 'deceased')
     .map(person => {
@@ -114,7 +114,7 @@ export function readRemembrance(view: ChmsState, context: ChmsContext, source = 
         personId: person.id,
         ...placementFor(source, person, link?.cemeteryId),
         ...(context.role === 'priest' ? {
-          register: registerFor(source, person, view.collections.sacramentalReferences, link?.registerId),
+          register: registerFor(source, person, references, link?.registerId),
         } : {}),
       }
     })

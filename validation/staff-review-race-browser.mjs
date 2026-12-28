@@ -186,8 +186,34 @@ try {
   priest.once('dialog',dialog => dialog.accept())
   await button(priest,'Discard draft').click()
   await priestReason(priest).waitFor({state:'hidden'})
-  assert.deepEqual(errors,[])
   console.log('PASS background updates protect drafts and closed requests cannot be reopened from an unfinished review')
+
+  // The household can change without incrementing the request's history.
+  // An unanswered office question must not be posted into an unreachable inbox.
+  await open(secretary,'wr-demo-004')
+  await decision(secretary).selectOption('request_information')
+  await question(secretary).fill('Should we use the earlier spelling?')
+  await notes(secretary).fill('Retain this unsent review.')
+  const change = await secretary.request.post(base+'/api/chms/command',{
+    headers:{'X-OM-Demo-Role':'secretary'},data:{commandId:'eligibility-change',
+      action:'people.savePerson',payload:{id:'p010',status:'inactive',reason:'Testing a household change.'}},
+  })
+  assert.equal(change.status(),200,(await change.json()).error)
+  await post(secretary,saveOffice,409)
+  await secretary.locator('.wr-change').getByText(/household needs review/).waitFor()
+  assert.equal(await question(secretary).inputValue(),'Should we use the earlier spelling?')
+  assert.equal(await question(secretary).isEditable(),false)
+  assert.equal(await button(secretary,saveOffice).count(),0)
+  await secretary.getByRole('link',{name:'Review applicant profile'}).waitFor()
+  secretary.once('dialog',dialog => dialog.accept())
+  await button(secretary,'Discard draft').click()
+  assert.deepEqual(await decision(secretary).locator('option').evaluateAll(items => items.map(item => item.value)),['triage'])
+  await open(priest,'wr-demo-004')
+  assert.deepEqual(await decision(priest).locator('option').evaluateAll(items => items.map(item => item.value)),['triage','reject'])
+  assert.equal(await priest.getByLabel('Person named on the record').count(),0)
+  assert.equal((await state()).collections.worshipRequests.find(row => row.id === 'wr-demo-004').status,'submitted')
+  assert.deepEqual(errors,[])
+  console.log('PASS a recipient change blocks family questions and priest approval while preserving the unsent draft')
 } finally {
   await browser?.close()
   await server?.close()
