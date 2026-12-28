@@ -17,6 +17,9 @@
 .steward-desk .chms-section-tabs { margin:0; }
 .steward-desk .omj-tabs__panel { min-width:0; }
 .steward-desk .omj-tabs__panel > [hidden] { display:none; }
+.steward-plans > details > summary {
+  min-height:44px; padding-block:12px; cursor:pointer; color:var(--parish-link);
+}
 .cashier-buttons,.giving-period { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .giving-top { margin-bottom:16px; }
 .giving-period { gap:4px; }
