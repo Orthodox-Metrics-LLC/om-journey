@@ -117,6 +117,22 @@ export function applyCommand(source: ChmsState, modules: DomainModule[], context
       const ids = prior.result.ids?.filter(id => permitted.has(id))
       return { state: source, result: { message: 'This assignment was already saved.', record, ...(ids ? { ids } : {}) } }
     }
+    // A ministry leader may have changed since a team note or volunteer
+    // application was saved. Never replay the original private snapshot.
+    if (action.startsWith('ministries.') && prior.result.record) {
+      const owner = modules.find(module => module.collections.includes('ministries'))
+      const view = owner?.project(source, context)
+      const records = [...(view?.ministries ?? []), ...(view?.volunteers ?? []), ...(view?.ministryApplications ?? [])]
+      const record = records.find(row => row.id === prior.result.record!.id)
+      if (!record) throw new ChmsError(403, 'This ministry record is no longer available.')
+      const allowed = new Set([...records, ...(view?.assignments ?? [])].map(row => row.id))
+      const ids = prior.result.ids?.filter(id => allowed.has(id))
+      const openingId = prior.result.openingId
+      if (openingId && !record.openings?.some((row: { id:string }) => row.id === openingId)) {
+        throw new ChmsError(403, 'This opening is no longer available.')
+      }
+      return { state: source, result: { message:prior.result.message, record, ...(ids ? { ids } : {}), ...(openingId ? { openingId } : {}) } }
+    }
     return { state: source, result: structuredClone(prior.result) }
   }
   const state = structuredClone(source)
@@ -136,7 +152,16 @@ export function projectState(state: ChmsState, modules: DomainModule[], context:
   const result = { ...state, collections: emptyCollections(), receipts: {}, audit: state.audit.filter(row => !(context.role !== 'priest' && (row.action === 'orthodox.linkReference' || row.action === 'orthodox.revokeReference' || row.recordIds.some(id => clergyReferenceIds.has(id))))).filter(row => row.actorId === context.actorId || context.role === 'administrator' || (row.action.startsWith('people.') && can(context, 'people.read')) || (row.action.startsWith('giving.') && can(context, 'giving.read')) || (row.action.startsWith('finance.') && can(context, 'finance.read')) || (row.action.startsWith('orthodox.') && context.role === 'priest')) }
   for (const module of modules) { const projection = module.project(state, context); for (const name of module.collections) result.collections[name] = (projection[name] ?? []).filter(row => row.tenantId === context.tenantId) }
   const assignments = new Set(result.collections.assignments.map(row => row.id))
+  const offers = new Set(result.collections.ministryApplications.map(row => row.id))
+  const volunteers = new Set(result.collections.volunteers.map(row => row.id))
   result.audit = result.audit.flatMap(entry => {
+    if (entry.action === 'ministries.apply' || entry.action === 'ministries.reviewApplication') {
+      // Approval can now link an application to both a roster entry and
+      // a pending duty. A later change of leadership or event visibility
+      // must remove references to records that are no longer accessible.
+      if (!offers.has(entry.recordIds[0])) return []
+      return [{ ...entry, recordIds: entry.recordIds.filter(id => offers.has(id) || volunteers.has(id) || assignments.has(id)) }]
+    }
     if (!assignmentActions.has(entry.action)) return [entry]
     if (!assignments.has(entry.recordIds[0])) return []
     const recordIds = entry.recordIds.filter(id => assignments.has(id))

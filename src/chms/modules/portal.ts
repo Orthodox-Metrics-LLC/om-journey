@@ -92,7 +92,9 @@ export function portalRegistrationPayload(state: ChmsState, context: ChmsContext
 }
 export function portalApplicationPayload(state: ChmsState, context: ChmsContext, values: Record<string, any>) {
   portalIdentity(state, context); requireCapability(context, 'ministries.read')
-  return { personId: context.personId, ministryId: text(values.ministryId, 'Ministry', true), availability: text(values.availability, 'Availability', true, 1000) }
+  return { personId: context.personId, ministryId: text(values.ministryId, 'Ministry', true),
+    ...('openingId' in values ? { openingId: text(values.openingId, 'Opening', true, 100) } : {}),
+    availability: text(values.availability, 'Availability', true, 1000) }
 }
 export function portalAssignmentPayload(state: ChmsState, context: ChmsContext, id: string, response: 'accept' | 'decline') {
   portalIdentity(state, context); requireCapability(context, 'ministries.read')

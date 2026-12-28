@@ -1,15 +1,19 @@
 import { currentPerson } from './member-scope'
+import { ministryEventDate, ministryOpenings } from './ministry-openings'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import { eventVisible, eventInvitesPerson } from './events'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 
+export { ministryEventDate, canRecruitForEvent, type MinistryOpening } from './ministry-openings'
+
 const owned: DomainModule['collections'] = ['ministries', 'volunteers', 'assignments', 'ministryApplications']
 export const MINISTRY_RECURRENCES = ['none', 'weekly', 'biweekly', 'monthly'] as const
-const ministryFields = ['name', 'leaderPersonId', 'description', 'status', 'announcement', 'documentReferences']
+const publicMinistryFields = ['name', 'leaderPersonId', 'description', 'status']
+const ministryFields = [...publicMinistryFields, 'announcement', 'documentReferences']
 const volunteerFields = ['ministryId', 'personId', 'availability', 'status', 'roleLabel', 'joinedDate']
 const personalAssignmentFields = ['ministryId', 'personId', 'volunteerId', 'eventId', 'date', 'roleLabel', 'recurrence', 'endDate', 'status', 'response', 'present', 'attendanceRecordedAt']
 const assignmentFields = [...personalAssignmentFields, 'seriesId', 'substitutePersonId', 'replacementAssignmentId', 'replacesAssignmentId']
-const applicationFields = ['ministryId', 'personId', 'availability', 'status', 'submittedDate', 'reviewedDate', 'decision']
+const applicationFields = ['ministryId', 'personId', 'availability', 'status', 'submittedDate', 'reviewedDate', 'decision', 'openingId', 'assignmentId']
 function fail(message: string, status = 400): never { throw new ChmsError(status, message) }
 function scope(state: ChmsState, context: ChmsContext, capability: string) {
   if (context.tenantId !== state.tenantId) fail('Parish scope does not match.', 403)
@@ -51,9 +55,14 @@ export function personalDuties(state: ChmsState, context: ChmsContext, today = D
       volunteer?.status === 'active' && volunteer.ministryId === row.ministryId
   }
 }
+function leadsGroup(state: ChmsState, context: ChmsContext, group: ChmsRow) {
+  return context.ministryId === 'm001' && group.id === context.ministryId && group.status === 'active' &&
+    group.leaderPersonId === context.personId && currentPerson(rows(state, 'people', context).find(row => row.id === context.personId)) &&
+    rows(state, 'volunteers', context).some(row => row.ministryId === group.id && row.personId === context.personId && row.status === 'active')
+}
 function ministry(state: ChmsState, context: ChmsContext, id: unknown, manage = false): ChmsRow {
   const row = reference(state, 'ministries', id, context)!
-  if (context.role === 'ministry_leader' && (context.ministryId !== 'm001' || row.id !== context.ministryId || row.leaderPersonId !== context.personId)) fail('This ministry is outside your leadership scope.', 403)
+  if (context.role === 'ministry_leader' && !leadsGroup(state, context, row)) fail('This ministry is outside your leadership scope.', 403)
   if (manage) requireCapability(context, 'ministries.manage')
   return row
 }
@@ -117,17 +126,6 @@ export function assignmentDates(dateValue: unknown, recurrenceValue: unknown, en
   return result
 }
 
-export function ministryEventDate(event: ChmsRow, timezone = 'America/New_York'): string {
-  if (event.date || event.startDate) return businessDate(event.date || event.startDate, 'Event date')
-  const instant = event.start ?? event.startsAt
-  if (!instant) return ''
-  const date = new Date(instant)
-  if (!Number.isFinite(date.getTime())) fail('The selected event has an invalid start time.')
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
-  const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
-  return businessDate(`${part('year')}-${part('month')}-${part('day')}`, 'Event date')
-}
-
 function seed(): Partial<Collections> {
   const definitions = [
     ['Choir', 'Sung responses and rehearsals for parish worship.'],
@@ -153,7 +151,7 @@ function seed(): Partial<Collections> {
   }
   const ministries = definitions.map(([name, description], index) => {
     const id = mid(index + 1), leader = index === 0 ? 'p006' : volunteers.find(row => row.ministryId === id && row.status === 'active')!.personId
-    return makeRow(id, { name, description, leaderPersonId: leader, status: 'active', announcement: index === 0 ? 'Please confirm your next service assignment and arrive before the service.' : '', documentReferences: [] })
+    return makeRow(id, { name, description, leaderPersonId: leader, status: 'active', openings: [], announcement: index === 0 ? 'Please confirm your next service assignment and arrive before the service.' : '', documentReferences: [] })
   })
   const assignments: ChmsRow[] = []
   const addSeed = (ministryId: string, eventId: string, date: string, roleLabel: string, offset = 0) => {
@@ -182,16 +180,30 @@ function seed(): Partial<Collections> {
   return { ministries, volunteers, assignments, ministryApplications: [] }
 }
 
+function editOpening(state: ChmsState, context: ChmsContext, payload: Record<string, any>, close: boolean) {
+  scope(state, context, 'ministries.manage')
+  payloadKeys(payload, close ? ['ministryId', 'openingId'] : ['ministryId', 'eventId', 'roleLabel', 'needed', 'description'])
+  const group = ministry(state, context, payload.ministryId, true)
+  if (!close) activeMinistry(group)
+  const openings = ministryOpenings(state, context)
+  const openingId = close ? openings.close(group, payload.openingId) : openings.post(group, payload)
+  touch(group)
+  return { message: close ? 'Volunteer opening closed.' : 'Volunteer opening posted.', openingId,
+    record: { ...pick(group, ministryFields), openings: openings.project(group, true, new Set()) } }
+}
+
 const commands: DomainModule['commands'] = {
+  'ministries.openRole': { capability: 'ministries.manage', run: (state, context, payload) => editOpening(state, context, payload, false) },
+  'ministries.closeRole': { capability: 'ministries.manage', run: (state, context, payload) => editOpening(state, context, payload, true) },
   'ministries.create': { capability: 'ministries.manage', run(state, context, payload) {
     scope(state, context, 'ministries.manage'); payloadKeys(payload, ['name', 'leaderPersonId', 'description'])
     if (context.role === 'ministry_leader') fail('Only parish administrators or clergy may create a ministry.', 403)
     const name = text(payload.name, 'Ministry name', true, 120), description = text(payload.description, 'Description', true, 2000)
     const leader = eligiblePerson(state, context, payload.leaderPersonId)
     if (rows(state, 'ministries', context).some(row => row.name.toLocaleLowerCase('en-US') === name.toLocaleLowerCase('en-US'))) fail('A ministry with this name already exists.', 409)
-    const row = addRow(state, 'ministries', { name, leaderPersonId: leader.id, description, status: 'active', announcement: '', documentReferences: [] }, 'm')
+    const row = addRow(state, 'ministries', { name, leaderPersonId: leader.id, description, status: 'active', openings: [], announcement: '', documentReferences: [] }, 'm')
     const volunteer = addRow(state, 'volunteers', { ministryId: row.id, personId: leader.id, availability: 'Leader: availability not yet supplied.', status: 'active', roleLabel: 'Ministry leader', joinedDate: DEMO_DATE }, 'v')
-    return { message: 'Ministry created with its leader on the roster.', record: pick(row, ministryFields), ids: [row.id, volunteer.id] }
+    return { message: 'Ministry created with its leader on the roster.', record: { ...pick(row, ministryFields), openings: [] }, ids: [row.id, volunteer.id] }
   } },
   'ministries.update': { capability: 'ministries.manage', run(state, context, payload) {
     scope(state, context, 'ministries.manage'); payloadKeys(payload, ['id', 'name', 'leaderPersonId', 'description', 'announcement', 'documentReferences'])
@@ -213,37 +225,71 @@ const commands: DomainModule['commands'] = {
     }
     if (!Object.keys(changes).length) fail('Supply at least one ministry change.')
     Object.assign(row, changes); touch(row)
-    return { message: 'Ministry details saved.', record: pick(row, ministryFields) }
+    return { message: 'Ministry details saved.',
+      record: { ...pick(row, ministryFields), openings: ministryOpenings(state, context).project(row, true, new Set()) } }
   } },
   'ministries.apply': { capability: 'ministries.read', run(state, context, payload) {
-    scope(state, context, 'ministries.read'); payloadKeys(payload, ['ministryId', 'personId', 'availability'])
+    scope(state, context, 'ministries.read'); payloadKeys(payload, ['ministryId', 'personId', 'availability', 'openingId'])
     const group = ministry(state, context, payload.ministryId); activeMinistry(group)
-    const person = eligiblePerson(state, context, payload.personId)
     if (can(context, 'ministries.manage')) ministry(state, context, group.id, true)
-    else ownPerson(context, person.id)
+    else ownPerson(context, payload.personId)
+    const person = eligiblePerson(state, context, payload.personId)
+    if (typeof payload.availability !== 'string') fail('Enter your availability as plain text.')
     const availability = text(payload.availability, 'Availability', true, 1000)
-    if (rows(state, 'volunteers', context).some(row => row.ministryId === group.id && row.personId === person.id && row.status === 'active')) fail('This parishioner is already on the active ministry roster.', 409)
-    if (rows(state, 'ministryApplications', context).some(row => row.ministryId === group.id && row.personId === person.id && row.status === 'pending')) fail('An application is already awaiting review.', 409)
-    const row = addRow(state, 'ministryApplications', { ministryId: group.id, personId: person.id, availability, status: 'pending', submittedDate: DEMO_DATE, reviewedDate: '', decision: '', submittedBy: context.actorId }, 'ma')
-    return { message: 'Ministry application submitted for review.', record: pick(row, applicationFields) }
+    const volunteer = rows(state, 'volunteers', context).find(row => row.ministryId === group.id && row.personId === person.id)
+    const applications = rows(state, 'ministryApplications', context).filter(row => row.ministryId === group.id && row.personId === person.id)
+    let openingId: string | undefined
+    if ('openingId' in payload) {
+      if (typeof payload.openingId !== 'string' || !payload.openingId.trim()) fail('Choose a volunteer opening.')
+      const offer = ministryOpenings(state, context).offer(group, payload.openingId)
+      if (applications.some(row => row.openingId === offer.openingId)) fail('An offer was already submitted for this opening.', 409)
+      if (volunteer && volunteer.status !== 'active') fail('Ask the ministry leader to review this inactive membership before offering to help.', 409)
+      conflict(state, context, person.id, offer.date)
+      openingId = offer.openingId
+    } else {
+      if (volunteer?.status === 'active') fail('This parishioner is already on the active ministry roster.', 409)
+      if (applications.some(row => !row.openingId && row.status === 'pending')) fail('An application is already awaiting review.', 409)
+    }
+    const row = addRow(state, 'ministryApplications', { ministryId: group.id, personId: person.id, availability,
+      ...(openingId ? { openingId, rosterAtOffer: volunteer?.id ?? '' } : {}),
+      status: 'pending', submittedDate: DEMO_DATE, reviewedDate: '', decision: '', submittedBy: context.actorId }, 'ma')
+    return { message: openingId ? 'Offer submitted for review.' : 'Ministry application submitted for review.', record: pick(row, applicationFields) }
   } },
   'ministries.reviewApplication': { capability: 'ministries.manage', run(state, context, payload) {
     scope(state, context, 'ministries.manage'); payloadKeys(payload, ['id', 'decision'])
-    const row = reference(state, 'ministryApplications', payload.id, context)!, group = ministry(state, context, row.ministryId, true); activeMinistry(group)
+    const row = reference(state, 'ministryApplications', payload.id, context)!, group = ministry(state, context, row.ministryId, true)
     if (row.status !== 'pending') fail('This application has already been reviewed.', 409)
     const decision = text(payload.decision, 'Decision', true, 20)
     if (!['approve', 'decline'].includes(decision)) fail('Choose approve or decline.')
-    const person = reference(state, 'people', row.personId, context)!
     let volunteer: ChmsRow | undefined
     if (decision === 'approve') {
-      eligiblePerson(state, context, person.id)
-      volunteer = rows(state, 'volunteers', context).find(item => item.ministryId === row.ministryId && item.personId === row.personId)
-      if (volunteer?.status === 'active') fail('This parishioner is already on the active roster.', 409)
-      if (volunteer) { Object.assign(volunteer, { status: 'active', availability: row.availability }); touch(volunteer) }
-      else volunteer = addRow(state, 'volunteers', { ministryId: row.ministryId, personId: row.personId, availability: row.availability, status: 'active', roleLabel: 'Team volunteer', joinedDate: DEMO_DATE }, 'v')
+      activeMinistry(group)
+      const person = eligiblePerson(state, context, row.personId)
+      const offer = row.openingId ? ministryOpenings(state, context).offer(group, row.openingId) : undefined
+      volunteer = rows(state, 'volunteers', context).find(item => item.ministryId === group.id && item.personId === person.id)
+      if (offer) {
+        if ((row.rosterAtOffer && row.rosterAtOffer !== volunteer?.id) || (volunteer && volunteer.status !== 'active')) {
+          fail('The volunteer’s membership has changed. Review the roster first.', 409)
+        }
+        conflict(state, context, person.id, offer.date)
+      } else if (volunteer?.status === 'active') fail('This parishioner is already on the active roster.', 409)
+      if (!volunteer) volunteer = addRow(state, 'volunteers', { ministryId: group.id, personId: person.id, availability: row.availability,
+        status: 'active', roleLabel: 'Team volunteer', joinedDate: DEMO_DATE }, 'v')
+      else if (!offer) { Object.assign(volunteer, { status: 'active', availability: row.availability }); touch(volunteer) }
+      if (offer) {
+        // One transaction and receipt. Reuse the scheduler's event, volunteer
+        // and conflict checks without creating a second independent command.
+        const {eventId, roleLabel, date} = offer
+        const invited = commands['ministries.assign'].run(state, context, {
+          ministryId:group.id, personId:person.id, eventId, roleLabel, date, recurrence:'none',
+        })
+        row.assignmentId = invited.record!.id
+      }
     }
     Object.assign(row, { status: decision === 'approve' ? 'approved' : 'declined', decision, reviewedDate: DEMO_DATE, reviewedBy: context.actorId }); touch(row)
-    return { message: decision === 'approve' ? 'Application approved and volunteer roster updated.' : 'Application declined.', record: pick(row, applicationFields), ids: [row.id, ...(volunteer ? [volunteer.id] : [])] }
+    const message = decision === 'decline' ? 'Application declined.' : row.assignmentId
+      ? 'Offer approved. The volunteer can confirm the assignment in My Parish.' : 'Application approved and volunteer roster updated.'
+    return { message, record: pick(row, applicationFields), ids: [row.id, ...(volunteer ? [volunteer.id] : []), ...(row.assignmentId ? [row.assignmentId] : [])] }
   } },
   'ministries.availability': { capability: 'ministries.read', run(state, context, payload) {
     scope(state, context, 'ministries.read'); payloadKeys(payload, ['id', 'availability'])
@@ -362,16 +408,31 @@ export function ministriesProjection(state: ChmsState, context: ChmsContext): Pa
   scope(state, context, 'ministries.read')
   const manager = can(context, 'ministries.manage') && context.role !== 'ministry_leader'
   const leader = context.role === 'ministry_leader'
-  const groups = rows(state, 'ministries', context).filter(row => leader ? context.ministryId === 'm001' && row.id === context.ministryId && row.leaderPersonId === context.personId : manager || row.status === 'active')
+  const groups = rows(state, 'ministries', context).filter(row => leader ? leadsGroup(state, context, row) : manager || row.status === 'active')
   const ids = new Set(groups.map(row => row.id))
-  const visibleEvents = new Set(rows(state, 'events', context).filter(event => eventVisible(state, context, event)).map(event => event.id))
+  const openings = ministryOpenings(state, context)
   const authorized = (row: ChmsRow) => ids.has(row.ministryId) && (manager || leader || row.personId === context.personId)
   const ownDuty = personalDuties(state, context)
+  const assignments = rows(state, 'assignments', context).filter(row => authorized(row) && openings.events.has(row.eventId) && (manager || leader || ownDuty(row)))
+  const assignmentById = new Map(assignments.map(row => [row.id, row]))
+  const applications = rows(state, 'ministryApplications', context).filter(authorized)
+  const ownOffers = new Set<string>(applications.filter(row => row.personId === context.personId && row.openingId).map(row => row.openingId))
+  const volunteers = rows(state, 'volunteers', context).filter(authorized)
+  const roster = new Set(volunteers.filter(row => row.personId === context.personId && row.status === 'active').map(row => row.ministryId))
+  const current = currentPerson(rows(state, 'people', context).find(row => row.id === context.personId))
   return {
-    ministries: groups.map(row => pick(row, ministryFields)),
-    volunteers: rows(state, 'volunteers', context).filter(authorized).map(row => pick(row, volunteerFields)),
-    assignments: rows(state, 'assignments', context).filter(row => authorized(row) && visibleEvents.has(row.eventId) && (manager || leader || ownDuty(row))).map(row => assignmentView(row, context)),
-    ministryApplications: rows(state, 'ministryApplications', context).filter(authorized).map(row => pick(row, applicationFields)),
+    ministries: groups.map(row => {
+      const teamAccess = manager || leader || current && row.status === 'active' && roster.has(row.id)
+      return { ...pick(row, teamAccess ? ministryFields : publicMinistryFields), openings: openings.project(row, manager || leader, ownOffers) }
+    }),
+    volunteers: volunteers.map(row => pick(row, volunteerFields)),
+    assignments: assignments.map(row => assignmentView(row, context)),
+    ministryApplications: applications.map(row => {
+      const application = pick(row, applicationFields)
+      const duty = assignmentById.get(row.assignmentId)
+      if (!duty || duty.ministryId !== row.ministryId || duty.personId !== row.personId) delete application.assignmentId
+      return application
+    }),
   }
 }
 export function ministriesCsv(state: ChmsState, context: ChmsContext, ministryId?: string): string {
