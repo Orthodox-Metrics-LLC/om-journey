@@ -47,6 +47,8 @@ function affectsAccess(action: string, payload: Record<string, unknown>) {
     case 'orthodox.revokeReference':
     case 'orthodox.reviewReference':
     case 'orthodox.reviewRequest':
+    case 'orthodox.connectMemorial':
+    case 'orthodox.disconnectMemorial':
     case 'orthodox.replyRequest':
     case 'orthodox.cancelRequest':
     case 'people.merge':

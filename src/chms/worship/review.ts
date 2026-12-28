@@ -45,6 +45,15 @@ export function nextStep(request: ChmsRow, role: ChmsRole, recipient: ReturnType
     return {title, reason:'The family cannot see this update in My Parish. Record completion only after the service is fulfilled.',
       action:'Review completion', decisions:['complete']}
   }
+  if (request.type === 'memorial' && request.memorialReviewRequired &&
+      ['submitted','triaged','information_requested','approved','scheduled'].includes(status)) {
+    const title = 'Check the memorial connection'
+    const reason = priest ? 'Review the connection in Remembrance before confirming a date or closing this request.' :
+      'Ask the priest to review the connection in Remembrance. The service details are unchanged.'
+    if (status === 'approved' || status === 'scheduled' && !priest) return finished(title,reason)
+    if (status === 'scheduled') return {title,reason,action:'Review completion',decisions:['complete']}
+    return {title,reason,action:'Review office options',decisions:pending.filter(value => value !== 'approve')}
+  }
   switch (status) {
     case 'submitted':
       if (latest?.kind === 'answer') return {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
 import { ChmsError, type ChmsRow } from '../core'
 import { human } from '../home/day'
-import { RECIPIENT_CHANGED, REQUEST_CHANGED } from '../modules/orthodox'
+import { MEMORIAL_CHANGED, RECIPIENT_CHANGED, REQUEST_CHANGED } from '../modules/orthodox'
 import { dayText } from '../modules/event-calendar'
 import { Button, Field, Notice, Panel } from '../ui'
 
@@ -22,6 +22,7 @@ function activity(request:ChmsRow, latest?:ChmsRow) {
     case 'family_reply': return 'The family answered a question.'
     case 'triage': return 'A reviewer added a new triage note.'
     case 'connect_memorial': return 'The memorial details were updated.'
+    case 'disconnect_memorial': return 'The priest removed the profile connection. The service details stayed the same.'
     case 'approve':
     case 'schedule':
       return request.scheduleDate && Number.isFinite(Date.parse(request.scheduleDate + 'T12:00:00Z'))
@@ -100,7 +101,8 @@ export function useRequestDraft<T extends Notes>(
       clear()
       return true
     } catch (reason) {
-      if (reason instanceof ChmsError && reason.status === 409 && [REQUEST_CHANGED, RECIPIENT_CHANGED].includes(reason.message)) await loadLatest()
+      if (reason instanceof ChmsError && (reason.status === 409 && [REQUEST_CHANGED, RECIPIENT_CHANGED].includes(reason.message) ||
+          reason.status === 400 && reason.message === MEMORIAL_CHANGED)) await loadLatest()
       else fail(reason instanceof Error ? reason.message : 'Unable to save your review.')
       return false
     } finally { pending.current = false }
@@ -123,7 +125,7 @@ export function useRequestDraft<T extends Notes>(
   const warning = stale && <div className="wr-change" role="alert" ref={changeNotice} tabIndex={-1}>
     <strong>This request changed</strong>
     {waiting ? <p>Getting the latest activity…</p> : !changed && !allowed ?
-      <p>The applicant’s household needs review. Your draft is still here. Nothing was sent.</p> : !changed ?
+      <p>{request.memorialReviewRequired ? 'Review the memorial connection in Remembrance.' : 'The applicant’s household needs review.'} Your draft is still here. Nothing was sent.</p> : !changed ?
       <><p>We couldn’t verify the latest activity. Your draft is still here.</p>
         <Button tone="secondary" onClick={loadLatest}>Refresh request</Button></> :
       <>

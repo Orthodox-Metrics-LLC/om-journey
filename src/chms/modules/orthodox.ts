@@ -3,6 +3,8 @@ import { listedMember, currentRosterMember } from './member-scope'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, CommandResult, DomainModule } from '../core'
 import { hasAuthority, intactLink, opaqueIdentifier, retainedReferences, REFERENCE_TYPES } from '../heritage/reference-grant'
+import { openMemorial, removalReasons } from '../heritage/memorial-connection'
+import { memorialSubject } from '../heritage/scheduled-visits'
 import { eligibleApplicant, memorialOnDate } from '../heritage/remembrance'
 import { currentReviews, recordFamily, requestReferenceTypes, requireReviewLink, supportsRecords } from '../heritage/register'
 
@@ -84,6 +86,7 @@ function notify(record: ChmsRow, context: ChmsContext, recipient: 'family' | 'qu
 }
 // Every decision, question, answer and memorial connection appends to this
 // request's history. Reading a notice or editing another family does not.
+export const MEMORIAL_CHANGED = 'The linked profile needs review. Check the connection in Remembrance before continuing.'
 export const RECIPIENT_CHANGED = 'This applicant can no longer receive the request. Check the household roster before continuing.'
 export const REQUEST_CHANGED = 'This request changed. Review the latest activity before saving.'
 function requireCurrentRequest(record: ChmsRow, length: unknown) {
@@ -124,16 +127,31 @@ function requestForAudience(state: ChmsState, context: ChmsContext, id: unknown,
 // after a change to the applicant, household or the actor's own membership.
 function replayRequest(state: ChmsState, context: ChmsContext, _payload: unknown, previous: CommandResult) {
   const {record, family} = requestForAudience(state, context, previous.record?.id ?? previous.ids?.[0], true)
-  return {message: previous.message, record: projectedRequest(record, context, family)}
+  return {message: previous.message, record: projectedRequest(state, record, context, family)}
 }
 function correspondence(record: ChmsRow, kind: 'question' | 'answer', message: string) {
   const prior = record.correspondence ?? []
   record.correspondence = [...prior, { id: record.id + ':note:' + (prior.length + 1), kind, message, at: DEMO_NOW }]
 }
-function projectedRequest(row: ChmsRow, context: ChmsContext, isFamily: boolean): ChmsRow {
+function projectedRequest(state: ChmsState, row: ChmsRow, context: ChmsContext, isFamily: boolean, subject?: ReturnType<typeof memorialSubject>): ChmsRow {
   const result = pick(row, ['type', 'personId', 'householdId', 'requestedDate', 'scheduleDate', 'names', 'notes', 'status'])
-  if (queue(context)) Object.assign(result, pick(row, ['requestedBy', 'approvedBy', 'approvedAt', 'departedPersonId']))
-  result.history = (row.history ?? []).map((entry: any) => context.role === 'priest' ? historyFields(entry) : { at: entry.at, decision: entry.decision, from: entry.from, to: entry.to, ...(queue(context) && administrativeDecisions.includes(entry.decision) ? { notes: entry.notes, role: entry.role } : {}) })
+  if (queue(context)) {
+    Object.assign(result, pick(row, ['requestedBy', 'approvedBy', 'approvedAt']))
+    // Never turn a historical link into an identity join after a move.
+    // A neutral flag lets staff resolve it without exposing the old identity.
+    if (row.type === 'memorial' && row.departedPersonId) {
+      if ((subject ?? memorialSubject(state,context))(row)) result.departedPersonId = row.departedPersonId
+      else result.memorialReviewRequired = true
+    }
+  }
+  result.history = (row.history ?? []).map((entry: ChmsRow) => {
+    if (context.role === 'priest') return historyFields(entry)
+    // Family readers need the sequence for safe withdrawal. The private
+    // profile decision leaves the service status and date unaffected.
+    const internal = ['connect_memorial','disconnect_memorial'].includes(entry.decision)
+    return { at:entry.at, decision:internal && !queue(context) ? 'preparation_reviewed' : entry.decision, from:entry.from, to:entry.to,
+      ...(queue(context) && administrativeDecisions.includes(entry.decision) ? {notes:entry.notes,role:entry.role} : {}) }
+  })
   if ((queue(context) || isFamily) && row.correspondence?.length) {
     // Never derive the family conversation from private review history.
     result.correspondence = row.correspondence.map((entry: ChmsRow) => ({
@@ -178,9 +196,11 @@ export function orthodoxProjection(state: ChmsState, context: ChmsContext): Part
   const family = familyIds(state, context)
   // Moving a person never transfers their prior family's requests to a new household.
   const ownRequest = householdAccess(state, context)
+  const subject = queue(context) && state.collections.worshipRequests.some(row => row.departedPersonId)
+    ? memorialSubject(state,context) : undefined
   const requests = rows(state, 'worshipRequests', context)
     .filter(row => queue(context) || ownRequest(row))
-    .map(row => projectedRequest(row, context, ownRequest(row)))
+    .map(row => projectedRequest(state, row, context, ownRequest(row), subject))
   const retained = rows(state, 'sacramentalReferences', context)
   const index = retainedReferences(retained, context.tenantId)
   const shared = (row: ChmsRow) => sharedWithHousehold(row, context, family, index)
@@ -255,13 +275,13 @@ export const orthodoxModule: DomainModule = {
       event(record, context, 'submit', '')
       notify(record, context, 'family', 'Request submitted for parish review. A requested date is not a confirmed appointment.')
       notify(record, context, 'queue', `New ${record.type.replaceAll('_', ' ')} request awaiting administrative triage.`)
-      return { message: 'Request submitted persistently for review; no live appointment or communication was sent.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
+      return { message: 'Request submitted persistently for review; no live appointment or communication was sent.', record: projectedRequest(state, record, context, householdAccess(state,context)(record)) }
     } },
-    'orthodox.connectMemorial': { capability: 'worship.read', run(state, context, payload) {
+    'orthodox.connectMemorial': { replay: replayRequest, capability: 'worship.read', run(state, context, payload) {
       scope(state, context, 'worship.read'); keys(payload, ['id', 'departedPersonId', 'expectedDate', 'expectedHistoryLength', 'reviewKey'])
       if (!queue(context)) fail('Only parish staff and clergy can connect a departed profile.', 403)
       const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context)
-      if (record.type !== 'memorial' || !['submitted','triaged','information_requested','approved','scheduled'].includes(record.status)) {
+      if (record.type !== 'memorial' || !openMemorial(record.status)) {
         fail('Choose an open memorial request.', 409)
       }
       if (record.departedPersonId) fail('This request already has a linked profile. Refresh to review it.', 409)
@@ -272,7 +292,27 @@ export const orthodoxModule: DomainModule = {
       requireCurrentRequest(record, payload.expectedHistoryLength)
       record.departedPersonId = validateMemorial(state, context, applicant, payload.departedPersonId, day, record.id)
       event(record, context, 'connect_memorial', record.status)
-      return { message: 'Memorial connected. The original names and service date are unchanged.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
+      return { message: 'Memorial connected. The original names and service date are unchanged.', record: projectedRequest(state, record, context, householdAccess(state,context)(record)) }
+    } },
+    'orthodox.disconnectMemorial': { capability: 'worship.clergy', run(state, context, payload) {
+      scope(state, context, 'worship.clergy'); priest(context)
+      keys(payload, ['id','reason','expectedRevision','expectedHistoryLength','reviewKey'])
+      const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context)
+      const reason = removalReasons.find(option => option.value === payload.reason)
+      if (!reason) fail('Choose the reason for removing this connection.')
+      // The API also verifies the opaque review key under its write lock.
+      if (record.type !== 'memorial' || !openMemorial(record.status) || !record.departedPersonId ||
+          payload.expectedRevision !== state.revision || typeof payload.reviewKey !== 'string' ||
+          !/^[A-Za-z0-9_-]{43}$/.test(payload.reviewKey)) fail('Review the current memorial connection before removing it.',409)
+      requireCurrentRequest(record, payload.expectedHistoryLength)
+      delete record.departedPersonId
+      event(record, context, 'disconnect_memorial', record.status, reason.note)
+      return {message:'Profile connection removed. The service and source records are unchanged.', ids:[record.id]}
+    }, replay(state, context, payload) {
+      scope(state, context, 'worship.clergy'); priest(context)
+      const record = findRow(state, 'worshipRequests', text(payload.id, 'Request', true), context)
+      return {message:record.departedPersonId ? 'A connection is now on file. Review it before making another change.' :
+        'The profile connection was already removed.', ids:[record.id]}
     } },
     'orthodox.replyRequest': { replay: replayRequest, capability:'worship.read', run(state, context, payload) {
       scope(state,context,'worship.read'); keys(payload,['id','questionId','message'])
@@ -290,9 +330,9 @@ export const orthodoxModule: DomainModule = {
       event(record,context,'family_reply','information_requested')
       notify(record, context, 'queue','A family replied to your question. Review the updated request.')
       notify(record, context, 'family','The parish received your reply.')
-      return {message:'Your answer is ready for parish review.',record:projectedRequest(record,context,true)}
+      return {message:'Your answer is ready for parish review.',record:projectedRequest(state, record,context,true)}
     } },
-    'orthodox.reviewRequest': { capability: 'worship.read', run(state, context, payload) {
+    'orthodox.reviewRequest': { replay: replayRequest, capability: 'worship.read', run(state, context, payload) {
       scope(state, context, 'worship.read'); keys(payload, ['id', 'decision', 'scheduleDate', 'notes', 'question', 'expectedHistoryLength', 'earlyCloseDate'])
       if (!queue(context)) fail('Only parish queue staff can process requests.', 403)
       const decision = text(payload.decision, 'Decision', true, 40)
@@ -329,6 +369,7 @@ export const orthodoxModule: DomainModule = {
       }
       if (!early && 'earlyCloseDate' in payload) fail('Early closure applies only to a future scheduled request.')
       if (record.departedPersonId && ['approve', 'schedule'].includes(decision)) {
+        if (!memorialSubject(state,context)(record)) fail(MEMORIAL_CHANGED)
         validateMemorial(state, context, person, record.departedPersonId, scheduleDate || record.requestedDate, record.id)
       }
       const from = record.status
@@ -341,7 +382,7 @@ export const orthodoxModule: DomainModule = {
         ? `The parish closed this request before ${record.scheduleDate}. It is no longer on your family plans. Contact the office about any separate appointment.`
         : question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
       if (administrativeDecisions.includes(decision)) notify(record, context, 'priest', `Request ${record.id} ${record.status.replaceAll('_', ' ')}; ecclesiastical review remains with the priest.`)
-      return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(record, context, householdAccess(state,context)(record)) }
+      return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(state, record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.cancelRequest': { replay: replayRequest, capability: 'worship.read', run(state, context, payload) {
       scope(state, context, 'worship.read'); keys(payload, ['id', 'notes', 'expectedHistoryLength'])
@@ -353,7 +394,7 @@ export const orthodoxModule: DomainModule = {
       const notes = text(payload.notes, 'Cancellation reason', true, 1000), from = record.status
       record.status = 'cancelled'; event(record, context, 'cancel', from, notes)
       notify(record, context, 'family', 'Request cancelled; prior history retained.'); notify(record, context, 'queue', `Request ${record.id} cancelled.`)
-      return { message: 'Request cancelled; no external appointment was changed.', record: projectedRequest(record, context, householdAccess(state,context)(record)) }
+      return { message: 'Request cancelled; no external appointment was changed.', record: projectedRequest(state, record, context, householdAccess(state,context)(record)) }
     } },
     'orthodox.linkReference': { capability: 'worship.clergy', run(state, context, payload) {
       scope(state, context, 'worship.clergy'); priest(context); keys(payload, ['personId', 'recordSystem', 'externalId', 'type', 'authorizationReason', 'visibleToFamily', 'requestId', 'householdId'])

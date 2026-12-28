@@ -44,7 +44,7 @@ export function scheduledVisits(state:ChmsState, context:ChmsContext, day:string
   for (const request of requests) {
     const person = subject(request)
     if (!person) {
-      unresolved.push({request,reason:request.departedPersonId ? 'Check the linked household' : 'Connect a departed profile'})
+      unresolved.push({request,reason:request.departedPersonId || request.memorialReviewRequired ? 'Check the linked household' : 'Connect a departed profile'})
       continue
     }
     const source = sources.get(person.id)

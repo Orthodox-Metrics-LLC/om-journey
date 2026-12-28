@@ -4,10 +4,11 @@ import { businessDate, can, ChmsError, DEMO_DATE, type ChmsRow } from '../core'
 import { Button, Field, Link, nameOf, Notice, Panel } from '../ui'
 import { focusTarget } from '../worship/RequestDraft'
 import { useSources } from './useSources'
+import { LinkedMemorial } from './LinkedMemorial'
+import { openMemorial } from './memorial-connection'
+import { memorialSubject } from './scheduled-visits'
 import { eligibleApplicant, graveLabel, memorialOnDate, readableDate } from './remembrance'
 import './connect-memorial.css'
-
-const openStatuses = ['submitted', 'triaged', 'approved', 'information_requested', 'scheduled']
 
 function dateOf(value: unknown) {
   try { return businessDate(value) } catch { return '' }
@@ -111,14 +112,17 @@ export default function ConnectMemorial({ request }: { request: ChmsRow }) {
   const { people, households, worshipRequests } = state.collections
   const current = worshipRequests.find(row => row.tenantId === context.tenantId && row.id === request.id)
   if (current?.type !== 'memorial') return null
-  if (current.departedPersonId) {
-    const linked = people.find(row => row.tenantId === context.tenantId && row.id === current.departedPersonId && row.status === 'deceased')
+  if (current.departedPersonId || current.memorialReviewRequired) {
+    const active = openMemorial(current.status)
+    const archived = !active && memorialSubject(state,context)(current)
     return <Panel title="Remembrance" className="rem-connect">
-      {linked ? <Link href={'/remembrance/' + linked.id}>Remembrance for {nameOf(linked)} →</Link> :
-        <p>The connected profile is unavailable. Check the parish directory.</p>}
+      {active ? <LinkedMemorial key={current.id} request={current}/> : <>
+        {archived && <Link href={'/remembrance/' + encodeURIComponent(archived.id)}>Remembrance for {nameOf(archived)} →</Link>}
+        <p>This request is closed. Its original connection stays in parish history.</p>
+      </>}
     </Panel>
   }
-  if (!openStatuses.includes(current.status)) return null
+  if (!openMemorial(current.status)) return null
   const household = households.find(row => row.tenantId === context.tenantId && row.id === current.householdId && row.status === 'active')
   const family = people.filter(row => row.tenantId === context.tenantId && row.householdId === household?.id &&
     Array.isArray(household?.memberIds) && household.memberIds.includes(row.id))
@@ -130,6 +134,8 @@ export default function ConnectMemorial({ request }: { request: ChmsRow }) {
     return repose && repose <= DEMO_DATE && repose <= date
   }) : []
   return <Panel title="Remembrance" className="rem-connect">
+    {current.history?.at(-1)?.decision === 'disconnect_memorial' &&
+      <p role="status">Connection removed. Check the family’s request before choosing another profile.</p>}
     {!date || !Array.isArray(current.names) || !current.names.length ?
       <p>Verify the memorial names and service date before connecting a profile.</p> :
       !choices.length ? <p>No eligible profile in this household. Check that the applicant is a living adult and the departed person has a confirmed date of repose.</p> :

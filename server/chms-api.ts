@@ -135,6 +135,12 @@ export function createChmsService(options: ApiOptions = {}) {
       if (action === 'orthodox.linkReference' && !state!.receipts[commandId]) {
         checkSampleBurialLink(projectState(state!, modules, context), context, payload)
       }
+      if (action === 'orthodox.disconnectMemorial') {
+        memorial.authorizeRemoval(context)
+        if (!Object.hasOwn(state!.receipts, commandId)) {
+          memorial.checkRemoval(projectState(state!, clergy, context), context, payload)
+        }
+      }
       if (action === 'orthodox.connectMemorial') {
         memorial.authorize(context)
         if (!Object.hasOwn(state!.receipts, commandId)) {
@@ -208,6 +214,9 @@ export function createChmsService(options: ApiOptions = {}) {
         return respond(response, 200, readVisit(await project(context, clergy), context, request.headers['x-om-visit']))
       }
       if (request.method === 'GET' && pathname === '/api/chms/remembrance') {
+        if ('x-om-request' in request.headers && !('x-om-person' in request.headers)) {
+          return respond(response, 200, memorial.inspect(await project(context, clergy), context, request.headers['x-om-request']))
+        }
         if ('x-om-request' in request.headers || 'x-om-person' in request.headers) {
           return respond(response, 200, memorial.read(await project(context, clergy), context, request.headers['x-om-request'], request.headers['x-om-person']))
         }
@@ -217,7 +226,7 @@ export function createChmsService(options: ApiOptions = {}) {
       if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
         if (!can(context, definition.capability)) return false
         if (action === 'people.merge') return ['administrator', 'priest'].includes(context.role)
-        if (['orthodox.linkReference', 'orthodox.revokeReference', 'orthodox.reviewReference'].includes(action)) return context.role === 'priest'
+        if (['orthodox.linkReference', 'orthodox.revokeReference', 'orthodox.reviewReference', 'orthodox.disconnectMemorial'].includes(action)) return context.role === 'priest'
         if (['orthodox.reviewRequest','orthodox.connectMemorial'].includes(action)) return ['priest','administrator','secretary'].includes(context.role)
         if (action === 'orthodox.saveSettings') return ['priest','administrator'].includes(context.role)
         return true

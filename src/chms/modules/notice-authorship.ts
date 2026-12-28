@@ -8,7 +8,7 @@ function recipients(decision: string) {
     case 'family_reply': return ['queue', 'family']
     case 'triage': case 'request_information': return ['family', 'priest']
     case 'approve': case 'reject': case 'schedule': case 'complete': case 'authorize_reference': return ['family']
-    case 'connect_memorial': return []
+    case 'connect_memorial': case 'disconnect_memorial': return []
   }
 }
 

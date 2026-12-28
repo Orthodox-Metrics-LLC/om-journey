@@ -112,7 +112,7 @@ export default function StaffReview({request, close, children}:{
   const compose = useRef<(() => void) | null>(null)
   if (!plan) return null
   const hasRecords = priest && recipient === 'current' && supportsRecords(request)
-  const memorial = request.type === 'memorial' && (request.departedPersonId ||
+  const memorial = request.type === 'memorial' && (request.departedPersonId || request.memorialReviewRequired ||
     ['submitted','triaged','information_requested','approved','scheduled'].includes(request.status))
   const conversation = !!request.correspondence?.length
   const saved = () => requestAnimationFrame(() => {

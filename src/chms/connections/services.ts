@@ -28,8 +28,9 @@ function officeServices(state: ChmsState, context: ChmsContext): Service[] {
   const visit = confirmed ? confirmed + (confirmed === 1 ? ' upcoming memorial is' : ' upcoming memorials are') +
     ' confirmed. Check grave locations in Remembrance and prepare a visit sheet.' :
     'Check a grave location and prepare a visit sheet in Remembrance. Verify the names before linking a memorial.'
-  const unlinked = memorials.filter(row => !row.departedPersonId &&
+  const unresolved = memorials.filter(row => !row.departedPersonId &&
     ['submitted', 'triaged', 'approved', 'information_requested', 'scheduled'].includes(row.status))
+  const needsReview = unresolved.filter(row => row.memorialReviewRequired)
   const preparation = requests.filter(row =>
     ['submitted', 'triaged'].includes(row.status) &&
     ['certificate', 'marriage_preparation', 'baptism_preparation', 'catechumen'].includes(row.type))
@@ -53,7 +54,8 @@ function officeServices(state: ChmsState, context: ChmsContext): Service[] {
       purpose: visit,
       main: { href: '/remembrance', label: 'Open Remembrance' },
       more: { href: '/parish/sunday', label: 'Prepare for Sunday' },
-      next: nextInQueue(unlinked, 'Review next memorial', 'unlinked memorial request', 'unlinked memorial requests'),
+      next: nextInQueue(needsReview, 'Check memorial connection', 'memorial connection needs review', 'memorial connections need review') ??
+        nextInQueue(unresolved, 'Review next memorial', 'unlinked memorial request', 'unlinked memorial requests'),
     },
   ]
 }
