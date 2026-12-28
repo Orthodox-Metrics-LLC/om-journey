@@ -9,7 +9,7 @@ import { personalCoverUpdate } from '../ministries/service'
 import './serving.css'
 import { clockText, dayText, eventSpan, shiftDay } from '../modules/event-calendar'
 import { portalAssignmentPayload, portalSummary } from '../modules/portal'
-import { currentDuties, dutyLine, memberInbox, weekendEvents } from './member-week'
+import { bookingState, currentDuties, dutyLine, memberInbox, weekendEvents } from './member-week'
 import { MemberEventLink, useEventReturn } from './EventBreadcrumb'
 import { requestUpdates } from './updates'
 import { RequestUpdates } from './RequestUpdates'
@@ -18,7 +18,7 @@ import './weekend.css'
 
 import { memberSections } from './navigation'
 
-export function MemberHeader({ section }: { section: string }) {
+export function MemberHeader({ section, title }: { section: string; title?:string }) {
   const { state, context } = useChms()
   const summary = portalSummary(state, context)
   const {person} = summary
@@ -34,7 +34,7 @@ export function MemberHeader({ section }: { section: string }) {
         <p>{state.settings.parishName}</p>
       </div>
     </header> : <header className="member-heading">
-      <h1>{current.title}</h1>
+      <h1>{title || current.title}</h1>
       <Link href="/my-parish"><ChmsIcon name="prev"/> My parish</Link>
     </header>}
     {updateCount > 0 && <span id="member-request-count" className="omj-sr-only">{updateCount === 1 ? 'One request has an update' : updateCount + ' requests have updates'}</span>}
@@ -116,6 +116,12 @@ export function MemberEvent({event, detail, children, query, mine}: {
   </div>
 }
 
+export function SundayPlanLink() {
+  return <Link className="member-plan-sunday" href="/my-parish/events/sunday">
+    <ChmsIcon name="sunrise"/><span>Sunday plan</span><small>Times & rooms</small><ChmsIcon name="next"/>
+  </Link>
+}
+
 export function MemberHome() {
   const {state, context, busy, error, refresh} = useChms()
   const summary = portalSummary(state, context)
@@ -133,7 +139,11 @@ export function MemberHome() {
   const later = summary.upcoming.filter(event => !all.includes(event))
   const matches = (event: ChmsRow, row: ChmsRow) => row.eventId === event.id && eventSpan(event,zone).first === row.date
   const otherDuties = showing.filter(({row}) => !weekend.some(event => matches(event,row)))
-  const hasBooking = (event: ChmsRow) => summary.registrations.some(r => r.eventId === event.id && r.status === 'confirmed')
+  const bookingLabel = (event:ChmsRow) => {
+    const status = bookingState(summary.registrations.filter(row => row.eventId === event.id))
+    return status === 'confirmed' ? 'Family registration confirmed' :
+      status === 'review' ? 'Ask the office to review your booking' : status === 'waitlisted' ? 'On the waitlist' : ''
+  }
   const replies = requestUpdates(state,context,summary)
   const updates = inbox.filter(item => !item.personal)
   const questions = summary.requests.filter(request => request.canReply).length
@@ -181,7 +191,7 @@ export function MemberHome() {
             return <div key={event.id} className="weekend-event">
               <MemberEventLink className="member-summary" eventId={event.id} expanded={expanded}>
                 <span className="member-day">{dayText(date, {weekday:'short'})}<b>{Number(date.slice(-2))}</b></span>
-                <div><strong>{event.title}</strong>{hasBooking(event) && <small>Family registration confirmed</small>}</div>
+                <div><strong>{event.title}</strong>{bookingLabel(event) && <small>{bookingLabel(event)}</small>}</div>
                 <time dateTime={event.start}>{clockText(event.start,zone)}</time><ChmsIcon name="next"/>
               </MemberEventLink>
               {service.map(({row}) => <Invitation key={row.id} row={row} event={event} inSchedule expanded={expanded}/>)}
@@ -190,6 +200,7 @@ export function MemberHome() {
           {all.length > featured.length && <Button tone="quiet" aria-expanded={expanded} onClick={() => expand(!expanded)}>
             {expanded ? 'Show weekend highlights' : 'View all ' + all.length + ' weekend events'}
           </Button>}
+          <SundayPlanLink/>
           <div className="member-cal-foot"><small>{dayText(saturday,{month:'short',day:'numeric'})}–{saturday.slice(0,7) === sunday.slice(0,7) ? Number(sunday.slice(-2)) : dayText(sunday,{month:'short',day:'numeric'})} · Parish time</small><Link href="/my-parish/serve">All duties</Link></div>
         </Panel>}
         {otherDuties.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}
@@ -215,7 +226,7 @@ export function MemberHome() {
       </div>
       <Panel title={weekend.length ? 'More at the parish' : 'Coming up'} action={<Link href="/my-parish/events">Calendar</Link>}>
         {later.slice(0,5).map(event => <MemberEvent key={event.id} event={event}
-          detail={hasBooking(event) ? 'Family registration confirmed' : ''} />)}
+          detail={bookingLabel(event)} />)}
         {!later.length && <p>There are no other upcoming events to show.</p>}
         <div className="member-cal-foot"><Link href="/my-parish/events">View my plans</Link><small>Times shown in parish time</small></div>
       </Panel>

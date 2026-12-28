@@ -8,6 +8,7 @@ const MemberServe = lazy(() => import('../member/MemberServe'))
 const MemberFamily = lazy(() => import('../member-family/MemberFamily'))
 const MemberGiving = lazy(() => import('../member-giving/MemberGiving'))
 const MemberCalendar = lazy(() => import('../member/MemberCalendar'))
+const MemberSunday = lazy(() => import('../member/MemberSunday'))
 const MemberInbox = lazy(() => import('../member/MemberInbox'))
 const MemberRequests = lazy(() => import('../member/MemberRequests'))
 
@@ -23,11 +24,12 @@ export default function PortalPage({ path = '' }: { path?: string }) {
     </div>
   }
   const section = memberSection(path)
+  const sunday = path === '/my-parish/events/sunday'
   return <div className="member-area" key={context.actorId}>
-    <MemberHeader section={section} />
+    <MemberHeader section={section} title={sunday ? 'Sunday plan' : undefined} />
     <div id="portal-section-content">
       {section === 'home' && <MemberHome/>}
-      {section === 'events' && <MemberCalendar/>}
+      {section === 'events' && (sunday ? <MemberSunday/> : <MemberCalendar/>)}
       {section === 'family' && <MemberFamily/>}
       {section === 'giving' && <MemberGiving/>}
       {section === 'serve' && <MemberServe/>}

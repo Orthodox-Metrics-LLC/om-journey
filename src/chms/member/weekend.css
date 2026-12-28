@@ -21,3 +21,12 @@
   .member-weekend .member-buttons { gap:6px; }
   .member-weekend .member-buttons .omj-button { padding-inline:8px; flex:1 1 auto; }
 }
+.member-plan-sunday { display:flex; align-items:center; gap:9px; min-height:46px; padding:10px 12px; margin-top:10px;
+  background:var(--member-subtle); border:1px solid var(--member-line); border-radius:12px; }
+.member-plan-sunday span { font-weight:650; }
+.member-plan-sunday small { color:var(--member-mute); font-size:12px; margin-left:auto; font-weight:400; }
+.member-plan-sunday svg:first-child { color:var(--parish-gold); }
+@media (max-width:374px) {
+  .member-plan-sunday small { display:none; }
+  .member-plan-sunday svg:last-child { margin-left:auto; }
+}

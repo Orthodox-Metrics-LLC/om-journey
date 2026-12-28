@@ -8,7 +8,7 @@ import { human } from '../home/day'
 import { personalCoverUpdate } from '../ministries/service'
 import { scheduledServices } from './request-history'
 import './requests.css'
-import { MemberEvent } from './MemberHome'
+import { MemberEvent, SundayPlanLink } from './MemberHome'
 import { MemberEventLink, useEventReturn } from './EventBreadcrumb'
 import { bookingGroups } from './bookings'
 import { ChmsIcon } from '../ChmsApp'
@@ -154,6 +154,7 @@ export default function MemberCalendar() {
         input?.focus({preventScroll:true})
         input?.scrollIntoView({block:'center'})
       }}>Find events</Button>}>
+        <SundayPlanLink/>
         {!!services.length && <section className="mr-services" aria-label="Private family services">
           <h3>Family services</h3>
           <small>Private to your family here. These dates stay out of calendar downloads.</small>

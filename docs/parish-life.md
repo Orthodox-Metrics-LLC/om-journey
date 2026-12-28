@@ -6,11 +6,15 @@ Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional paris
 
 When a service is in progress, office staff can open check-in directly on Parish home. Try searching for “check in,” “baptism” or “deposit” with Ctrl+K or Command+K. Available actions depend on your role. From the task list, open a longer queue or a day’s agenda, open an item and use Back to return to it.
 
+The office home screen, form list, service queue and inbox check for changes on return and once a minute while visible. Use **Refresh parish work** beside **Needs your attention** to check immediately. **Updates paused** means the visible list may be out of date. The refresh keeps the active search and leaves open decision editors alone. Each office question shows the sender, parish date and a short reference. The message stays inside the request.
+
 On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
 
 In My Parish, a new office reply links directly to its request. The reply itself stays inside the request. Choose **Mark updates read** when you have seen the changes. Bookings are ordered by event time. **View my booking** opens the selected party and Back returns to the filtered event list.
 
 In My Parish, **This weekend** shows public Saturday and Sunday events in parish time. On busy weekends it highlights worship and your personal commitments. Expand the list to see every public event. Open a service for details, or respond to an invitation beside the service itself. Recurring duties keep their own date. Personal invitations to private events stay out of this weekend list.
+
+Choose **Sunday plan** in **This weekend**. Follow the choir invitation, respond, and use **Sunday plan** to come back. Open **Sunday school**, register the family members who will attend and return to see the booking beside the room. The plan uses parish time. An overlap warning requires the same person to have confirmed commitments in both events. A priest-confirmed family date has no assumed start time. It stays out of calendar downloads and the plan stays out of print.
 
 ## Ask the parish for a service
 
@@ -37,6 +41,8 @@ Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical
 Search by name or phone, then choose how many people to see per page. Sorting and export apply to all matching rows. Open a person in the directory and expand their connections. Registrations belong to named participants, and contributions belong to the actual donor. A household booking or gift alone does not establish that a particular family member took part. For departed parishioners, the office can open the verified location and begin memorial preparation. Close the profile to return to the same row. Escape from search returns to the field and cursor position where you began.
 
 Sunday school requests are restricted to the parish office, an eligible submitter or a specifically assigned school leader with a current assignment. Emergency and access-needs fields require a deliberate reveal. General exports exclude that private text, including on older forms. This demonstration relies on the household roster and consent declaration. It does not verify legal guardianship or detect care information typed into unrelated text fields.
+
+In a profile, look for a relationship or birth year when two relatives have the same name. The **Copy** controls use the contact permissions already on file for an eligible adult. No text or email is sent.
 
 ## Bring in a directory
 
@@ -66,6 +72,8 @@ The Sunday plan separates the service schedule, team coverage and unconfirmed re
 
 From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible. If a party member has moved households or lost eligibility, the desk hides the names and shows a booking reference so the office can review the party before admitting anyone.
 
+On the current unfiltered day or week, a single event in progress has its own **Open check-in** action. Choose **Export** to see the matching counts for your view. Include private invitations only if the file will stay private. Drafts can appear in CSV only. Switching to all dates resets both choices. If access or relevant details change during verification, review the new selection before downloading.
+
 As secretary at the Wednesday gathering, choose **Register walk-in**. Find an existing guest or select **Welcome a new family**. The household is saved separately so you can choose who is attending. Confirm the seats, then verify the whole party has arrived before checking them in. A full event keeps a family together on the waitlist. The selection lasts only for this handoff. A reload opens a clean desk.
 
 ## Fill a vacancy and prepare the bulletin
@@ -78,11 +86,15 @@ In **Communications**, start a bulletin and insert a public date from the calend
 
 Use **Orthodox Faith & Worship** to find the next request by name, service or workflow step. The list preserves your filters when you return from a detail page. Export includes matching requests and omits review notes. Direct links still require access to the request.
 
+When a family answers, read the latest reply next to the decision. On a phone, use **Start triage** or **Review options** to jump to the relevant fields. A new note from another person blocks an outdated decision. Compare the updated request against your draft before saving again. Closing a family registration from intake checks that same version before creating the household. Your own actions do not create unread work for you.
+
 For a certificate example, open `/orthodox/wr-demo-007` as the priest. Explicitly choose the person named on the record. Check existing authorized references before linking a new one. Use a generated fictional ID, supply the type and reason, then verify the person and identifier. This link remains private to the priest. Choose **Manage or revoke references** to remove access. Linking leaves the request open for its own decision.
 
 On that certificate request, choose Peter Iris009 and select **Review baptism reference**. The priest can compare the fictional register entry against this person and mark the reference reviewed or request clarification. Only the outcome and internal links are kept for review. A separate family question starts blank. The outcome neither grants household access nor issues a certificate. Private source details stay out of the printout.
 
 For a household link, open `/orthodox/references` as the priest. Select **Link a reference**, identify the person, choose a register and generate a fictional ID. The default is priest-only. Sharing requires an active roster and explicit confirmation. Withdrawing a link leaves the source record untouched.
+
+For an eligible shared baptism reference, the household can choose **Request a copy** under **Shared records**. The service form opens with the applicant selected. The starter carries only the person into the form and leaves the register identifier with OM Records. Nothing is submitted until the family reviews and sends the request. ChMS does not issue a certificate.
 
 Routine browser responses omit linked identifiers. **Show ID** checks current access for that reference. Switching away or printing clears a reveal, as does the 45-second timeout. Tabs in the same browser can ask one another to refresh without sending identifiers. A role change discards the old workspace. These demo checks cannot authenticate a real parish member or guarantee immediate withdrawal on a second device.
 

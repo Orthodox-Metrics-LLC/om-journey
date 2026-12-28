@@ -66,7 +66,7 @@ export function EventBreadcrumb({eventId,assignmentId}:{eventId:string;assignmen
       go(origin.path)
       if (location.pathname === origin.path) marker(origin.token)
     }
-  }}>{origin.path === '/my-parish/events' ? '← My parish events' : origin.path === '/my-parish/serve' ? '← My assignments' : '← My parish'}</a>
+  }}>{origin.path === '/my-parish/events/sunday' ? '← Sunday plan' : origin.path === '/my-parish/events' ? '← My parish events' : origin.path === '/my-parish/serve' ? '← My assignments' : '← My parish'}</a>
 }
 
 export function useEventReturn() {
@@ -83,9 +83,9 @@ export function useEventReturn() {
       const anchor = Array.from(anchors).find(node => node.dataset.memberEvent === target(position.eventId,position.planned,position.assignmentId))
       const history = anchor?.closest('details')
       if (history) history.open = true
-      const destination = anchor || document.querySelector<HTMLElement>('.member-event-search input, .member-ministry-search input, .member-hero h1')
+      const destination = anchor || document.querySelector<HTMLElement>('.member-event-search input, .member-ministry-search input, .member-hero h1, .sunday-schedule h2')
       if (destination) {
-        if (destination.tagName === 'H1') destination.tabIndex = -1
+        if (destination.tagName === 'H1' || destination.tagName === 'H2') destination.tabIndex = -1
         destination.focus({preventScroll:true})
         destination.scrollIntoView({block:'center'})
       }

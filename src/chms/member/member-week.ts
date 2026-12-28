@@ -66,3 +66,10 @@ export function weekendEvents(upcoming: ChmsRow[], zone: string, days: string[],
   for (const event of all) include(event)
   return { all, featured:all.filter(event => highlights.has(event)) }
 }
+
+export type Booking = 'confirmed' | 'waitlisted' | 'review'
+export function bookingState(parties:ChmsRow[]):Booking | undefined {
+  if (parties.some(row => !row.requiresParticipantReview && ['confirmed','checked_in'].includes(row.status))) return 'confirmed'
+  if (parties.some(row => row.requiresParticipantReview && ['confirmed','checked_in','waitlisted'].includes(row.status))) return 'review'
+  if (parties.some(row => row.status === 'waitlisted')) return 'waitlisted'
+}
