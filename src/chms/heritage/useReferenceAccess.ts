@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { referenceChannel } from '../reference-channel'
 import { useChms } from '../api'
 import { go } from '../ui'
-import { useCertificateStart } from '../member/CertificateHandoff'
+import { canAskAboutRecord } from './records-question'
+import { useCertificateStart, useRecordsQuestionStart } from '../member/CertificateHandoff'
 import { canRequestCopy } from './certificate'
 import { businessDate, DEMO_DATE, type ChmsRow } from '../core'
 import { reviewableLink, type RegisterPreview } from './register'
@@ -15,6 +16,7 @@ type Check = {
   externalId?:string
   pending?:boolean
   copy?:boolean
+  asking?:boolean
   error?:string
 }
 
@@ -30,8 +32,10 @@ function validPreview(preview: RegisterPreview, row: ChmsRow, request: ChmsRow) 
 }
 
 export function useReferenceAccess() {
-  const { role, context, state, refresh } = useChms()
+  const { role, context, state, refresh, checkWork, busy } = useChms()
   const startCertificate = useCertificateStart()
+  const startQuestion = useRecordsQuestionStart()
+  const [listChanged, reportChange] = useState(false)
   const [check, setCheck] = useState<Check>()
   const controller = useRef<AbortController | null>(null)
   const scopeAt = (revision: number) => [role,context.actorId,context.tenantId,revision].join('/')
@@ -41,6 +45,7 @@ export function useReferenceAccess() {
     controller.current?.abort()
     controller.current = null
     setCheck(undefined)
+    reportChange(false)
   }, [])
 
   useEffect(() => {
@@ -77,6 +82,36 @@ export function useReferenceAccess() {
     const timer = window.setTimeout(hide, 45_000)
     return () => window.clearTimeout(timer)
   },[selected,hide])
+
+  const mayAsk = (row: ChmsRow) => canAskAboutRecord(state, context, row)
+  const ask = async (row: ChmsRow) => {
+    hide()
+    if (busy || role !== context.role || document.visibilityState !== 'visible' || !mayAsk(row)) return
+    const request = new AbortController()
+    controller.current = request
+    const target = {id:row.id,scope,asking:true}
+    setCheck({...target,pending:true})
+    const timer = window.setTimeout(() => request.abort(),10_000)
+    try {
+      // Check the same projected list the reader saw, without requesting,
+      // disclosing or sending a register key or even a reference ID.
+      const result = await checkWork(request.signal)
+      if (controller.current !== request || document.visibilityState !== 'visible') return
+      if (result === 'changed') {
+        setCheck(undefined)
+        reportChange(true)
+        return
+      }
+      if (request.signal.aborted || result !== 'current') throw new Error()
+      hide()
+      go('/my-parish/requests/contact',startQuestion)
+    } catch {
+      if (controller.current === request) setCheck({...target,error:'We couldn’t check your shared records. Try again.'})
+    } finally {
+      window.clearTimeout(timer)
+      if (controller.current === request) controller.current = null
+    }
+  }
 
   const mayRequestCopy = (row: ChmsRow) => canRequestCopy(state, context, row)
   const verify = async (row: ChmsRow, review?:ChmsRow, copy = false) => {
@@ -138,5 +173,5 @@ export function useReferenceAccess() {
 
   const reveal = (row: ChmsRow, review?: ChmsRow) => verify(row, review)
   const requestCopy = (row: ChmsRow) => verify(row, undefined, true)
-  return { selected, hide, reveal, mayRequestCopy, requestCopy }
+  return { selected, hide, reveal, mayRequestCopy, requestCopy, mayAsk, ask, listChanged }
 }

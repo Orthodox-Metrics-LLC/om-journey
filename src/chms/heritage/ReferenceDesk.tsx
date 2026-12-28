@@ -50,6 +50,7 @@ export default function ReferenceDesk({profileId}:{profileId?:string}) {
       <p className="chms-intro">{clergy ? 'Review links by person. OM Records keeps the official register.' :
         active.some(access.mayRequestCopy) ? 'Ask the parish office for a certificate without showing the record ID. You’ll review your request in My Parish.' :
           'A priest can share a reference with your household. The parish office can help with an official copy.'} Fictional parish data.</p>
+      {access.listChanged && <p className="chms-intro" role="status">Parish details changed. Review your current shared records before asking a question.</p>}
       {profileId && <div className="reference-return">
         <Link href="/orthodox/references">All permitted links</Link>
         {clergy && profile?.status === 'deceased' && <Link href={'/remembrance/' + profile.id}>Return to Remembrance</Link>}

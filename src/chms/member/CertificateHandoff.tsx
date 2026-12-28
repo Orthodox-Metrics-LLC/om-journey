@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 
 // One role lifetime and one navigation. No register key, grave location,
 // form draft, URL parameter or history state crosses the route boundary.
-type Start = {kind:'certificate'; applicant:string} | {kind:'memorial'; name:string; date:string}
+type Start = {kind:'certificate'; applicant:string} | {kind:'memorial'; name:string; date:string} | {kind:'records-question'}
 const Handoff = createContext<MutableRefObject<Start | undefined> | null>(null)
 
 export function ServiceHandoff({ children }: { children: ReactNode }) {
@@ -37,6 +37,12 @@ export function useCertificateStart() {
 export function useMemorialStart() {
   const transfer = useTransfer()
   return (name:string,date:string) => transfer({kind:'memorial',name,date})
+}
+// Deliberately no arguments. A general office question must never inherit
+// the subject, kind, identifier or authority of the card it was opened from.
+export function useRecordsQuestionStart() {
+  const transfer = useTransfer()
+  return () => transfer({kind:'records-question'})
 }
 export function useServiceStart() {
   const next = useContext(Handoff)

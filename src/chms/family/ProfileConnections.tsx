@@ -52,6 +52,7 @@ function Records({ person, links }: { person: ChmsRow; links: ProfileLinks }) {
   return <div className="profile-records">
     <div className="profile-record-heading"><ChmsIcon name="book"/><strong>OM Records</strong>
       <Link href={'/orthodox/references/' + person.id}>{priest ? 'Manage or revoke references' : 'Open shared references'} →</Link>
+      {access.listChanged && <p role="status">Parish details changed. Review the current shared records and try again.</p>}
     </div>
     <ul>{references.map(row => <li key={row.id}>
       <span>{human(row.type)}<small>{row.visibleToFamily ? 'Household sharing authorized' : 'Priest only'}</small></span>

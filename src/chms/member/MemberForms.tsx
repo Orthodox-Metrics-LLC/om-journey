@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { can, DEMO_DATE, type ChmsRow } from '../core'
 import { ActionForm, Button, Field, Link, nameOf, Notice, Panel } from '../ui'
+import { useServiceStart } from './CertificateHandoff'
+import { acceptsRecordsQuestion, recordsTopic, topicLine } from '../heritage/records-question'
 import { useIntake } from '../intake/actions'
 import { Question } from '../intake/Submission'
 import { portalContactPayload, portalFormPayload, portalSummary } from '../modules/portal'
@@ -50,7 +52,23 @@ export default function MemberForms({ contact }: { contact: boolean }) {
   const form = forms.find(row => row.id === formId)
   const applicant = people.find(row => row.id === personId)
   const fields: WorkflowField[] = form?.fields || []
-  const dirty = Object.keys(edits).length > 0
+  const start = useServiceStart()
+  const fromRecords = contact && start?.kind === 'records-question' && context.role === 'parishioner'
+  const records = fromRecords && form?.tenantId === context.tenantId && acceptsRecordsQuestion(form)
+  const topicHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!records) return
+    const frame = requestAnimationFrame(() => {
+      topicHeading.current?.focus({preventScroll:true})
+      topicHeading.current?.scrollIntoView({block:'start'})
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [records])
+  const [includeTopic, setTopic] = useState(false)
+  const prefix = records && includeTopic ? topicLine : ''
+  const remaining = (fields[0]?.maxLength ?? 2000) - prefix.length
+  const excess = records ? (edits.question || '').length - remaining : 0
+  const dirty = Object.keys(edits).length > 0 || includeTopic
   const { busy, error, problem, save, confirmDiscard, release } = useIntake(dirty)
   useEffect(() => { if (saved) success.current?.focus() }, [saved])
   function choose(id: string, current: string, change: (value:string) => void) {
@@ -63,12 +81,17 @@ export default function MemberForms({ contact }: { contact: boolean }) {
     return edits[key] ?? (applicant ? defaultAnswer(applicant, key) : '')
   }
   async function submit() {
-    if (!form || !applicant || !fields.length || saved) return
+    if (!form || !applicant || !fields.length || saved || excess > 0 || (fromRecords && !records)) return
     try {
       const data = Object.fromEntries(fields.map(field => [field.key, answer(field.key)]))
+      if (records) {
+        if (!data.question.trim()) { problem('Write a question for the parish office.'); return }
+        data.question = prefix + data.question.trim()
+      }
       const result = await save('workflows.submit', portalFormPayload(state, context, form.id, applicant.id, data))
       if (!result) return
       update({})
+      setTopic(false)
       release()
       receipt(result.record?.id || 'submitted')
     } catch (reason) {
@@ -92,18 +115,28 @@ export default function MemberForms({ contact }: { contact: boolean }) {
               options={people.map(row => ({value:row.id,label:nameOf(row)}))} onChange={event => choose(event.target.value, personId, person)}/>
           </div> : <p>No other parish forms are available.</p>}
         {!applicant && <Notice>Choose a current household member or check your family profile with the office.</Notice>}
-        {form && applicant && (fields.length ? <form onSubmit={event => { event.preventDefault(); void submit() }}>
+        {fromRecords && form && !records && <Notice>The office form changed. Return to Requests and choose Contact the parish to review it.</Notice>}
+        {form && applicant && (!fromRecords || records) && (fields.length ? <form onSubmit={event => { event.preventDefault(); void submit() }}>
           {!contact && <h3>{nameOf(form)}</h3>}
-          <p>{form.description}</p>
+          {!records && <p>{form.description}</p>}
           <fieldset disabled={busy}>
-            {fields.map(field => <Question key={field.key} type={form.type} field={field} value={answer(field.key)}
+            {records && <div className="mr-records-topic">
+              <h3 ref={topicHeading} tabIndex={-1}>A question about church records</h3>
+              <p>The parish secretary, administrator and priest can read your question. No record is attached. Leave out names, dates, IDs and private details.</p>
+              {form.version !== 1 && <p>{form.description}</p>}
+              <label><input type="checkbox" checked={includeTopic} onChange={event => { setTopic(event.target.checked); problem('') }}/>
+                <span>Add “{recordsTopic}” above my question</span>
+              </label>
+            </div>}
+            {fields.map(field => <Question key={field.key} type={form.type} field={records ? {...field,maxLength:remaining} : field} value={answer(field.key)}
               facilityId={answer('facilityId')} onChange={value => {
                 update({ ...edits, [field.key]:value, ...(field.key === 'facilityId' ? { assetId:'' } : {}) })
                 problem('')
               }}/>)}
+            {excess > 0 && <Notice tone="warning">Remove {excess} {excess === 1 ? 'character' : 'characters'} or uncheck the topic to keep your full question.</Notice>}
             {error && <Notice tone="danger">{error}</Notice>}
             {contact && <small>Local demonstration only. No email or text will be sent.</small>}
-            <Button type="submit" busy={busy}>{contact ? 'Submit question' : 'Submit form for parish review'}</Button>
+            <Button type="submit" busy={busy} disabled={excess > 0}>{contact ? 'Submit question' : 'Submit form for parish review'}</Button>
           </fieldset>
         </form> : <Notice>The parish office needs to finish setting up this form.</Notice>)}
       </>}
