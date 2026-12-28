@@ -1,6 +1,8 @@
 import { lazy, useEffect, useState } from 'react'
 import { useChms } from '../api'
 import { can } from '../core'
+import { memberInbox } from '../member/member-week'
+import { MemberResource } from '../member/MemberResource'
 import { Button, go, Link, Notice } from '../ui'
 import { Campaigns, DeliveryHistory } from '../communications/Campaigns'
 import Composer from '../communications/Composer'
@@ -32,6 +34,15 @@ export default function CommunicationsPage({ path = '/communications' }: { path?
       row.status === 'active' && (context.role !== 'ministry_leader' || row.leaderPersonId === context.personId && row.id === context.ministryId)))) {
     return <Notice title="Team unavailable"><Link href="/communications">Return to communications</Link></Notice>
   }
+  if (context.role === 'parishioner' && sectionFor(path) === 'preferences') return <MemberResource title="Message preferences">
+    <div className="communications-desk">
+      <Preferences/>
+      <div className="member-cal-foot">
+        <Link href="/my-parish/inbox">Return to inbox</Link>
+        <Link href="/communications/history">Delivery history</Link>
+      </div>
+    </div>
+  </MemberResource>
   return <Desk key={context.actorId + (target || '')} section={sectionFor(path)} sunday={sunday} team={target}/>
 }
 
@@ -45,7 +56,8 @@ function Desk({ section, sunday, team }: { section: View; sunday?: string; team?
   const records = state.collections.messages.filter(row => row.ownerActorId && (context.role !== 'ministry_leader' || row.ownerActorId === context.actorId))
   const drafts = records.filter(row => row.status === 'draft').length
   const due = records.filter(row => row.status === 'scheduled' && !isFuture(row)).length
-  const unread = state.collections.notifications.filter(row => row.status === 'unread').length
+  const family = context.role === 'parishioner' ? memberInbox(state,context) : undefined
+  const unread = family ? family.filter(row => !row.read).length : state.collections.notifications.filter(row => row.status === 'unread').length
   useEffect(() => {
     if (active === 'compose') seed(undefined)
     if (active !== 'history') setCampaign('')
@@ -77,7 +89,7 @@ function Desk({ section, sunday, team }: { section: View; sunday?: string; team?
         <div><h2>Parish messages</h2><p>{drafts} {drafts === 1 ? 'draft' : 'drafts'} · {records.filter(row => row.status === 'scheduled').length} scheduled · {due} due for simulation</p></div>
         <Button tone="secondary" disabled={busy} onClick={() => open('campaigns')}>Open queue</Button>
       </div>}
-      <Inbox/>
+      <Inbox family={family} unread={unread}/>
     </>}
     {active === 'compose' && manager && <Composer start={start} history={history}/>}
     {active === 'campaigns' && manager && <Campaigns rows={records} compose={compose} history={history}/>}

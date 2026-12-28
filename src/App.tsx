@@ -457,10 +457,10 @@ function Shell({ path }: { path: string }) {
   const desktopMember = memberMenu && !isCompact
   const sidebarItems = desktopMember ? [...memberMenu.personal.slice(0,1),...memberMenu.parish] : searchItems
   const secondary = new Set(memberMenu ? memberMenu.parish.filter(item => !desktopMember ||
-    ['/forms','/stewardship/funds','/communications/preferences','/connections'].includes(item.path)).map(item => item.path)
+    ['/my-parish/requests/forms','/stewardship/funds','/communications/preferences','/connections'].includes(item.path)).map(item => item.path)
     : ['/stewardship','/forms','/connections'])
   const activeMember = memberMenu ? currentMemberDestination(path) : undefined
-  const activeSidebar = desktopMember && activeMember?.startsWith('/my-parish/') ? '/parish' : activeMember
+  const activeSidebar = desktopMember && memberMenu.personal.some(item => item.path === activeMember) ? '/parish' : activeMember
   const inSection = (href:string) => memberView ? href === activeSidebar : path === href || path.startsWith(href + '/')
   const currentParish = searchItems.find(item => memberView ? activeMember === item.path : inSection(item.path))
   // Keep personal names and sensitive record titles out of browser history.

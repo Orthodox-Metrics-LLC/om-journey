@@ -5,10 +5,11 @@ import { can, type ChmsRow } from '../core'
 import { Button, Field, Link, Notice, Panel, StatusBadge, nameOf } from '../ui'
 import { useAction, useUnsaved } from './actions'
 import { channels, channelOptions, type Start } from './desk'
+import type { MemberNotice } from '../member/member-week'
 import { Letter } from './Review'
 import { officeQuestions, questionQueue } from '../intake/requests'
 
-export function Inbox() {
+export function Inbox({ family, unread }: {family?: MemberNotice[]; unread: number}) {
   const { state, context } = useChms()
   const { messages, notifications, deliveries } = state.collections
   const questions = officeQuestions(state,context)
@@ -19,15 +20,25 @@ export function Inbox() {
   const manager = can(context, 'communications.manage')
   const personal = new Set(deliveries.filter(row => row.personId === context.personId).map(row => row.messageId))
   const notices = new Map(notifications.filter(row => row.messageId).map(row => [row.messageId, row]))
+  // Public announcements may be unread before a notification exists. Use
+  // the same household feed and read status as the personal inbox.
+  const familyEntries = family && new Map(family.map(item => [item.id, item]))
+  const noteFor = (row: ChmsRow) => {
+    const note = notices.get(row.id) || (row.status !== 'sent' ? row : undefined)
+    if (!familyEntries) return note
+    const item = familyEntries.get(note?.id ?? row.id)
+    return item && {status: item.read ? 'read' : 'unread'}
+  }
   const letters = messages.filter(row => row.status === 'sent' && (filter === 'all' || row.publicPost || personal.has(row.id) || notices.has(row.id)))
   const represented = new Set(letters.map(row => row.id))
   const items = [...notifications.filter(row => !represented.has(row.messageId)), ...letters].filter(row => {
-    const note = notices.get(row.id) || row
-    return (filter !== 'unread' || note.status === 'unread') &&
+    const note = noteFor(row)
+    if (familyEntries && !note) return false
+    return (filter !== 'unread' || note?.status === 'unread') &&
       [row.title, row.body, row.channel, channels[row.channel]].join(' ').toLowerCase().includes(query)
-  }).sort((a, b) => Number((notices.get(b.id) || b).status === 'unread') - Number((notices.get(a.id) || a).status === 'unread') ||
+  }).sort((a, b) => Number(noteFor(b)?.status === 'unread') - Number(noteFor(a)?.status === 'unread') ||
     (b.sentAt || b.createdAt).localeCompare(a.sentAt || a.createdAt))
-  return <Panel title="Inbox" className="cd-inbox" action={<span className="chms-count">{notifications.filter(row => row.status === 'unread').length} unread</span>}>
+  return <Panel title="Inbox" className="cd-inbox" action={<span className="chms-count">{unread} unread</span>}>
     {!!questions && <Link href={questionQueue} className="cd-questions">
       <span><strong>{questions} open office {questions === 1 ? 'question' : 'questions'}</strong>
         <small>Assigned to your role</small></span>
@@ -44,7 +55,7 @@ export function Inbox() {
     {error && <Notice tone="danger">{error}</Notice>}
     {items.map(row => {
       const notification = row.status !== 'sent'
-      const note = notification ? row : notices.get(row.id)
+      const note = noteFor(row)
       const mine = !!note || personal.has(row.id) || row.publicPost
       return <details className="cd-item" key={row.id}>
         <summary><span><strong>{row.title}</strong>

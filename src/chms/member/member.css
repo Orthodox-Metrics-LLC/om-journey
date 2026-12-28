@@ -152,3 +152,6 @@ a.member-summary:hover strong, .member-duty-link:hover strong { color:var(--pari
   .member-area .member-links a[aria-describedby="member-request-count"] svg { align-self:flex-start; margin-left:20%; }
   .member-updates { padding-inline:12px; }
 }
+
+.member-inbox-filter { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; margin-block:10px; }
+.member-inbox-filter > :first-child { flex:1 1 180px; min-width:0; }

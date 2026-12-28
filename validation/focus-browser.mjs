@@ -129,7 +129,7 @@ try {
   await toggle.press('Enter')
   await nav.locator('summary').filter({hasText:'Parish resources'}).press('Enter')
   await sidebar('/orthodox/references').press('Enter')
-  await heading('Orthodox Faith')
+  await heading('Family records')
   assert.equal(await sidebar('/orthodox/references').getAttribute('aria-current'),'page')
   await press('Control+k')
   await search.fill('My inbox')

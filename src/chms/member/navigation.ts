@@ -34,19 +34,22 @@ export function memberNavigation(permitted:Item[]) {
   })) : []
   const parish:Item[] = [
     {path:'/people',label:'Parish directory',icon:'people'},
-    {path:'/events',label:'All parish events',icon:'calendar'},
+    {path:'/events',label:'Browse events',icon:'calendar'},
     {path:'/orthodox/references',label:'Shared records',icon:'book'},
-    {path:'/orthodox/calendar',label:'Church calendar',icon:'cross'},
+    {path:'/orthodox/calendar',label:'Church dates',icon:'cross'},
     {path:'/ministries',label:'All ministries',icon:'ministries'},
     {path:'/forms',label:'Published forms',icon:'forms'},
     {path:'/stewardship/funds',label:'Funds & pledges',icon:'giving'},
     {path:'/communications/preferences',label:'Message preferences',icon:'message'},
     {path:'/connections',label:'Connected services',icon:'connect'},
-  ].filter(item => paths.has('/'+item.path.split('/')[1]))
+  ].filter(item => paths.has('/'+item.path.split('/')[1]) && (item.path !== '/forms' || paths.has('/my-parish')))
+    .map(item => item.path === '/forms' ? {...item, path:'/my-parish/requests/forms'} : item)
   return { personal, parish }
 }
 
 export function currentMemberDestination(path:string) {
+  if (path === '/my-parish/requests/forms' || path === '/forms') return '/my-parish/requests/forms'
+  if (path.startsWith('/forms/')) return '/my-parish/requests'
   if (path === '/my-parish' || path.startsWith('/my-parish/')) {
     const key = memberSection(path)
     return key === 'home' ? '/parish' : memberSections.find(item => item.key === key)?.path

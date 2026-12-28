@@ -6,6 +6,7 @@ import StaffReview from '../worship/StaffReview'
 import { Withdrawal } from '../worship/RequestDraft'
 import { RequestQueue } from '../worship/RequestQueue'
 import FamilyReply from '../member/FamilyReply'
+import { MemberResource } from '../member/MemberResource'
 import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
@@ -97,6 +98,12 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
     {id:'notifications', title:unreadNotices ? 'Notices ('+unreadNotices+')' : 'Notices'},
   ]
   if (!can(context, 'worship.read')) return <Notice tone="warning">Faith & Worship is unavailable for this role.</Notice>
+  if (context.role === 'parishioner' && view === 'references') return <MemberResource title="Family records">
+    <div className="worship-desk">
+      <ReferenceDesk key={profileId ?? 'all'} profileId={profileId}/>
+      <Link href="/my-parish/requests/service">Request another service</Link>
+    </div>
+  </MemberResource>
   return <div key={context.role} className="worship-desk">
     <header className="worship-bar worship-title">
       <div><h1>Orthodox Faith &amp; Worship</h1>

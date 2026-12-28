@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
 import { ChmsIcon } from '../ChmsApp'
 import { Button, go, Link, Notice, Panel, StatusBadge } from '../ui'
-import { DEMO_DATE, type ChmsRow } from '../core'
+import { can, DEMO_DATE, type ChmsRow } from '../core'
 import ParishLandscape from '../home/ParishLandscape'
 import { comingSunday } from '../home/day'
 import { personalCoverUpdate } from '../ministries/service'
@@ -24,7 +24,7 @@ export function MemberHeader({ section, title }: { section: string; title?:strin
   const {person} = summary
   const updateCount = requestUpdates(state,context,summary).length + summary.requests.filter(request => request.canReply).length
   const unread = memberInbox(state, context).filter(row => !row.read).length
-  const current = memberSections.find(item => item.key === section) ?? memberSections[0]
+  const current = memberSections.find(item => item.key === section)
   return <>
     {section === 'home' ? <header className="parish-hero member-hero">
       <ParishLandscape/>
@@ -34,12 +34,12 @@ export function MemberHeader({ section, title }: { section: string; title?:strin
         <p>{state.settings.parishName}</p>
       </div>
     </header> : <header className="member-heading">
-      <h1>{title || current.title}</h1>
+      <h1>{title || current?.title || "My parish"}</h1>
       <Link href="/my-parish"><ChmsIcon name="prev"/> My parish</Link>
     </header>}
     {updateCount > 0 && <span id="member-request-count" className="omj-sr-only">{updateCount === 1 ? 'One request has an update' : updateCount + ' requests have updates'}</span>}
     <nav className="member-links" aria-label="My parish">
-      {memberSections.map(item => <a key={item.key} href={item.path} aria-current={current.key === item.key ? 'page' : undefined}
+      {memberSections.map(item => <a key={item.key} href={item.path} aria-current={current?.key === item.key ? 'page' : undefined}
         aria-describedby={item.key === 'requests' && updateCount ? 'member-request-count' : undefined}
         onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); go(item.path) } }}>
         <ChmsIcon name={item.icon}/>{item.label}
@@ -147,7 +147,13 @@ export function MemberHome() {
   const replies = requestUpdates(state,context,summary)
   const updates = inbox.filter(item => !item.personal)
   const questions = summary.requests.filter(request => request.canReply).length
-  const privateCount = inbox.filter(item => item.personal && !item.read).length
+  const unread = inbox.filter(item => !item.read)
+  const personal = unread.filter(item => item.personal).length
+  const publicCount = unread.length - personal
+  const breakdown = [
+    personal && personal + (personal === 1 ? ' personal message' : ' personal messages'),
+    publicCount && publicCount + (publicCount === 1 ? ' announcement' : ' announcements'),
+  ].filter(Boolean).join(' · ')
   const [updated, setUpdated] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const hidden = useRef(document.visibilityState === 'hidden')
@@ -184,7 +190,7 @@ export function MemberHome() {
             <small>Open your family requests to reply.</small></div><ChmsIcon name="next"/>
         </Link>}
         {weekend.length > 0 && <Panel className="member-weekend" title="This weekend"
-          action={<Link href="/my-parish/events">All events</Link>}>
+          action={<Link href="/events">All events</Link>}>
           {weekend.map(event => {
             const date = eventSpan(event,zone).first
             const service = showing.filter(({row}) => matches(event,row))
@@ -208,15 +214,15 @@ export function MemberHome() {
           {otherDuties.map(({row,event}) => <Invitation key={row.id} row={row} event={event}/>)}
         </Panel>}
         <Panel title="Around the parish" action={<Link href="/my-parish/inbox">Open inbox</Link>}>
-          {privateCount > 0 && <Link className="member-summary member-unread" href="/my-parish/inbox">
+          {unread.length > 0 && <Link className="member-summary member-unread" href="/my-parish/inbox">
             <span className="member-emblem"><ChmsIcon name="message"/></span>
-            <div><strong>{privateCount} new {privateCount === 1 ? 'message' : 'messages'}</strong><small>Open your personal inbox to read.</small></div>
+            <div><strong>{unread.length} unread</strong><small>{breakdown}</small></div>
             <ChmsIcon name="next"/>
           </Link>}
           {updates.slice(0, 2).map(post => <div className="member-post" key={post.id}>
             <strong>{post.title}</strong><p>{post.body}</p>
           </div>)}
-          {!privateCount && !updates.length && <p>You’re caught up. New announcements will appear here.</p>}
+          {!unread.length && !updates.length && <p>You’re caught up. New announcements will appear here.</p>}
         </Panel>
         <Link className="member-summary member-help" href="/my-parish/requests">
           <span className="member-emblem"><ChmsIcon name="cross"/></span>
@@ -224,7 +230,7 @@ export function MemberHome() {
           <ChmsIcon name="next"/>
         </Link>
       </div>
-      <Panel title={weekend.length ? 'More at the parish' : 'Coming up'} action={<Link href="/my-parish/events">Calendar</Link>}>
+      <Panel title={weekend.length ? 'More at the parish' : 'Coming up'} action={can(context, 'worship.read') && <Link href="/orthodox/calendar">Church dates</Link>}>
         {later.slice(0,5).map(event => <MemberEvent key={event.id} event={event}
           detail={bookingLabel(event)} />)}
         {!later.length && <p>There are no other upcoming events to show.</p>}
