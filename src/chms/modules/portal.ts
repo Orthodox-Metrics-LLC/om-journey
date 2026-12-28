@@ -115,7 +115,7 @@ export function portalFormPayload(state: ChmsState, context: ChmsContext, formId
   if (!listedMember(person, identity.household) || !currentPerson(person)) throw new ChmsError(403, 'This form is outside your family scope.')
   const form = reference(state, 'forms', formId, context)!
   if (form.status !== 'published' || form.isPublic !== true) throw new ChmsError(403, 'Only published parishioner forms can be submitted here.')
-  return { formId: form.id, personId: person.id, data }
+  return { formId: form.id, personId: person.id, data, ...(can(context, 'people.manage') ? { expectedHouseholdId:identity.household.id } : {}) }
 }
 export function portalContactPayload(state: ChmsState, context: ChmsContext, values: Record<string, any>) {
   portalIdentity(state, context); requireCapability(context, 'communications.manage')

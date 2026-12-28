@@ -111,10 +111,13 @@ export default function MemberForms({ contact }: { contact: boolean }) {
             <Field kind="select" label="Parish form" value={formId} disabled={busy}
               options={[{value:'',label:'Choose a parish form'},...forms.map(row => ({value:row.id,label:nameOf(row)}))]}
               onChange={event => choose(event.target.value, formId, select)}/>
-            <Field kind="select" label="Family applicant for this form" value={personId} disabled={busy}
+            <Field kind="select" label="Family applicant for this form" value={applicant ? personId : ''} disabled={busy}
+              placeholder={applicant ? undefined : 'Choose a current family member'}
               options={people.map(row => ({value:row.id,label:nameOf(row)}))} onChange={event => choose(event.target.value, personId, person)}/>
           </div> : <p>No other parish forms are available.</p>}
-        {!applicant && <Notice>Choose a current household member or check your family profile with the office.</Notice>}
+        {!applicant && <Notice tone="warning">{dirty
+          ? 'The applicant is no longer available. Nothing was submitted. Choosing another family member clears these answers.'
+          : 'Choose a current household member or check your family profile with the office.'}</Notice>}
         {fromRecords && form && !records && <Notice>The office form changed. Return to Requests and choose Contact the parish to review it.</Notice>}
         {form && applicant && (!fromRecords || records) && (fields.length ? <form onSubmit={event => { event.preventDefault(); void submit() }}>
           {!contact && <h3>{nameOf(form)}</h3>}
@@ -128,7 +131,7 @@ export default function MemberForms({ contact }: { contact: boolean }) {
                 <span>Add “{recordsTopic}” above my question</span>
               </label>
             </div>}
-            {fields.map(field => <Question key={field.key} type={form.type} field={records ? {...field,maxLength:remaining} : field} value={answer(field.key)}
+            {fields.map(field => <Question key={field.key} type={form.type} familyId={context.householdId} field={records ? {...field,maxLength:remaining} : field} value={answer(field.key)}
               facilityId={answer('facilityId')} onChange={value => {
                 update({ ...edits, [field.key]:value, ...(field.key === 'facilityId' ? { assetId:'' } : {}) })
                 problem('')

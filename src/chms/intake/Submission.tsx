@@ -3,14 +3,17 @@ import { useChms } from '../api'
 import { can, decimal, DEMO_DATE, DEMO_NOW, type ChmsContext, type ChmsRow, type ChmsState } from '../core'
 import { Button, Field, go, nameOf, Notice, Panel } from '../ui'
 import { workflowStaffAccess, type WorkflowField } from '../modules/workflows'
+import { requestMember } from '../modules/member-scope'
 import { useIntake } from './actions'
 import { roleLabel } from './requests'
 
-function fieldRecords(field: WorkflowField, state: ChmsState, context: ChmsContext, type: string) {
+function fieldRecords(field: WorkflowField, state: ChmsState, context: ChmsContext, type: string, familyId?: string) {
   if (!field.collection) return []
+  const home = familyId && state.collections.households.find(row => row.id === familyId && row.tenantId === context.tenantId)
   return state.collections[field.collection].filter(row => {
     if (row.tenantId !== context.tenantId) return false
-    if (field.collection === 'people') return can(context, 'people.manage') || row.householdId === context.householdId
+    if (field.collection === 'people') return familyId !== undefined ? !!home && requestMember(row,home)
+      : can(context, 'people.manage') || row.householdId === context.householdId
     if (field.collection === 'events') return row.status === 'published' && row.registrationOpen !== false &&
       (!row.end || row.end > DEMO_NOW) && (row.visibility === 'public' || row.isPublic === true || can(context, 'events.manage'))
     if (row.status !== 'active') return false
@@ -30,19 +33,26 @@ interface QuestionProps {
   value: string
   onChange: (value: string) => void
   facilityId?: string
+  familyId?: string
 }
 
-export function Question({ field, type, value, onChange, facilityId }: QuestionProps) {
+export function Question({ field, type, value, onChange, facilityId, familyId }: QuestionProps) {
   const { state, context } = useChms()
   const { key, required } = field
-  let options: { value: string; label: string }[] | undefined
+  let options: { value: string; label: string; disabled?:boolean }[] | undefined
   let help = field.help
   if (field.type === 'select') options = (field.options || []).map(value => ({ value, label: value }))
   if (field.type === 'boolean') {
     options = [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]
     if (required) help ||= 'Answer Yes to give the required consent.'
   }
-  if (field.type === 'reference') options = fieldRecords(field, state, context, type).map(row => ({ value: row.id, label: nameOf(row) }))
+  if (field.type === 'reference') {
+    options = fieldRecords(field, state, context, type, familyId).map(row => ({ value: row.id, label: nameOf(row) }))
+    if (field.collection === 'people' && value && !options.some(option => option.value === value)) {
+      options.push({value,label:'Person no longer available',disabled:true})
+      help = required ? 'Choose a current person.' : 'Choose a current person or clear this answer.'
+    }
+  }
   if (field.type === 'facility' || field.type === 'asset') {
     const records = state.settings.operationsCatalog?.[field.type === 'facility' ? 'facilities' : 'assets'] || []
     options = records.filter((row: Record<string,string>) => row.tenant_id === context.tenantId &&
@@ -69,28 +79,33 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
   const { context, state } = useChms()
   const currentForm = useRef<HTMLFormElement>(null)
   const [formId, select] = useState('')
-  const [personId, person] = useState(context.personId)
+  // Keep the household selected at the desk even if a background refresh
+  // changes the applicant's current home while these answers are being typed.
+  const [{personId,homeId}, person] = useState({personId:context.personId,homeId:context.householdId})
   const [answers, set] = useState<Record<string, string>>({})
   const { save, error, busy, confirmDiscard, release, problem } = useIntake(personId !== context.personId || Object.values(answers).some(Boolean))
   const chosen = forms.find(row => row.id === formId)
   const fields: WorkflowField[] = chosen?.fields || []
-  const people = state.collections.people.filter(row => !['deceased','transferred'].includes(row.status) &&
-    (row.householdId === context.householdId || can(context, 'people.manage') && chosen && workflowStaffAccess(context, chosen.type)))
-  const applicant = people.find(row => row.id === personId)
+  const office = can(context, 'people.manage')
+  const homes = new Map(state.collections.households.filter(row => row.tenantId === context.tenantId).map(row => [row.id,row]))
+  const people = state.collections.people.filter(row => requestMember(row,homes.get(row.householdId)) &&
+    (row.householdId === context.householdId || office && chosen && workflowStaffAccess(context, chosen.type)))
+  const applicant = people.find(row => row.id === personId && row.householdId === homeId)
   const contact = fields.filter(field => ['firstName','lastName','email','address','birthDate'].includes(field.key) &&
     typeof applicant?.[field.key] === 'string' && applicant[field.key] && !answers[field.key])
   const count = fields.filter(field => field.required && (field.type === 'boolean' ? answers[field.key] !== 'true' : !answers[field.key]?.trim())).length
   function choose(id: string) {
     if (id === formId || !confirmDiscard()) return
     select(id)
-    person(context.personId)
+    person({personId:context.personId,homeId:context.householdId})
     set({})
     problem('')
     if (id) requestAnimationFrame(() => currentForm.current?.querySelector('select')?.focus())
   }
   async function submit() {
     if (!applicant || !chosen || !fields.length) return
-    const result = await save('workflows.submit', { formId, personId, data: answers })
+    const result = await save('workflows.submit', { formId, personId, data: answers,
+      ...(office ? {expectedHouseholdId:homeId} : {}) })
     if (result?.record) {
       release()
       go('/forms/' + encodeURIComponent(result.record.id))
@@ -117,13 +132,17 @@ export default function Submission({ forms }: { forms: ChmsRow[] }) {
               ...people.map(row => ({ value: row.id, label: nameOf(row) + (row.id === context.personId ? ' · You' : row.birthDate ? ' · Born ' + row.birthDate.slice(0,4) : ' · ' + row.id) })),
             ]} onChange={event => {
               if (Object.values(answers).some(Boolean) && !window.confirm('Changing the person will clear these answers. Continue?')) return
-              person(event.target.value)
+              const selected = people.find(row => row.id === event.target.value)
+              person({personId:selected?.id ?? '',homeId:selected?.householdId ?? ''})
               set({})
               problem('')
             }}/>
+            {personId && !applicant && <Notice tone="warning">The applicant’s household or eligibility changed. Your answers are still here. Choosing an applicant starts a new draft.</Notice>}
+            {office && applicant && <small>Household · {nameOf(homes.get(homeId))}</small>}
             {applicant && ['new-member','visitor'].includes(chosen.type) && !!contact.length &&
               <Button tone="secondary" onClick={() => set({ ...answers, ...Object.fromEntries(contact.map(field => [field.key, applicant[field.key]])) })}>Fill blank contact details from profile</Button>}
             {fields.map(field => <Question key={field.key} field={field} type={chosen.type} value={answers[field.key] || ''} facilityId={answers.facilityId}
+              familyId={chosen.type === 'baptism-wedding' && field.key === 'sponsorPersonId' ? applicant?.householdId ?? '' : undefined}
               onChange={value => {
                 const next = { ...answers, [field.key]: value }
                 if (field.key === 'facilityId') delete next.assetId

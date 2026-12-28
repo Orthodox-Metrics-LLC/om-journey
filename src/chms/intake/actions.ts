@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestId, useChms } from '../api'
+import { ChmsError } from '../core'
+import { INTAKE_FAMILY_CHANGED } from '../modules/workflows'
 
 /** Drafts live only in the current editor, never in a shared or browser-side cache. */
 export function useIntake(dirty: boolean) {
-  const { command, busy } = useChms()
+  const { command, busy, refresh } = useChms()
   const [error, problem] = useState('')
   const pending = useRef(false)
   const dirtyRef = useRef(dirty)
@@ -37,6 +39,9 @@ export function useIntake(dirty: boolean) {
     } catch (reason) {
       if (handleError?.(reason)) return
       problem(reason instanceof Error ? reason.message : 'Your change could not be confirmed. Please try again.')
+      if (action === 'workflows.submit' && reason instanceof ChmsError && reason.status === 409 && reason.message === INTAKE_FAMILY_CHANGED) {
+        try { await refresh() } catch { /* Keep this draft. The server still verifies the selected home on retry. */ }
+      }
     } finally { pending.current = false }
   }
   return { save, busy, error, problem, confirmDiscard, release: () => { dirtyRef.current = false } }

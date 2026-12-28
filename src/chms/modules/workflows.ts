@@ -6,6 +6,7 @@ import type { ChmsContext, ChmsRole, ChmsRow, ChmsState, CollectionName, Collect
 
 export const WORKFLOW_TYPES = ['new-member', 'visitor', 'stewardship', 'volunteer', 'baptism-wedding', 'memorial', 'sunday-school', 'facility-rental', 'maintenance', 'reimbursement', 'event-registration', 'office-inquiry'] as const
 export const OFFICE_INQUIRY_ID = 'form-office-inquiry'
+export const INTAKE_FAMILY_CHANGED = 'The family record changed. No request was submitted. Check the applicant and any family choices before trying again.'
 export type WorkflowType = typeof WORKFLOW_TYPES[number]
 export type WorkflowFieldType = 'text' | 'textarea' | 'email' | 'date' | 'select' | 'integer' | 'money' | 'reference' | 'facility' | 'asset' | 'boolean'
 export interface WorkflowField { key: string; label: string; type: WorkflowFieldType; required: boolean; help?: string; options?: string[]; collection?: CollectionName; maxLength?: number; min?: number; max?: number }
@@ -39,6 +40,7 @@ function family(state: ChmsState, context: ChmsContext, person: ChmsRow) {
   const home = reference(state, 'households', person.householdId, context)!
   if (actor.householdId !== context.householdId || !can(context, 'people.manage') &&
       (!requestMember(actor, home) || !requestMember(person, home))) fail('Your family identity does not match the parish record.', 403)
+  return home
 }
 function sensitivity(type: WorkflowType): 'standard' | 'finance' | 'clergy' | 'school' { return type === 'sunday-school' ? 'school' : ['stewardship', 'reimbursement'].includes(type) ? 'finance' : ['baptism-wedding', 'memorial'].includes(type) ? 'clergy' : 'standard' }
 function typeOf(form: ChmsRow): WorkflowType { if (!WORKFLOW_TYPES.includes(form.type)) fail('This form has an unsupported workflow type.'); return form.type }
@@ -144,7 +146,7 @@ export function validateWorkflowFields(value: unknown): WorkflowField[] {
 }
 function catalogReference(state: ChmsState, context: ChmsContext, kind: 'facilities' | 'assets', id: string) { const record = (state.settings.operationsCatalog?.[kind] ?? []).find((row: any) => row.id === id && row.tenant_id === context.tenantId); if (!record) fail('Synchronize the existing operations catalog before selecting this facility or asset.', 404); if (['inactive', 'retired', 'disposed'].includes(record.status)) fail('This operational record is not active.'); return record }
 function dataReference(state: ChmsState, context: ChmsContext, field: WorkflowField, value: string) { const row = reference(state, field.collection!, value, context)!; if (field.collection === 'people') family(state, context, row); if (field.collection === 'events') { if (row.visibility !== 'public' && row.isPublic !== true && !can(context, 'events.manage')) fail('This event is not available to your role.', 403); if (row.status !== 'published' || row.end && row.end <= DEMO_NOW) fail('Choose an open published event.'); if (row.registrationOpen === false) fail('Registration is closed for this event.') } if (field.collection === 'ministries') { if (row.status !== 'active' || row.isPublic === false && !can(context, 'ministries.manage') || row.visibility === 'private' && !can(context, 'ministries.manage')) fail('This ministry is not available for applications.', 403); if (context.role === 'ministry_leader' && !can(context, 'forms.manage') && (row.id !== context.ministryId || row.leaderPersonId !== context.personId)) fail('Choose your assigned ministry.', 403) } if (['funds', 'campaigns'].includes(field.collection!)) { if (row.status !== 'active' || row.isPublic === false && !can(context, 'giving.manage') || row.visibility === 'private' && !can(context, 'giving.manage')) fail('This stewardship record is unavailable.', 403) } return row }
-function validateData(state: ChmsState, context: ChmsContext, form: ChmsRow, value: unknown): Record<string, any> {
+function validateData(state: ChmsState, context: ChmsContext, form: ChmsRow, value: unknown, home: ChmsRow): Record<string, any> {
   const data = plain(value, 'Form answers'), fields = validateWorkflowFields(form.fields); keys(data, fields.map(field => field.key)); const result: Record<string, any> = {}
   for (const field of fields) {
     const input = data[field.key]
@@ -158,7 +160,12 @@ function validateData(state: ChmsState, context: ChmsContext, form: ChmsRow, val
     else if (field.type === 'integer') { if (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))) fail(`${field.label} must be a whole nonnegative number.`); const n = Number(v); if (field.min !== undefined && n < field.min || field.max !== undefined && n > field.max) fail(`${field.label} is outside the allowed range.`); result[field.key] = n }
     else if (field.type === 'select') { if (!field.options?.includes(v)) fail(`Choose a valid ${field.label.toLowerCase()}.`); result[field.key] = v }
     else if (field.type === 'email') { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) fail(`${field.label} must be a valid email address.`); result[field.key] = v }
-    else if (field.type === 'reference') { dataReference(state, context, field, v); result[field.key] = v }
+    else if (field.type === 'reference') {
+      const row = dataReference(state, context, field, v)
+      if (field.collection === 'people' && form.type === 'baptism-wedding' && field.key === 'sponsorPersonId' &&
+          !requestMember(row, home)) fail(INTAKE_FAMILY_CHANGED,409)
+      result[field.key] = v
+    }
     else if (field.type === 'facility' || field.type === 'asset') { catalogReference(state, context, field.type === 'facility' ? 'facilities' : 'assets', v); result[field.key] = v }
     else result[field.key] = v
   }
@@ -329,12 +336,20 @@ export const workflowsModule: DomainModule = {
   id: 'workflows', collections: ['forms', 'submissions', 'workflowRuns'], seed, project,
   commands: {
     'workflows.submit': { capability: 'portal.self', run(state, context, payload) {
-      scope(state, context); keys(payload, ['formId', 'personId', 'data']); const form = writableForm(state, context, payload.formId); const type = typeOf(form)
+      scope(state, context); keys(payload, ['formId', 'personId', 'data', 'expectedHouseholdId']); const form = writableForm(state, context, payload.formId); const type = typeOf(form)
       if (form.status !== 'published' || form.isPublic !== true && !workflowStaffAccess(context, type)) fail('This form is not published for your role.', 403)
-      const person = reference(state, 'people', payload.personId, context)!; family(state, context, person)
+      const person = reference(state, 'people', payload.personId, context)!
+      const home = family(state, context, person)
       if (person.householdId !== context.householdId && !workflowStaffAccess(context, type)) fail('You cannot submit a private request for another family.', 403)
       if (['deceased', 'transferred'].includes(person.status)) fail('A new request requires a current living parish person.')
-      const data = validateData(state, context, form, payload.data)
+      // Staff can manage both homes. Pin an on-behalf-of draft to the
+      // reviewed applicant's household even if the staff role could use either.
+      if (can(context, 'people.manage')) {
+        const expected = 'expectedHouseholdId' in payload ? payload.expectedHouseholdId :
+          person.id === context.personId ? context.householdId : undefined
+        if (expected !== home.id || !requestMember(person, home)) fail(INTAKE_FAMILY_CHANGED,409)
+      } else if ('expectedHouseholdId' in payload) fail('Only parish staff can use office household review.',403)
+      const data = validateData(state, context, form, payload.data, home)
       const record = addRow(state, 'submissions', { formId: form.id, formVersion: form.version, formTitle: form.title, formType: type, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: defaultAssignee(form), data, schemaSnapshot: validateWorkflowFields(form.fields), workflowRunId: '', reviewDecision: '', reviewReason: '', relatedRecordId: '', relatedCollection: '', completedAt: '' }, 'sub')
       const run = addRow(state, 'workflowRuns', { submissionId: record.id, formId: form.id, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: record.assigneeRole, history: [], notifications: [] }, 'run'); record.workflowRunId = run.id
       history(state, context, record, 'submitted', '', 'Request submitted for staff review.')

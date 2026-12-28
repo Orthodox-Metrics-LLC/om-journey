@@ -133,7 +133,8 @@ test('maintenance role can process a maintenance request only after explicit ass
   assert.equal(f.state.collections.submissions.find(row => row.id === record.id)!.status, 'completed')
 })
 test('finance and clergy details are not exposed to unauthorized staff or other families', () => {
-  const f = fixture(), own = f.submit('memorial'), other = f.submit('memorial', answers.memorial, 'p001', administrator)
+  const f = fixture(), own = f.submit('memorial')
+  const other = f.execute('workflows.submit', { formId:'form-memorial', personId:'p001', expectedHouseholdId:'h001', data:answers.memorial }, administrator).record!
   const memberProjection = workflowsModule.project(f.state, member), secretaryProjection = workflowsModule.project(f.state, secretary), treasurerProjection = workflowsModule.project(f.state, treasurer)
   assert.ok(memberProjection.submissions!.some(row => row.id === own.id)); assert.ok(!memberProjection.submissions!.some(row => row.id === other.id))
   assert.ok(secretaryProjection.submissions!.every(row => !['memorial', 'reimbursement', 'stewardship', 'baptism-wedding'].includes(row.formType)))
