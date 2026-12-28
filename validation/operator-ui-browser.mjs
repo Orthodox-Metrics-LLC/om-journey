@@ -88,9 +88,14 @@ try {
   })
   await check('Dashboard work links open the selected permitted worship request', async () => {
     await goto('/parish')
-    await page.locator('.chms-dashboard-grid > .chms-panel').first().locator('a.chms-list-row').first().click()
-    assert.match(new URL(page.url()).pathname, /^\/orthodox\//)
-    await page.getByRole('button', { name: 'Close request detail', exact: true }).waitFor()
+    const item = page.locator('.chms-dashboard-grid > .chms-panel').first().locator('a.chms-list-row').first()
+    const target = await item.getAttribute('href')
+    assert.match(target, /^\/orthodox\//)
+    await item.click()
+    assert.equal(new URL(page.url()).pathname, target)
+    await page.getByRole('button', { name: 'Back to Parish home', exact: true }).click()
+    await page.waitForURL(base + '/parish')
+    await page.waitForFunction(href => document.activeElement?.getAttribute('href') === href, target)
   })
   await check('Search is role-scoped and does not offer operational administration to a parishioner', async () => {
     await role('parishioner'); await page.keyboard.press('Control+k')

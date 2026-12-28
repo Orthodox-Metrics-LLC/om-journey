@@ -114,6 +114,8 @@ try {
     festival=event.record.id; persisted.push(['events',festival]); await action('events.publish',()=>button('Publish locally').click())
     await goto('/ministries/m009'); const assignment=await submit('Schedule assignments','ministries.assign',{'Active roster volunteer':'p042','Shared parish event':festival,'First assignment date':'2026-11-28','Service role':'Browser festival service'}); persisted.push(['assignments',assignment.record.id])
     await role('parishioner'); await goto('/events/'+festival)
+    await button('Register your family').click()
+    await page.waitForURL(base+'/events/'+festival+'/register')
     const familyForm = formFor('Confirm registration')
     await familyForm.getByLabel('Primary attendee').selectOption('p009')
     assert.equal(await familyForm.locator('input[value="p129"]').count(), 0)
