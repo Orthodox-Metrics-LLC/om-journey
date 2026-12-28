@@ -127,7 +127,7 @@ try {
     const luminance = value => { const rgb = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4 }); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722 }
     for (const theme of ['light', 'dark']) {
       if (theme === 'dark') await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click()
-      const colors = await page.getByRole('button', { name: 'Register a parish family', exact: true }).evaluate(node => { const style = getComputedStyle(node); return { text: style.color, background: style.backgroundColor } })
+      const colors = await page.getByRole('button', { name: 'Welcome a family', exact: true }).evaluate(node => { const style = getComputedStyle(node); return { text: style.color, background: style.backgroundColor } })
       const a = luminance(colors.text), b = luminance(colors.background)
       assert.ok((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5, theme + ' primary contrast')
     }

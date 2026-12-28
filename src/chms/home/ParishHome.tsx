@@ -110,8 +110,7 @@ function DailyAction() {
     : null
   if (!action) return null
   const [label, path, icon] = action
-  return <Button className="parish-primary" data-parish-action="daily" aria-label={path === '/people/welcome' ? 'Register a parish family' : undefined}
-    icon={<ChmsIcon name={icon}/>} onClick={() => go(path)}>{label}</Button>
+  return <Button className="parish-primary" data-parish-action="daily" icon={<ChmsIcon name={icon}/>} onClick={() => go(path)}>{label}</Button>
 }
 
 export default function ParishHome() {

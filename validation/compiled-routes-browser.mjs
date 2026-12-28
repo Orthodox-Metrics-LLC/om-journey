@@ -39,7 +39,7 @@ try {
       await page.getByRole('button',{name:'Prepare for Sunday'}).click()
       await page.locator('.parish-sunday h1').waitFor()
       await page.goBack()
-      await page.getByRole('button',{name:'Register a parish family'}).click()
+      await page.getByRole('button',{name:'Welcome a family'}).click()
       await page.getByLabel(/^First name/).first().waitFor()
     } else {
       const menu = page.getByRole('navigation',{name:'My parish',exact:true})

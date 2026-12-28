@@ -66,6 +66,24 @@
   .parish-shell :is(input,select,textarea,button,a,summary,[tabindex]):focus-visible { outline: 3px solid #4383c3; outline-offset: 2px; }
   .parish-shell .sidebar :focus-visible { outline-color: #f5c572; }
   .parish-shell :focus { scroll-margin-block: 100px 24px; }
+  /* Native focus on a tall scroll region aligns the whole table at the
+     viewport edge. Reserve the fixed header while tabbing through it. */
+  :root:has(.parish-shell .chms-table-scroll:focus-within) { scroll-padding-block-start: 88px; }
+  .parish-shell .chms-table th:has(.chms-sort-button) { padding-block: 5px; }
+  .parish-shell .chms-sort-button { min-height: 40px; }
+  .parish-shell :is(.parish-home, .member-area) :is(.chms-panel-heading > a, .parish-foot :is(a, button), .member-cal-foot a, .weekend-invitation a) {
+    display: inline-flex; align-items: center; min-height: 40px; margin-block: -5px;
+  }
+}
+@media screen and (forced-colors: active) {
+  .parish-shell .mobile-menu span { border-block-start: 2px solid ButtonText; }
+  .parish-shell :is(a[aria-current="page"], button[aria-pressed="true"], [role="tab"][aria-selected="true"]) {
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .parish-shell button[aria-current="date"] { border: 1px dashed ButtonText; }
+  .parish-shell .parish-days i[data-busy="true"] { border: 2px solid ButtonText; }
+  .parish-shell :is(.ev-dots, .ev-legend) i { border: 1px solid CanvasText; }
+  .parish-shell :is(.ev-dots, .ev-legend) i[data-kind="community"] { border-width: 3px; border-radius: 0; }
 }
 .parish-home, .parish-sunday { --line: var(--omj-color-semantic-border-panel); --muted: var(--omj-color-semantic-text-secondary); --subtle: var(--omj-color-semantic-surface-subtle); --paper: var(--omj-color-semantic-surface-panel); }
 .parish-home svg:not(.parish-landscape), .parish-sunday svg { width: 18px; height: 18px; flex: none; }
@@ -168,6 +186,9 @@
 }
 @media screen and (max-width: 640px) {
   .parish-shell .workspace { padding-top: 88px; }
+  .parish-shell .chms-page :is(input.omj-field__control, textarea.omj-field__control, .rem-search input):not([inputmode="decimal"]) {
+    font-size: 16px;
+  }
   .parish-hero { align-items: start; min-height: 246px; margin-bottom: 16px; }
   .parish-landscape { width: 106%; max-width: none; height: auto; }
   .parish-hello { max-width: 100%; padding: 18px 16px 110px; width: 100%; }
