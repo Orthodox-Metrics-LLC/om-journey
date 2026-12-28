@@ -11,10 +11,12 @@ const runtime = await mkdtemp(path.resolve('validation/.tmp/operator-controls-')
 const storage = path.join(runtime, 'state.json'), results = [], errors = []
 let server, browser, page
 const ready = async () => {
-  await page.getByRole('combobox', { name: 'ChMS role preview', exact: true }).waitFor()
+  // A cold development load can still be fetching Vite modules. Let the
+  // app's 20s opening check finish. UI actions keep their 10s limit.
+  await page.getByRole('combobox', { name: 'ChMS role preview', exact: true }).waitFor({ timeout: 25_000 })
   await page.waitForFunction(() => !document.querySelector('[aria-label="ChMS role preview"]')?.disabled)
 }
-async function goto(route) { await page.goto(base + route); await ready() }
+async function goto(route) { await page.goto(base + route, { timeout: 30_000 }); await ready(); await page.locator('.chms-route-loading').waitFor({ state: 'detached' }); await page.getByRole('heading', { level: 1 }).first().waitFor() }
 async function check(name, fn) { await fn(); results.push({ name, pass: true }); console.log('PASS', name) }
 async function capture(name) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: path.join(runtime, name + '.png') }) }
 async function role(value) {
@@ -32,19 +34,24 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.ok(listening, 'Isolated server did not become ready')
-  browser = await chromium.launch({ headless: true, channel: process.env.CHMS_TEST_BROWSER || 'chrome' })
+  browser = await chromium.launch({ headless: true, ...(process.env.CHMS_CHROMIUM_PATH ? { executablePath: process.env.CHMS_CHROMIUM_PATH } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' }) })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', timezoneId: 'America/New_York' })
   page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', error => errors.push(error.message))
   await goto('/parish')
-  await check('Keyboard workspace search navigates to a permitted destination and restores focus', async () => {
+  await check('Keyboard workspace search returns focus on Escape and focuses the destination on navigation', async () => {
     await page.keyboard.press('Control+k')
     const dialog = page.getByRole('dialog', { name: 'Find a workspace', exact: true })
     assert.ok(await dialog.isVisible())
     await page.getByLabel('Search workspaces', { exact: true }).fill('Facilities')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Search parish')
+    await page.keyboard.press('Control+k')
+    await page.getByLabel('Search workspaces', { exact: true }).fill('Facilities')
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter')
     await page.waitForURL(base + '/facilities')
     assert.ok(!(await dialog.isVisible()))
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Find a workspace')
+    await page.locator('main h1:focus').waitFor()
     await capture('desktop-facilities')
   })
   await check('Navigation groups remember operator preferences and automatically reveal the active page', async () => {
@@ -83,9 +90,14 @@ try {
   })
   await check('Dashboard work links open the selected permitted worship request', async () => {
     await goto('/parish')
-    await page.locator('.chms-dashboard-grid > .chms-panel').first().locator('a.chms-list-row').first().click()
-    assert.match(new URL(page.url()).pathname, /^\/orthodox\//)
-    await page.getByRole('button', { name: 'Close request detail', exact: true }).waitFor()
+    const item = page.locator('.chms-dashboard-grid > .chms-panel').first().locator('a.chms-list-row').first()
+    const target = await item.getAttribute('href')
+    assert.match(target, /^\/orthodox\//)
+    await item.click()
+    assert.equal(new URL(page.url()).pathname, target)
+    await page.getByRole('button', { name: 'Back to Parish home', exact: true }).click()
+    await page.waitForURL(base + '/parish')
+    await page.waitForFunction(href => document.activeElement?.getAttribute('href') === href, target)
   })
   await check('Search is role-scoped and does not offer operational administration to a parishioner', async () => {
     await role('parishioner'); await page.keyboard.press('Control+k')
@@ -100,7 +112,7 @@ try {
     await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'People & Households', exact: true }).waitFor()
     for (let index = 0; index < 35; index++) {
       await page.keyboard.press('Tab')
-      assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#primary-sidebar') || document.activeElement?.getAttribute('aria-label') === 'Open navigation'))
+      assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#primary-sidebar') || document.activeElement?.getAttribute('aria-label') === 'Close navigation'))
     }
     await capture('mobile-navigation')
     await page.keyboard.press('Escape'); assert.ok(!(await page.locator('main').evaluate(node => node.inert)))
@@ -122,7 +134,7 @@ try {
     const luminance = value => { const rgb = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4 }); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722 }
     for (const theme of ['light', 'dark']) {
       if (theme === 'dark') await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click()
-      const colors = await page.getByRole('button', { name: 'Register a parish family', exact: true }).evaluate(node => { const style = getComputedStyle(node); return { text: style.color, background: style.backgroundColor } })
+      const colors = await page.getByRole('button', { name: 'Welcome a family', exact: true }).evaluate(node => { const style = getComputedStyle(node); return { text: style.color, background: style.backgroundColor } })
       const a = luminance(colors.text), b = luminance(colors.background)
       assert.ok((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5, theme + ' primary contrast')
     }

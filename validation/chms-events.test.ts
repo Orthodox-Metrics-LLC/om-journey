@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyCommand, createState, demoContext, makeRow, projectState, DEMO_NOW } from '../src/chms/core'
 import type { ChmsContext, ChmsState } from '../src/chms/core'
-import { eventsModule, eventsOperationsCatalog, eventsProjection, eventTotals, eventsCsv, eventsIcs, publicWebsiteExport } from '../src/chms/modules/events'
+import { eventInvitesPerson, eventsModule, eventsOperationsCatalog, eventsProjection, eventTotals, eventsCsv, eventsIcs, publicWebsiteExport } from '../src/chms/modules/events'
+
+import { calendarRange, checkInOpen, eventSpan, matchesSearch, parishInput, parishInstant, reservedResources, shiftDay, shiftMonth } from '../src/chms/modules/event-calendar'
 
 const admin = demoContext('administrator'), parish = demoContext('parishioner'), operations = demoContext('operations')
 let sequence = 0
@@ -257,4 +259,219 @@ test('promotion revalidates current attendee status instead of confirming an ine
   assert.equal(eventTotals(state).occupied, 1)
   state.collections.people.find(p => p.id === 'p003')!.status = 'inactive'
   rejects(() => execute(state, 'events.checkIn', { registrationId: next.result.record!.id }), /no longer eligible/)
+})
+
+
+test('calendar distinguishes civil weeks, leap days, crossing midnight and exact midnight ends', () => {
+  assert.deepEqual(calendarRange('2027-01-01', 'week'), { start: '2026-12-28', end: '2027-01-03' })
+  assert.deepEqual(calendarRange('2028-02-03', 'month'), { start: '2028-02-01', end: '2028-02-29' })
+  assert.equal(shiftDay('2026-03-08', 1), '2026-03-09')
+  assert.equal(shiftMonth('2028-01-31', 1), '2028-02-29')
+  assert.equal(shiftMonth('2026-12-31', 1), '2027-01-31')
+  const overnight = makeRow('n', { start: '2026-12-31T22:00:00.000Z', end: '2027-01-01T05:00:00.000Z' })
+  assert.deepEqual(eventSpan(overnight, 'America/New_York'), { first: '2026-12-31', last: '2026-12-31' })
+  overnight.end = '2027-01-01T05:01:00.000Z'
+  assert.deepEqual(eventSpan(overnight, 'America/New_York'), { first: '2026-12-31', last: '2027-01-01' })
+})
+
+test('parish wall times respect both seasonal offsets and flag skipped or ambiguous times', () => {
+  const zone = 'America/New_York'
+  assert.equal(parishInstant('2026-11-08T09:00', zone), '2026-11-08T14:00:00.000Z')
+  assert.equal(parishInstant('2026-09-06T09:00', zone), '2026-09-06T13:00:00.000Z')
+  assert.equal(parishInput('2026-11-05T05:00:00.000Z', zone), '2026-11-05T00:00')
+  assert.equal(parishInstant('2026-11-05T00:00', 'Asia/Kathmandu'), '2026-11-04T18:15:00.000Z')
+  rejects(() => parishInstant('2026-03-08T02:15', zone), /does not exist/)
+  rejects(() => parishInstant('2026-11-01T01:30', zone), /occurs twice/)
+})
+
+test('a weekly religious service keeps its parish clock time across a daylight saving transition', () => {
+  const state = fixture(), event = state.collections.events[0]
+  event.start = '2026-10-25T13:00:00.000Z'
+  event.end = '2026-10-25T15:00:00.000Z'
+  event.recurrence = { frequency: 'weekly', interval: 1, until: '' }
+  const result = execute(state, 'events.scheduleNext', { id: event.id }).result.record!
+  assert.equal(result.start, '2026-11-01T14:00:00.000Z')
+  assert.equal(result.end, '2026-11-01T16:00:00.000Z')
+  assert.equal(result.status, 'draft')
+})
+
+test('event planning shows occupied rooms and equipment only during active overlapping bookings', () => {
+  const bookings = fixture().collections.reservations
+  const active = reservedResources(bookings, '2026-11-04T16:00:00Z', '2026-11-04T18:00:00Z')
+  assert.deepEqual([...active.facilities], ['102'])
+  assert.deepEqual([...active.equipment], ['202'])
+  bookings[0].status = 'cancelled'
+  assert.equal(reservedResources(bookings, '2026-11-04T16:00:00Z', '2026-11-04T18:00:00Z').facilities.size, 0)
+  assert.equal(reservedResources(bookings, '2026-11-04T17:00:00Z', '2026-11-04T18:00:00Z').equipment.size, 0)
+})
+
+test('explicit family selection never silently swaps in a different relative or skips eligibility and private scope', () => {
+  const state = fixture()
+  const register = (participantIds: string[]) => execute(state, 'events.register', { eventId: 'fixture-event', personId: 'p009', householdId: 'h009', participantIds, count: 2 }, parish)
+  assert.deepEqual(register(['p009', 'p249']).result.record!.participantIds, ['p009', 'p249'])
+  rejects(() => register(['p009', 'p010']), /household/)
+  rejects(() => register(['p249', 'p009']), /primary/)
+  rejects(() => register(['p009', 'p009']), /duplicate/)
+  rejects(() => register(['p009']), /party size/)
+  state.collections.people.find(p => p.id === 'p129')!.status = 'deceased'
+  rejects(() => register(['p009', 'p129']), /eligible/)
+  state.collections.events[0].visibility = 'private'
+  state.collections.events[0].invitedPersonIds = ['p009']
+  rejects(() => register(['p009', 'p249']), /invitation scope/)
+})
+
+test('the welcome desk searches accented names, family members and multiple words without expanding the allowed fields', () => {
+  const fields = ['reg011', 'José García', 'Αλέξανδρος', 'Sofia']
+  assert.ok(matchesSearch('  garcia JOSE ', fields))
+  assert.ok(matchesSearch('Αλεξανδρος', fields))
+  assert.ok(matchesSearch('reg011 Sofia', fields))
+  assert.equal(matchesSearch('another name', fields), false)
+})
+
+test('arrival windows are inclusive and the undo command protects the actor, event, and current attendance ID', () => {
+  const state = fixture(), event = state.collections.events[0]
+  assert.equal(checkInOpen(event, '2026-11-04T12:00:00Z'), true)
+  assert.equal(checkInOpen(event, '2026-11-04T11:59:59Z'), false)
+  assert.equal(checkInOpen(event, '2026-11-05T17:00:00Z'), true)
+  assert.equal(checkInOpen(event, '2026-11-05T17:00:01Z'), false)
+  const registered = registration(state, 'p009', 'h009', 2, parish)
+  const payload = { registrationId: registered.result.record!.id }
+  const arrived = execute(registered.state, 'events.checkIn', payload, operations)
+  const undo = { attendanceId: arrived.result.record!.id }
+  rejects(() => execute(arrived.state, 'events.undoCheckIn', undo, parish), /parish role/)
+  rejects(() => execute(arrived.state, 'events.undoCheckIn', undo, admin), /staff member/)
+  const reversed = execute(arrived.state, 'events.undoCheckIn', undo, operations)
+  assert.equal(reversed.state.collections.attendance[0].status, 'reversed')
+  assert.equal(eventTotals(reversed.state).checkedIn, 0)
+  assert.equal(eventTotals(reversed.state).occupied, 2)
+  assert.equal(reversed.state.collections.registrations[0].status, 'confirmed')
+  const again = execute(reversed.state, 'events.checkIn', payload, operations)
+  assert.notEqual(again.result.record!.id, undo.attendanceId)
+  rejects(() => execute(again.state, 'events.undoCheckIn', undo, operations), /no longer current/)
+  assert.equal(eventTotals(again.state).checkedIn, 2)
+  assert.equal(again.state.audit.filter(a => a.action === 'events.undoCheckIn').length, 1)
+})
+
+test('calendar exports the synchronized venue only from the event parish', () => {
+  const event = fixture().collections.events[0]
+  const ics = eventsIcs([event], [{ tenantId: 'other', id: '102', name: 'Foreign', status: 'active' }, { tenantId: event.tenantId, id: '102', name: 'Renamed venue', status: 'active' }])
+  assert.ok(ics.includes('LOCATION:Renamed venue'))
+  assert.ok(!ics.includes('Foreign'))
+})
+
+
+function moveMember(state: ChmsState, id: string, nextId: string) {
+  const person = state.collections.people.find(p => p.id === id)!
+  const old = state.collections.households.find(h => h.id === person.householdId)!
+  const next = state.collections.households.find(h => h.id === nextId)!
+  old.memberIds = old.memberIds.filter((member: string) => member !== id)
+  next.memberIds.push(id)
+  person.householdId = next.id
+}
+
+for (const moved of ['p009', 'p129']) test('a family registration stays private after ' + (moved === 'p009' ? 'its primary' : 'another attendee') + ' moves away', () => {
+  const booked = registration(fixture(), 'p009', 'h009', 2, parish)
+  const id = booked.result.record!.id
+  const attended = execute(booked.state, 'events.checkIn', { registrationId: id }).state
+  assert.equal(eventsProjection(attended, parish).attendance!.length, 1)
+  const member = (personId: string, householdId: string) => ({ ...parish, personId, householdId })
+  for (const state of [booked.state, attended]) {
+    moveMember(state, moved, 'h010')
+    for (const actor of [parish, member('p249', 'h009'), member(moved, 'h010'), member('p010', 'h010')]) {
+      const view = eventsProjection(state, actor)
+      assert.equal(view.registrations!.length, 0)
+      assert.equal(view.attendance!.length, 0)
+      rejects(() => execute(state, 'events.payRegistration', { registrationId: id }, actor), /family scope/)
+      rejects(() => execute(state, 'events.cancelRegistration', { id }, actor), /family scope/)
+    }
+    assert.equal(eventsProjection(state, admin).registrations!.length, 1)
+    assert.equal(eventsProjection(state, admin).attendance!.length, state === attended ? 1 : 0)
+  }
+  // Moving the whole party never transfers a household booking to its new household.
+  moveMember(booked.state, moved === 'p009' ? 'p129' : 'p009', 'h010')
+  assert.equal(eventsProjection(booked.state, member('p010', 'h010')).registrations!.length, 0)
+})
+
+test('a single attendee keeps individual access and only their verified current family can help', () => {
+  const booked = registration(fixture(), 'p129', '', 1, parish), id = booked.result.record!.id
+  const { state } = booked
+  assert.equal(eventsProjection(state, parish).registrations!.length, 1)
+  moveMember(state, 'p129', 'h010')
+  assert.equal(eventsProjection(state, parish).registrations!.length, 0)
+  rejects(() => execute(state, 'events.payRegistration', { registrationId: id }, parish), /family scope/)
+  const other = { ...parish, personId: 'p010', householdId: 'h010' }
+  const attendee = { ...parish, personId: 'p129', householdId: 'h010' }
+  for (const actor of [attendee, other]) {
+    assert.equal(eventsProjection(state, actor).registrations!.length, 1)
+    assert.equal(execute(state, 'events.payRegistration', { registrationId: id }, actor).state.collections.registrations[0].paymentStatus, 'paid_simulated')
+    assert.equal(execute(state, 'events.cancelRegistration', { id }, actor).state.collections.registrations[0].status, 'cancelled')
+  }
+  // A damaged or stale family booking must never be interpreted as an individual one.
+  state.collections.registrations[0].participantIds.push('p009')
+  assert.equal(eventsProjection(state, attendee).registrations!.length, 0)
+})
+
+test('a secondary attendee retains their own role on promotion without lending it to the primary or using the cancelling staff role', () => {
+  const initial = fixture(), event = initial.collections.events[0]
+  event.visibility = 'private'
+  event.invitedHouseholdIds = ['h001']
+  event.invitedPersonIds = ['p129']
+  event.allowedRoles = ['parishioner']
+  const full = registration(initial, 'p001', 'h001', 3)
+  const waiting = execute(full.state, 'events.register', {
+    eventId: event.id, personId: 'p129', householdId: 'h009', participantIds: ['p129', 'p009'], count: 2,
+    audiencePersonId: 'p129', audienceRole: 'administrator',
+  }, parish)
+  const record = waiting.state.collections.registrations[1]
+  assert.equal(record.status, 'waitlisted')
+  assert.equal(record.audiencePersonId, parish.personId)
+  assert.equal(record.audienceRole, parish.role)
+  const projected = eventsProjection(waiting.state, parish).registrations![0]
+  assert.equal(projected.audienceRole, undefined)
+  assert.equal(projected.audiencePersonId, undefined)
+  const release = (state: ChmsState) => execute(state, 'events.cancelRegistration', { id: full.result.record!.id }).state.collections.registrations[1]
+  assert.equal(release(waiting.state).status, 'confirmed')
+  const withoutPrimary = structuredClone(waiting.state)
+  withoutPrimary.collections.events[0].invitedPersonIds = []
+  assert.equal(release(withoutPrimary).status, 'cancelled')
+  const withoutRole = structuredClone(waiting.state)
+  withoutRole.collections.events[0].allowedRoles = ['administrator']
+  assert.equal(release(withoutRole).status, 'cancelled')
+  // Existing primary-only role receipts predate the explicit role-holder identity.
+  const legacy = registration(full.state, 'p009', '', 1, parish).state
+  delete legacy.collections.registrations[1].audiencePersonId
+  assert.equal(release(legacy).status, 'confirmed')
+})
+
+test('private volunteer invitations require the nominee’s verified identity, household, active ministry or own role', () => {
+  const state = fixture(), event = state.collections.events[0]
+  event.visibility = 'private'
+  event.allowedRoles = ['administrator', 'parishioner']
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), false)
+  assert.equal(eventInvitesPerson(state, parish, event, 'p009'), true)
+  assert.equal(eventInvitesPerson(state, parish, event, 'p129'), false)
+  event.allowedRoles = []
+  event.invitedPersonIds = ['p009']
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), true)
+  assert.equal(eventInvitesPerson(state, { ...admin, tenantId: 'foreign' }, event, 'p009'), false)
+  assert.equal(eventInvitesPerson(state, admin, { ...event, tenantId: 'foreign' }, 'p009'), false)
+  event.invitedPersonIds = []
+  event.invitedHouseholdIds = ['h009']
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), true)
+  const home = state.collections.households.find(h => h.id === 'h009')!
+  home.status = 'inactive'
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), false)
+  home.status = 'active'
+  home.memberIds = ['p129', 'p249']
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), false)
+  event.ministryIds = ['m012']
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), true)
+  state.collections.ministries[0].status = 'inactive'
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), false)
+  state.collections.ministries[0].status = 'active'
+  state.collections.volunteers[0].status = 'inactive'
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), false)
+  event.invitedPersonIds = ['p009']
+  state.collections.people.find(p => p.id === 'p009')!.status = 'inactive'
+  assert.equal(eventInvitesPerson(state, admin, event, 'p009'), false)
 })

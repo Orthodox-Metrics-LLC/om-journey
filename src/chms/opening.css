@@ -1,0 +1,58 @@
+.loading-screen.parish-opening {
+  grid-template-columns:minmax(0,1fr);
+  min-height:100vh;
+  min-height:100dvh;
+  display:grid;
+  place-items:center;
+  padding:clamp(14px,4vw,40px);
+  background:var(--omj-color-primitive-page);
+  color:var(--omj-color-primitive-text);
+}
+.opening-panel {
+  width:min(100%,470px);
+  min-width:0;
+  background:var(--omj-color-primitive-white);
+  border:1px solid var(--omj-color-primitive-border);
+  border-radius:20px;
+  box-shadow:0 14px 42px #001c3909;
+  overflow:hidden;
+}
+.parish-opening .opening-header {
+  margin:0;
+  border-radius:0;
+  padding:22px;
+  min-height:clamp(138px,37vw,162px);
+  align-items:flex-start;
+}
+.parish-opening .opening-header .parish-landscape {
+  height:auto;
+  width:82%;
+  max-width:none;
+  mask-image:linear-gradient(to right,transparent,#0001 23%,#0009 33%,black 41%);
+}
+.opening-wordmark { display:flex; gap:10px; align-items:center; font:24px/1.08 Georgia,serif; }
+.opening-wordmark small {
+  display:block;
+  margin-top:4px;
+  font:600 9px/1.3 var(--omj-font-family-body);
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.opening-body { padding:clamp(18px,5vw,30px); }
+.opening-body h1 { font:normal clamp(25px,6vw,31px)/1.16 Georgia,serif; text-wrap:balance; margin:0; }
+.opening-body p { margin:10px 0 0; font-size:15px; line-height:1.55; color:var(--omj-color-primitive-muted); }
+.opening-body .omj-button { margin-top:20px; min-height:44px; min-width:120px; }
+.opening-body details { margin-top:18px; border-top:1px solid var(--omj-color-primitive-border); padding-top:8px; }
+.opening-body summary { cursor:pointer; min-height:44px; padding-block:12px; color:var(--parish-link); font-weight:600; }
+.opening-body details p { margin:8px 0 0; font-size:14px; }
+.opening-progress { margin-top:20px; width:100%; height:3px; background:var(--omj-color-primitive-border); overflow:hidden; border-radius:3px; }
+.opening-progress::before { display:block; content:''; width:33%; height:100%; background:var(--parish-gold); }
+@media (prefers-reduced-motion:no-preference) {
+  .opening-progress::before { animation:opening-progress 1.6s ease-in-out infinite alternate; }
+}
+@keyframes opening-progress { to { transform:translateX(203%); } }
+@media (max-width:430px) {
+  .parish-opening .opening-header { padding:14px; }
+  .opening-wordmark { font-size:20px; gap:7px; }
+  .opening-wordmark small { font-size:8px; }
+}

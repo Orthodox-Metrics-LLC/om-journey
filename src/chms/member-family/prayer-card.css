@@ -1,0 +1,106 @@
+.prayer-card-page {
+  --pc-muted:var(--omj-color-semantic-text-secondary);
+  --pc-line:var(--omj-color-semantic-border-panel);
+  --pc-paper:var(--omj-color-semantic-surface-panel);
+  --pc-ink:var(--omj-color-semantic-text-primary);
+  --pc-link:var(--parish-link);
+  container-type:inline-size; min-width:0; font-size:14px; line-height:1.55; color:var(--pc-ink);
+}
+.prayer-card-page :is(h2,h3,p,fieldset) { margin:0; }
+.prayer-card-page fieldset { min-inline-size:0; border:0; padding:0; }
+.prayer-card-page p { font-size:13px; color:var(--pc-muted); }
+.prayer-card-page svg:not(.prayer-olive) { width:17px; height:17px; }
+.prayer-card-page :is(button,summary,select) { cursor:pointer; }
+.prayer-card-page button:disabled { cursor:not-allowed; }
+.prayer-tools,.prayer-picker,.prayer-action { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.prayer-tools { margin:-5px 0 10px; }
+.prayer-tools :is(a,button),.prayer-picker button {
+  display:inline-flex; align-items:center; gap:5px; min-height:42px; text-decoration:none;
+  color:var(--pc-link); font-weight:600; font-size:13px;
+}
+.prayer-tools button,.prayer-edit { display:none; }
+.prayer-builder { scroll-margin-top:102px; }
+.prayer-tools :is(a,button):hover,.prayer-picker button:hover,.prayer-extra summary:hover { text-decoration:underline; text-underline-offset:4px; }
+.prayer-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:start; gap:20px; }
+.prayer-builder,.prayer-preview {
+  background:var(--pc-paper); border:1px solid var(--pc-line); border-radius:17px; min-width:0;
+  padding:clamp(18px,2.4cqi,32px); overflow-wrap:anywhere; box-shadow:var(--omj-shadow-panel);
+}
+.prayer-builder h2 { font:400 27px/1.3 Georgia,serif; margin-bottom:5px; letter-spacing:-.6px; }
+.prayer-picker { margin-top:15px; border-bottom:1px solid var(--pc-line); }
+.prayer-builder :is(h3,summary) { font-size:14px; font-weight:600; }
+.prayer-person { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:8px 0; border-bottom:1px solid var(--pc-line); }
+.prayer-person label { display:flex; align-items:center; min-width:0; gap:12px; flex:1 1 136px; cursor:pointer; min-height:44px; font-weight:600; }
+.prayer-person small { display:block; font-weight:400; font-size:12px; color:var(--pc-muted); }
+.prayer-person input { flex:none; width:19px; height:19px; accent-color:var(--pc-link); }
+.prayer-person select,.prayer-extra textarea {
+  border:1px solid var(--omj-color-semantic-border-control,var(--pc-muted)); border-radius:9px;
+  color:var(--pc-ink); background:var(--pc-paper); min-height:44px; padding:8px; min-width:0;
+  font-size:13px; font-weight:400; max-width:100%;
+}
+.prayer-person select { flex:1 1 184px; width:100%; text-overflow:ellipsis; }
+.prayer-extra summary { padding:15px 0 10px; min-height:44px; color:var(--pc-link); }
+.prayer-extra > div { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); padding-top:12px; }
+.prayer-extra label { font-weight:600; min-width:0; font-size:13px; }
+.prayer-extra textarea { display:block; width:100%; margin-top:6px; resize:vertical; min-height:72px; }
+.prayer-change { margin-block:14px; }
+.prayer-change p { margin-block:6px 12px; }
+.prayer-preview { padding:0 0 18px; scroll-margin-top:102px; }
+.prayer-action { margin:16px 20px 10px; }
+.prayer-action strong { font-weight:600; }
+.prayer-preview p { padding-inline:20px; }
+.prayer-preview p[role=alert],.prayer-extra span[role=alert] { color:var(--pc-ink); margin:8px 0; font-weight:600; }
+.prayer-mat {
+  padding:clamp(14px,2.6cqi,36px); border-radius:16px 16px 0 0;
+  background:radial-gradient(ellipse at 60% -10%,#304e63,#132d46 71%);
+}
+.prayer-leaf {
+  position:relative; border-radius:3px; border:1px solid #dfc391; outline:1px solid #ccaf75; outline-offset:-9px;
+  background:#fffaf0; color:#19374b; padding:24px 22px; text-align:center; overflow-wrap:anywhere;
+  box-shadow:0 10px 24px #05122145; font-family:Georgia,'Times New Roman',serif;
+}
+.prayer-leaf::before { content:''; position:absolute; inset:12px; border:1px solid #e5d8b8; pointer-events:none; }
+.prayer-leaf svg.prayer-olive { color:#946424; height:auto; margin:0 auto 16px; display:block; width:min(200px,80%); }
+.prayer-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+.prayer-columns section { padding:0 8px; }
+.prayer-columns section + section { border-left:1px solid #dfcea6; }
+.prayer-leaf .prayer-columns h3 { margin:0 0 13px; font:italic 400 clamp(17px,2.2cqi,22px)/1.24 Georgia,serif; color:#754e20; text-wrap:balance; }
+.prayer-columns ul { list-style:none; padding:0; margin:0; }
+.prayer-columns li { font-size:clamp(18px,2.2cqi,23px); line-height:1.4; padding-block:4px; }
+.prayer-ruled i { height:34px; margin:0 6%; display:block; border-bottom:1px solid #e4d7b7; }
+.prayer-stem { display:flex; justify-content:center; align-items:center; gap:8px; margin:25px auto 6px; }
+.prayer-stem i { width:6px; height:6px; transform:rotate(45deg); background:#af8541; }
+.prayer-stem::before,.prayer-stem::after { content:''; width:46px; border-top:1px solid #bd9452; }
+.prayer-sheet { display:none; }
+@container (max-width: 750px) {
+  .prayer-workspace { grid-template-columns:minmax(0,1fr); gap:15px; }
+  .prayer-tools button { display:inline-flex; }
+  .prayer-edit { display:block; color:var(--pc-link); font-weight:600; min-height:44px; font-size:13px; }
+  .prayer-action strong { flex-basis:100%; order:-1; }
+  .prayer-action { row-gap:4px; }
+  .prayer-person select,.prayer-extra textarea { font-size:16px; }
+  .prayer-person select { flex-basis:222px; }
+}
+@container (max-width: 365px) {
+  .prayer-mat { padding:9px; }
+  .prayer-leaf { padding:20px 14px; }
+  .prayer-columns section { padding:0 5px; }
+  .prayer-action { margin-inline:14px; }
+  .prayer-preview p { padding-inline:14px; }
+  .prayer-columns li { font-size:17px; }
+  .prayer-columns h3 span { display:block; }
+}
+@media print {
+  html:has(.prayer-card-page),body:has(.prayer-card-page) { background:white; min-height:0; margin:0; }
+  body:has(.prayer-card-page):not(:has(> .prayer-sheet))::before {
+    content:'Choose Print card on the prayer page to print your selected names.'; color:#122f49;
+  }
+  body:has(.prayer-card-page) > :not(.prayer-sheet) { display:none !important; }
+  body:has(.prayer-card-page) > .prayer-sheet { display:block !important; }
+  .prayer-sheet .prayer-leaf + .prayer-leaf { break-before:page; }
+  .prayer-sheet .prayer-leaf { box-sizing:border-box; width:100%; max-width:158mm; margin:6mm auto; box-shadow:none; background:white; break-inside:avoid; }
+  .prayer-sheet .prayer-leaf svg.prayer-olive { width:40mm; margin-bottom:6mm; }
+  .prayer-sheet .prayer-columns h3,.prayer-sheet .prayer-columns li { font-size:15pt; break-inside:avoid; }
+  .prayer-sheet .prayer-columns h3 { break-after:avoid; }
+  .prayer-sheet .prayer-leaf small { color:#555; font:9pt/1.3 system-ui,sans-serif; }
+}

@@ -109,7 +109,7 @@ All payloads below reject unknown keys. The shared command envelope supplies `co
 
 | Action | Payload | Preconditions / effect |
 | --- | --- | --- |
-| `workflows.submit` | `{ formId, personId, data }` | `portal.self`; published permitted form; actual actor/family and all typed references/answers validated. Creates one submission and run with submission history/local notices. Requester is context-derived. |
+| `workflows.submit` | `{ formId, personId, data, expectedHouseholdId? }` | A published form requires authorized access to the applicant and every typed response. People managers acting for others must supply the reviewed household. The built-in preparation form restricts the sponsor choice to the applicant’s currently eligible household members. |
 | `workflows.assign` | `{ id, assigneeRole }` | Authorized manager for the form type (not an assignment-only role). Status must be submitted/assigned/in-review; assignee must be allowed for the type. Sets `assigned`, records history and staff-role notice. |
 | `workflows.startReview` | `{ id }` | Authorized type/assignment manager; submitted or assigned only. Sets `in_review`. |
 | `workflows.review` | `{ id, decision: 'approve' | 'reject', reason }` | Authorized type/assignment manager; submitted/assigned/in-review only; nonempty ≤2000-character reason. Sensitive self-review rejected. Sets intake `approved` or `rejected`, adds requester-visible history/notices. |

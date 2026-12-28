@@ -56,14 +56,17 @@ Use the parent API's `command(action, payload, commandId?)`. Core command IDs pr
 | Action | Payload | Result and validation |
 | --- | --- | --- |
 | `communications.compose` | `{ title, body, channel, audienceKind, audienceId, sendAt }` | Validates text, enum, tenant references, status, ministry ownership, and schedule. Empty `sendAt` saves a draft. An explicit-timezone ISO schedule at or after the demo clock saves `scheduled`. Past schedules, invalid calendar dates/times, or missing timezone are rejected. No deliveries are created. Returns safe `record`. |
-| `communications.preview` | `{ channel, audienceKind, audienceId }` | Returns computed `eligibleCount`, `candidateCount`, `excludedCount`, and authorized recipient `{ personId, name }` summaries; never contact addresses. Preview does not mutate domain collections, but the shared command infrastructure commits its receipt/audit/revision. It is a snapshot and is invalidated in the page after a later revision or audience change. |
-| `communications.send` | `{ id }` | Requires a manageable draft or due scheduled source message. Future scheduled, cancelled, or invalid-status messages are rejected. Rechecks live shared consent/roster; rejects zero eligible recipients. Records one SIMULATED delivery and unread notification per eligible recipient, then marks message `sent`. A sent message returns an explicit already-sent result without any duplicate delivery, even with a new command ID. |
-| `communications.deliverDue` | `{}` | Explicitly processes manageable scheduled items with `sendAt <= DEMO_NOW`. Returns processed message `ids`, new `deliveredCount`, and `failures: [{ id, reason }]`. A blocked item's state remains scheduled; other valid due items can commit. Future items remain queued. Unauthorized campaigns are not processed or disclosed. Repeated processing cannot resend sent records. |
+| `communications.preview` | `{ channel, audienceKind, audienceId }` | Returns `eligibleCount`, `candidateCount`, `excludedCount`, authorized `{ personId, name }` summaries, `reviewId` and `reviewRevision`. Contact addresses stay private. The command records a receipt and an audit entry. |
+| `communications.send` | `{ id, reviewId }` | Checks a draft or due scheduled message against the reviewed channel, audience and recipients. Any addition or substitution requires a new preview. Drops people who opted out or became ineligible and rejects an empty audience. Records one simulated delivery and unread notification per remaining person. An already-sent item cannot be delivered twice. |
+| `communications.previewDue` | `{}` | Lists all due items this actor may manage, including items outside the current filters. Returns per-message counts or a reason, plus a separate `reviewId` and `reviewRevision` for the queue. |
+| `communications.deliverDue` | `{ reviewId }` | Rechecks access, queue membership and each reviewed audience. A changed set of due messages needs a new review. A blocked campaign stays scheduled while other eligible items may complete. Returns processed `ids`, `deliveredCount` and `failures` with the affected ID and reason. |
 | `communications.markRead` | `{ id }` | Accepts an own notification ID, own delivery ID, or an accessible sent message ID. Requires a valid current own-person/family identity. Marks only the actor's own associated notifications/deliveries read; even administrators cannot mark another recipient's history read. For a public all-parish announcement/bulletin, creates at most one own read marker if needed. Drafts and other people's addressed messages are rejected. |
 | `communications.cancel` | `{ id }` | Cancels a manageable draft/scheduled campaign. Already-cancelled is idempotent. A sent message cannot be cancelled/recalled. |
 | `communications.saveTemplate` | `{ id?, name, title, body, channel }` | Creates a scoped active template or edits a permitted active template. Ministry-leader templates are automatically scoped to own `m001`, which must exist and be active. Editing never sends anything or changes existing messages. |
 
-Example targeted fictional ministry workflow:
+The demo keeps up to 48 recent reviews in memory. Each review belongs to one parish, actor, role, person, ministry and operation. A successful send consumes its review. Restarting the service or waiting 30 minutes requires a fresh preview. The page checks the latest revision before confirmation.
+
+For a fictional ministry announcement, save the draft, show the preview and wait for the operator to confirm.
 
 ```ts
 const draft = await command('communications.compose', {
@@ -74,7 +77,16 @@ const draft = await command('communications.compose', {
   audienceId: 'm001',
   sendAt: '',
 })
-await command('communications.send', { id: draft.record.id })
+const preview = await command('communications.preview', {
+  channel: 'ministry_announcement',
+  audienceKind: 'ministry',
+  audienceId: 'm001',
+})
+// Pass this callback to the confirmation control alongside the preview.
+const confirmSimulation = () => command('communications.send', {
+  id: draft.record.id,
+  reviewId: preview.reviewId,
+})
 ```
 
 ## Command and projection access control
@@ -95,14 +107,13 @@ All four metric cards are computed from the current authorized projection, not f
 
 ## Verification
 
-Executed on local Node `v24.20.0` without installations:
+Run `pnpm typecheck` and `pnpm test` for the command, projection and consent checks. The browser scenarios below run against isolated local demo data. Use a Playwright-compatible Chrome installation or set `CHMS_CHROMIUM_PATH` to the Chromium executable.
 
-```text
-node node_modules/tsx/dist/cli.mjs --test validation/chms-communications.test.ts
-24 tests passed, 0 failed (December 1, 2026)
-
-node node_modules/typescript/bin/tsc --noEmit --pretty false
-Passed with no diagnostics after concurrent shared-module integration completed.
+```sh
+node validation/communications-desk-browser.mjs
+node validation/communications-access-browser.mjs
+node validation/communications-review-browser.mjs
+node validation/bulletin-browser.mjs
 ```
 
 The isolated fixture suite covers fresh seeds, required fields, transport-specific consent, missing contacts, membership eligibility, all six audience kinds, tenant/reference validation, direct-handler authorization, ministry ownership/roster changes, future/invalid schedules, blocked due items, atomic source preservation, audit receipts, repeated-send deduplication, template edits, cancellation, own-only mark-read, member/leader projection privacy, targeted announcement privacy, and CSV formula safety. Tests never read/write the user's runtime JSON or original IndexedDB.
@@ -112,5 +123,3 @@ The isolated fixture suite covers fresh seeds, required fields, transport-specif
 No OM provider is connected, and simulated delivery is not proof of external send/receipt/open. There is no live SMS/email, real push, provider webhook, unsubscribe link service, automatic background scheduler, conversation/chat protocol, website publishing, rich HTML editor, attachment delivery, print/PDF bulletin rendering, template interpolation, per-category in-app opt-out, or campaign approval workflow. Newsletter delivery is simulated email; bulletin is readable plain-text in-app. Draft editing/rescheduling is currently cancel-and-recompose, not an in-place update action. Recipient selection uses the listed segments rather than arbitrary pasted contact addresses.
 
 Members cannot initiate direct/group messages because the shared core grants `communications.manage` only to staff/ministry leaders. They can read addressed messages and public announcements, update existing own transport preferences, and mark their own inbox records read. Any change to that policy belongs to the parent-owned capability contract.
-
-The page's browser rendering/persistence integration remains part of parent shell/API acceptance testing; this subtask verified domain commands/projections and TypeScript rather than claiming a completed browser workflow. Final integration registers communicationsModule once and routes the page; targeted UI sending, consent-aware service regressions and local persistence are verified in the current reports. No local dependency or package change is required. Production authentication/identity, retention, sensitive pastoral communications policy, service configuration, rate limits, consent provenance, and real delivery infrastructure need separate approved implementation. Existing operational data and all unowned files remain untouched by this subtask.

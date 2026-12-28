@@ -140,6 +140,7 @@
 .workspace-search-trigger > svg { width: 16px; height: 16px; flex: none; }
 .workspace-search-trigger > span { flex: 1; white-space: nowrap; }
 .workspace-search-trigger kbd { padding: 2px 4px; border: 1px solid var(--omj-color-semantic-border-panel); border-radius: 4px; font: 9px var(--omj-font-family-body); white-space: nowrap; }
+.workspace-search-trigger kbd::before { content: attr(data-shortcut); }
 .workspace-search-trigger:hover { border-color: var(--omj-color-semantic-border-control); }
 .workspace-search-dialog { width: min(570px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: 12vh auto auto; padding: 0; color: var(--omj-color-semantic-text-primary); background: var(--omj-color-semantic-surface-panel); border: 1px solid var(--omj-color-semantic-border-panel); border-radius: 14px; box-shadow: var(--omj-shadow-dialog); }
 .workspace-search-dialog::backdrop { background: rgb(8 29 36 / 52%); }
@@ -211,5 +212,48 @@
   :root, :root[data-theme="dark"] { color-scheme: light; --omj-color-primitive-page: #ffffff; --omj-color-primitive-white: #ffffff; --omj-color-primitive-text: #24373d; --omj-color-primitive-muted: #52656e; --omj-color-primitive-border: #dfe6e9; --omj-color-primitive-selected: #edf3f4; --omj-color-primitive-neutral-soft: #f2f5f6; --omj-color-primitive-dark-gold: #856019; }
   .workspace-search-trigger, .workspace-search-dialog, .workspace-skip-link { display: none !important; }
   .workspace { padding: 0; }
-  .chms-table-toolbar, .chms-table-footer { display: none !important; }
+  .chms-table-toolbar { display: none !important; }
+}
+
+.workspace-search-dialog[open] {
+  --search-gap: min(12vh, max(8px, (var(--search-height, 100dvh) - 610px) / 2));
+  display: flex; flex-direction: column; overflow: hidden;
+  margin-top: calc(var(--search-offset, 0px) + var(--search-gap));
+  max-height: calc(var(--search-height, 100dvh) - var(--search-gap) - 8px);
+}
+.workspace-search-heading, .workspace-search-input, .workspace-search-footer { flex: none; }
+.workspace-search-results { min-height: 0; overscroll-behavior: contain; }
+.workspace-search-results li > button > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.workspace-search-dialog[data-compact] .workspace-search-heading { padding: 4px 12px 5px 16px; }
+.workspace-search-dialog[data-compact] .workspace-search-heading p,
+.workspace-search-dialog[data-compact] .workspace-search-footer > span:last-child { display: none; }
+.workspace-search-dialog[data-compact] .workspace-search-footer { padding: 7px 16px; }
+@media screen and (max-width: 640px) {
+  .workspace-search-heading { padding: 16px; gap: 10px; }
+  .workspace-search-input { width: calc(100% - 32px); margin: 0 16px 8px; font-size: 16px; }
+  .workspace-search-results li > button { gap: 10px; padding: 11px 8px; }
+  .workspace-search-results small { font-size: 11px; }
+  .workspace-search-footer { padding: 10px 16px; font-size: 11px; }
+  .workspace-search-footer span:last-child { display: none; }
+}
+
+.workspace-search-dialog .workspace-question {
+  flex:none; min-height:42px; padding:8px 12px;
+  border:1px solid var(--omj-color-primitive-border); border-radius:11px;
+  color:var(--omj-color-primitive-text); background:var(--omj-color-primitive-page);
+  font-size:13px; font-weight:600; cursor:pointer;
+}
+.workspace-search-heading .workspace-question { margin-left:auto; }
+.workspace-search-dialog .workspace-question:is(:hover,[aria-pressed=true]) {
+  color:var(--parish-link,var(--omj-color-primitive-text)); background:var(--omj-color-semantic-surface-selected);
+  border-color:currentColor;
+}
+.workspace-search-dialog[data-guided] .workspace-search-results small { font-size:13px; line-height:1.45; }
+.workspace-search-dialog[data-guided] .workspace-search-results strong { font-size:15px; font-weight:600; }
+.workspace-search-dialog .chms-empty-state .workspace-question { margin-top:12px; }
+@media (max-width:440px) {
+  .workspace-search-dialog .workspace-search-heading { padding:12px 10px 12px 16px; gap:7px; }
+  .workspace-search-dialog .workspace-search-heading p { display:none; }
+  .workspace-search-dialog .workspace-search-heading h2 { font-size:15px; }
+  .workspace-search-dialog .workspace-question { padding-inline:8px; font-size:12px; }
 }

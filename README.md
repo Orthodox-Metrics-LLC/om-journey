@@ -2,7 +2,9 @@
 
 The original OM Journey React operations app is expanded in place with a connected fictional Orthodox Church Management System. Major local domains include People & Households, Stewardship/Finance, Ministries, Events, Communications, Orthodox administration, My Parish self-service, and Forms/Workflows. Original operations and guided A/B/C/access workflows remain available.
 
-**Start here:** [RUN_LOCAL.md](RUN_LOCAL.md) for installation, local/LAN start commands, two-store backups and validation. The current requested preview is **http://192.168.1.77:5188/parish**, with original operations at `/overview`.
+[Parish life guide](docs/parish-life.md) covers the new home screen, family welcome, calendar, Sunday service plan and Remembrance. Open the app at `/` for the parish workspace or `/overview` for operations.
+
+**[Start the local preview](RUN_LOCAL.md#preview-the-parish-workspace)** in a separate checkout of `codex/chms-parish-life`. Once Vite is running, open [Parish home](http://127.0.0.1:5188/parish) or [Operations](http://127.0.0.1:5188/overview). The setup guide also covers the machine-specific LAN example, both data stores and validation.
 
 **Linux LAN deployment:** [DEPLOYMENT.md](DEPLOYMENT.md) explains installation at `192.168.1.203:/var/www/om-journey`, the systemd/Nginx templates, the built UI plus local API, storage preservation, updates and rollback. This is a fictional LAN demonstration, not a production-security claim; no remote deployment has been performed.
 
@@ -10,7 +12,7 @@ The original OM Journey React operations app is expanded in place with a connect
 
 Read the [implementation handoff](docs/implementation-handoff.md), [feature matrix](docs/feature-matrix.md), [editable matrix](docs/feature-matrix.csv), [architecture](docs/architecture-and-data-model.md), [preservation report](docs/preservation-report.md), [domain verification](docs/domain-verification.md), [workflow verification](docs/workflow-verification.md) and [production gaps](docs/production-readiness.md). Historical Figma/project/owner documents remain retained; their dated limitations do not replace the latest authorized ChMS scope or final evidence.
 
-## Current local verification
+## Earlier local verification
 
 342 regression tests pass, including all 77 original tests and four new table-view tests. Typecheck/build and five compiled-preview deployment checks pass; the unchanged original Python validator passes 2,433 checks and verifies twelve actual sample files. The final operator-control suite passed all 12 checks, including keyboard/navigation/table behavior and 18 routes at five viewport sizes (90 route/viewport combinations), with no page errors.
 

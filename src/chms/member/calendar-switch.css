@@ -1,0 +1,17 @@
+.member-calendar-switch {
+  display:flex; width:fit-content; gap:3px; margin:0 0 16px; padding:4px; border-radius:13px;
+  border:1px solid var(--omj-color-semantic-border-panel); background:var(--omj-color-semantic-surface-subtle);
+}
+.member-calendar-switch :is(a,span) {
+  display:flex; align-items:center; justify-content:center; padding:6px 18px; min-height:40px; text-align:center;
+  border-radius:9px; font-size:14px; font-weight:550; color:var(--parish-link); text-decoration:none;
+}
+.member-calendar-switch a:hover { text-decoration:underline; text-underline-offset:4px; }
+.member-calendar-switch [aria-current] { background:var(--parish-active); color:var(--parish-on-active); }
+@media (max-width:660px) {
+  .member-calendar-switch { width:100%; margin-bottom:12px; }
+  .member-calendar-switch :is(a,span) { flex:1; min-height:44px; padding-inline:6px; font-size:13px; }
+}
+
+.member-plans .member-plan-sunday + .mr-services { margin-top:12px; }
+@media print { .member-calendar-switch { display:none; } }

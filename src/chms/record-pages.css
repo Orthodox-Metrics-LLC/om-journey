@@ -1,0 +1,42 @@
+.chms-table-density-icon { display: none; }
+/* Controls for the current result set stay within reach above longer lists. */
+.record-pages, .record-page-steps, .record-page-count {
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap;
+  color: var(--omj-color-semantic-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.record-pages { flex: 1; justify-content: space-between; scroll-margin-top: 96px; }
+.record-pages:focus-visible { outline: 2px solid var(--omj-color-primitive-dark-gold); outline-offset: 2px; }
+.record-page-count { flex: 1 0 auto; max-width: 100%; justify-content: space-between; }
+.record-pages label { display: flex; align-items: center; gap: 6px; }
+.record-pages :is(select, button) {
+  border: 1px solid var(--omj-color-semantic-border-panel); border-radius: 7px; min-height: 36px; padding: 5px 9px;
+  background: var(--omj-color-semantic-surface-panel); color: var(--omj-color-semantic-text-primary); cursor: pointer; max-width: 100%;
+}
+.record-pages button:enabled:not([aria-disabled=true]):hover { background: var(--omj-color-semantic-surface-selected); }
+.record-pages :is(button:disabled,button[aria-disabled=true]) { color: var(--omj-color-semantic-text-secondary); background: var(--omj-color-semantic-surface-subtle); cursor: default; }
+:where(.family-households,.family-welcome) .record-pages, .giving-register > .record-pages, .record-page-bottom {
+  padding: 11px 0; border-block: 1px solid var(--omj-color-semantic-border-panel); margin: 12px 0;
+}
+.record-pages.record-page-bottom { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.chms-table-toolbar:has(.record-pages) { gap: 8px; }
+.chms-table-toolbar:has(.record-pages) .chms-table-tool { min-height: 36px; font-size: 12px; }
+@media (max-width: 820px) {
+  .chms-table-toolbar:has(.record-pages) { display: grid; grid-template-columns: minmax(0,1fr) auto; padding: 8px; }
+  .chms-table-toolbar:has(.record-pages) .chms-table-tool { grid-area: 1 / 2; min-height: 42px; }
+  .chms-table-wrap nav.record-pages {
+    display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid;
+    grid-column: 1 / -1; grid-row: 1;
+  }
+  .chms-table-wrap nav.record-pages:has(.record-page-steps) { grid-row: 1 / span 2; }
+  .chms-table-wrap .record-page-steps { grid-column: 1 / -1; }
+  .record-page-steps { justify-content: space-between; gap: 4px; }
+  .record-pages :is(select,button) { padding-inline: 5px; min-height: 42px; }
+}
+@media (max-width: 420px) {
+  .record-pages, .record-page-count, .record-page-steps, .chms-table-toolbar:has(.record-pages) .chms-table-tool { font-size: 11px; }
+  .record-pages label span { display: none; }
+  .chms-table-toolbar:has(.record-pages) .chms-table-tool { padding-inline: 4px; }
+}
+
+.chms-table-wrap > .record-page-bottom { padding: 10px 12px; margin-top: 0; }
+@media print { .record-pages { display: none; } }

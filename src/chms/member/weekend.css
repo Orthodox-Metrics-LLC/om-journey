@@ -1,0 +1,32 @@
+.member-weekend .weekend-event + .weekend-event { border-top:1px solid var(--member-line); }
+.member-weekend .weekend-event>.member-summary { padding:9px 0; min-height:55px; gap:10px; }
+.member-weekend .member-day { font-size:11px; width:40px; height:46px; border-radius:10px; }
+.member-weekend .member-day b { font-size:19px; }
+.member-weekend time { font-size:14px; font-weight:550; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.member-weekend .weekend-event svg { width:15px; height:15px; }
+.member-weekend .member-duty {
+  padding:14px; margin:3px 0 12px; border-radius:12px;
+  background:color-mix(in srgb,var(--member-paper) 88%,#efb850);
+  border:1px solid color-mix(in srgb,var(--parish-gold) 30%,var(--member-line));
+}
+.weekend-invitation,.weekend-invitation a { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.weekend-invitation { flex-wrap:wrap; }
+.weekend-invitation h3 { margin:0; }
+.member-weekend .member-cal-foot { padding-top:11px; }
+@media screen and (max-width:600px) {
+  .member-weekend .member-duty { padding:10px; }
+  .member-weekend .weekend-event>.member-summary { gap:7px; }
+  .member-weekend .member-summary strong { font-size:14px; }
+  .member-weekend time { font-size:13px; }
+  .member-weekend .member-buttons { gap:6px; }
+  .member-weekend .member-buttons .omj-button { padding-inline:8px; flex:1 1 auto; }
+}
+.member-plan-sunday { display:flex; align-items:center; gap:9px; min-height:46px; padding:10px 12px; margin-top:10px;
+  background:var(--member-subtle); border:1px solid var(--member-line); border-radius:12px; }
+.member-plan-sunday span { font-weight:650; }
+.member-plan-sunday small { color:var(--member-mute); font-size:12px; margin-left:auto; font-weight:400; }
+.member-plan-sunday svg:first-child { color:var(--parish-gold); }
+@media (max-width:374px) {
+  .member-plan-sunday small { display:none; }
+  .member-plan-sunday svg:last-child { margin-left:auto; }
+}

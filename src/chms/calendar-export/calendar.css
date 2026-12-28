@@ -1,0 +1,30 @@
+.om-calendar-download {
+  display: inline-grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+}
+.om-calendar-download .chms-count {
+  vertical-align: middle;
+  margin-inline-start: 3px;
+  font-size: 12px;
+  color: var(--omj-color-semantic-accent-text);
+  font-weight: 650;
+}
+.om-calendar-download > small { line-height: 1.45; }
+@media print { .om-calendar-download { display: none; } }
+.om-calendar-single { max-width: min(100%, 18rem); }
+.om-calendar-download > small, .om-calendar-options small { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.om-calendar-options { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.member-export .om-calendar-options p { margin: 0; }
+.om-calendar-options label {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px; min-height: 44px; cursor: pointer;
+  background: var(--omj-color-semantic-surface-subtle); border-radius: 10px;
+  font-size: 14px; line-height: 1.4; font-weight: 550;
+}
+.om-calendar-options input { margin-top: 1px; width: 18px; height: 18px; flex: none; accent-color: var(--omj-color-semantic-action-primary); }
+.om-calendar-options small { display: block; font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--omj-color-semantic-text-secondary); }
+.om-calendar-options label small { margin-top: 3px; }
+.om-calendar-options .omj-button { max-width: 100%; white-space: normal; }
+@media print { .member-export { display: none; } }

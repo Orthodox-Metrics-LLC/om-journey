@@ -1,0 +1,45 @@
+.chms-panel.rem-connect {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.rem-connect .chms-panel-heading, .rem-connect p { margin: 0; }
+.rem-connect > a { color: var(--omj-color-semantic-accent-text); font-weight: 600; width: fit-content; }
+.rem-connect-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--omj-color-semantic-surface-subtle);
+}
+.rem-connect-pair > div { display: grid; align-content: start; gap: 5px; line-height: 1.5; }
+.rem-connect-pair small { font-size: 12px; color: var(--omj-color-semantic-accent-text); font-weight: 600; }
+.rem-connect .omj-field, .rem-connect select { min-width: 0; max-width: 100%; }
+.rem-connect-confirm, .rem-connect-confirm label { display: flex; align-items: center; gap: 12px; }
+.rem-connect-confirm { justify-content: space-between; }
+.rem-connect-confirm label { line-height: 1.5; min-height: 44px; cursor: pointer; }
+.rem-connect-confirm input { width: 18px; height: 18px; flex: none; accent-color: var(--omj-color-semantic-action-primary); }
+.rem-connect-confirm .omj-button { flex: none; }
+.rem-correction form {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  padding:18px;
+  background:var(--omj-color-semantic-surface-subtle);
+  border-radius:12px;
+}
+.rem-correction h3 { margin:0; font-size:18px; }
+.rem-correction-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.wr-staff .rem-connect :is(h2, button, [tabindex="-1"]) { scroll-margin-block-start:152px; }
+.rem-correction select { scroll-margin-block-start:clamp(180px, 36vh, 270px); }
+@container (max-width: 560px) {
+  .rem-connect-pair { grid-template-columns: minmax(0, 1fr); }
+  .rem-connect-confirm { flex-direction: column; align-items: stretch; }
+  .rem-connect select { font-size: 16px; }
+  .rem-correction form { padding:12px; }
+  .rem-correction-actions { flex-direction:column; }
+}
+@media print { .chms-panel.rem-connect { display: none; } }

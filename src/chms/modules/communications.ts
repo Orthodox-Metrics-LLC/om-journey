@@ -1,12 +1,15 @@
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
-import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
+import type { ChmsContext, ChmsRow, ChmsState, Collections, CommandResult, DomainModule } from '../core'
+import { currentPerson } from './member-scope'
+import { currentLeader } from './ministry-scope'
+import { takeReview, rememberReview, reviewedAudience, targetKey } from '../communications/reviewed-audience'
 
 export const COMMUNICATION_CHANNELS = ['announcement', 'ministry_announcement', 'email', 'sms', 'direct', 'group', 'newsletter', 'bulletin'] as const
 export const AUDIENCE_KINDS = ['all', 'person', 'household', 'tag', 'status', 'ministry'] as const
 const owned: DomainModule['collections'] = ['messages', 'templates', 'deliveries', 'notifications']
 const contactableStatuses = ['active', 'visitor', 'catechumen']
 const identityFields = ['id', 'tenantId', 'createdAt', 'updatedAt']
-const messageFields = ['title', 'body', 'channel', 'audienceKind', 'audienceId', 'sendAt', 'sentAt', 'status', 'ownerActorId', 'ownerRole', 'ministryId', 'mode', 'recipientCount', 'excludedCount', 'adapter']
+const messageFields = ['title', 'body', 'channel', 'audienceKind', 'audienceId', 'sendAt', 'sentAt', 'status', 'ownerActorId', 'ownerRole', 'ministryId', 'mode', 'recipientCount', 'excludedCount', 'reviewedCount', 'adapter']
 const templateFields = ['name', 'title', 'body', 'channel', 'scope', 'ministryId', 'ownerActorId', 'status']
 const deliveryFields = ['messageId', 'personId', 'channel', 'status', 'mode', 'deliveredAt', 'readAt', 'adapter']
 const notificationFields = ['personId', 'messageId', 'deliveryId', 'title', 'body', 'kind', 'status', 'readAt', 'mode']
@@ -26,6 +29,7 @@ function enumValue(value: unknown, choices: readonly string[], label: string) {
 function touch(row: ChmsRow) { row.updatedAt = DEMO_NOW }
 function self(state: ChmsState, context: ChmsContext) {
   const person = reference(state, 'people', context.personId, context)!
+  if (context.role === 'ministry_leader' && !currentPerson(person)) fail('This inbox is no longer available.', 403)
   if (person.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403)
   assertOwn(context, person.id)
   return person
@@ -33,18 +37,19 @@ function self(state: ChmsState, context: ChmsContext) {
 function leaderScope(state: ChmsState, context: ChmsContext) {
   if (context.role !== 'ministry_leader') return
   if (context.ministryId !== 'm001') fail('The fictional ministry leader is restricted to ministry m001.', 403)
-  if (reference(state, 'ministries', 'm001', context)!.leaderPersonId !== context.personId) fail('This ministry is outside your leadership scope.', 403)
+  if (reference(state, 'ministries', 'm001', context)!.status !== 'active') fail('This ministry is not active.', 409)
+  if (!currentLeader(state, context)) fail('This ministry is outside your current leadership scope.', 403)
 }
 /** Reads the shared ministry/volunteer roster; it never creates a private address book. */
-function rosterIds(state: ChmsState, context: ChmsContext, ministryId: string): Set<string> {
+function rosterIds(state: ChmsState, context: ChmsContext, ministryId: string, currentOnly = false): Set<string> {
   const ministry = rows(state, 'ministries', context).find(row => row.id === ministryId && row.status === 'active')
   if (!ministry) return new Set()
-  const people = new Set(rows(state, 'people', context).map(person => person.id))
+  const people = new Set(rows(state, 'people', context).filter(person => !currentOnly || currentPerson(person)).map(person => person.id))
   return new Set(rows(state, 'volunteers', context).filter(volunteer => volunteer.status === 'active' && volunteer.ministryId === ministryId && people.has(volunteer.personId)).map(volunteer => volunteer.personId))
 }
 function leaderCanAddress(state: ChmsState, context: ChmsContext, kind: string, id: string): boolean {
-  const ministry = rows(state, 'ministries', context).find(row => row.id === 'm001')
-  return context.ministryId === 'm001' && ministry?.leaderPersonId === context.personId && (kind === 'ministry' && id === 'm001' || kind === 'person' && rosterIds(state, context, 'm001').has(id))
+  return currentLeader(state, context) && (kind === 'ministry' && id === context.ministryId ||
+    kind === 'person' && rosterIds(state, context, context.ministryId, true).has(id))
 }
 function manageable(state: ChmsState, context: ChmsContext, message: ChmsRow): boolean {
   return can(context, 'communications.manage') && (context.role !== 'ministry_leader' || message.ownerActorId === context.actorId && leaderCanAddress(state, context, message.audienceKind, message.audienceId))
@@ -110,14 +115,20 @@ export const omCommunicationServiceAdapter = Object.freeze({
   mode: 'SIMULATED' as const,
   simulateDelivery() { return { status: 'simulated', mode: 'SIMULATED', adapter: 'om-communications-disconnected', deliveredAt: DEMO_NOW } },
 })
-function sendMessage(state: ChmsState, context: ChmsContext, message: ChmsRow) {
+function sendMessage(state: ChmsState, context: ChmsContext, message: ChmsRow, reviewed?: ReturnType<typeof reviewedAudience>) {
   assertManage(state, context, message)
   if (message.status === 'sent') return { message: 'SIMULATED: this message was already sent; no duplicate deliveries created.', record: pick(message, messageFields), ids: [message.id], deliveredCount: 0 }
   if (!['draft', 'scheduled'].includes(message.status)) fail('Only draft or scheduled messages can be sent.', 409)
   const time = scheduledTimestamp(message.sendAt)
   if (time && Date.parse(time) > Date.parse(DEMO_NOW)) fail('This message is scheduled in the future. The demo clock has not reached its send time.', 409)
   const audience = segment(state, context, message)
+  if (!reviewed || reviewed.target !== targetKey(audience)) fail('Preview this audience again before confirming the simulation.',409)
+  if (audience.recipients.some(person => !reviewed.people.has(person.id))) {
+    fail('The audience now includes someone outside your preview. Preview the audience again to review the change.',409)
+  }
   if (!audience.recipients.length) fail('No eligible recipients remain after current status, contact, and consent checks.', 409)
+  const reviewedCount = reviewed.people.size
+  const removed = reviewedCount - audience.recipients.length
   let deliveredCount = 0
   for (const person of audience.recipients) {
     const prior = rows(state, 'deliveries', context).find(row => row.messageId === message.id && row.personId === person.id && row.channel === message.channel)
@@ -126,8 +137,9 @@ function sendMessage(state: ChmsState, context: ChmsContext, message: ChmsRow) {
     addRow(state, 'notifications', { personId: person.id, messageId: message.id, deliveryId: delivery.id, title: message.title, body: message.body, kind: 'communication', status: 'unread', readAt: '', mode: 'SIMULATED' }, 'not')
     deliveredCount++
   }
-  Object.assign(message, { status: 'sent', sentAt: DEMO_NOW, mode: 'SIMULATED', adapter: 'om-communications-disconnected', recipientCount: audience.recipients.length, excludedCount: audience.excludedCount }); touch(message)
-  return { message: `SIMULATED: ${deliveredCount} new deliveries recorded; ${audience.excludedCount} excluded by status, missing contact, or consent. No real email or SMS was sent.`, record: pick(message, messageFields), ids: [message.id], deliveredCount }
+  Object.assign(message, { status: 'sent', sentAt: DEMO_NOW, mode: 'SIMULATED', adapter: 'om-communications-disconnected', reviewedCount, recipientCount: audience.recipients.length, excludedCount: audience.excludedCount }); touch(message)
+  const change = removed ? ` ${removed} fewer eligible than in your preview.` : ''
+  return { message: `SIMULATED: ${deliveredCount} new deliveries recorded, ${audience.excludedCount} excluded by status, missing contact, or consent.${change} No real email or SMS was sent.`, record: pick(message, messageFields), ids: [message.id], deliveredCount }
 }
 function publicMessage(message: ChmsRow) {
   return message.status === 'sent' && ['announcement', 'bulletin'].includes(message.channel) && message.audienceKind === 'all'
@@ -153,14 +165,66 @@ function seed(): Partial<Collections> {
 export function communicationsHistoryCsv(deliveries: ChmsRow[]): string {
   return safeCsv([['Delivery ID', 'Source message ID', 'Person ID', 'Channel', 'Mode', 'Status', 'Delivered at', 'Read at'], ...deliveries.map(row => [row.id, row.messageId, row.personId, row.channel, row.mode, row.status, row.deliveredAt, row.readAt])])
 }
+function preview(state: ChmsState, context: ChmsContext, payload: Record<string, any>, replay = false) {
+  const audience = segment(state, context, payload)
+  return {
+    message: `SIMULATED preview: ${audience.recipients.length} eligible; ${audience.excludedCount} excluded. Consent is checked again at send time.`,
+    reviewId: rememberReview(state,context,false,new Map([['',reviewedAudience(audience,audience.recipients)]])),
+    reviewRevision: replay ? state.revision : state.revision + 1,
+    eligibleCount: audience.recipients.length, excludedCount: audience.excludedCount, candidateCount: audience.candidates.length,
+    recipients: audience.recipients.map(person => ({ personId: person.id, name: [person.firstName, person.lastName].filter(Boolean).join(' ') || person.id })),
+    mode: 'SIMULATED',
+  }
+}
+
+function dueMessages(state:ChmsState, context:ChmsContext) {
+  scope(state, context, 'communications.manage'); leaderScope(state, context)
+  return rows(state,'messages',context).filter(message => message.status === 'scheduled' && manageable(state, context, message) &&
+    message.sendAt && Date.parse(message.sendAt) <= Date.parse(DEMO_NOW))
+}
+function previewDue(state:ChmsState, context:ChmsContext, replay = false) {
+  const reviewed = new Map<string,ReturnType<typeof reviewedAudience>>()
+  const items = dueMessages(state,context).map(row => {
+    try {
+      const audience = segment(state,context,row)
+      reviewed.set(row.id,reviewedAudience(row,audience.recipients))
+      return { id:row.id, eligibleCount:audience.recipients.length, excludedCount:audience.excludedCount }
+    } catch (error) {
+      if (!(error instanceof ChmsError)) throw error
+      reviewed.set(row.id,reviewedAudience(row,[]))
+      return { id:row.id, reason:error.message }
+    }
+  })
+  return { message:`Reviewed ${items.length} due messages. Nothing was sent.`, items,
+    reviewId:rememberReview(state,context,true,reviewed), reviewRevision:replay ? state.revision : state.revision + 1 }
+}
+
+// A retry may arrive after a roster or leadership change. Check the original
+// records, never run a delivery again or disclose a former recipient list.
+function replayCampaign(state: ChmsState, context: ChmsContext, _payload: unknown, saved: CommandResult): CommandResult {
+  const row = reference(state, 'messages', saved.record?.id, context)!
+  assertManage(state, context, row)
+  return { ...structuredClone(saved), record: pick(row, messageFields) }
+}
+function replayQueue(state: ChmsState, context: ChmsContext, _payload: unknown, saved: CommandResult) {
+  scope(state, context, 'communications.manage'); leaderScope(state, context)
+  for (const id of [...(saved.ids ?? []), ...(saved.failures ?? []).map((item: { id: string }) => item.id)]) {
+    assertManage(state, context, reference(state, 'messages', id, context)!)
+  }
+  return structuredClone(saved)
+}
+function replayTemplate(state: ChmsState, context: ChmsContext, _payload: unknown, saved: CommandResult) {
+  scope(state, context, 'communications.manage'); leaderScope(state, context)
+  const template = reference(state, 'templates', saved.record?.id, context)!
+  if (template.status !== 'active' || !templatePermitted(state, context, template)) fail('This template is no longer available.', 403)
+  return { message: saved.message, record: pick(template, templateFields) }
+}
 export const communicationsModule: DomainModule = {
   id: 'communications', collections: owned, seed,
   commands: {
-    'communications.preview': { capability: 'communications.manage', run(state, context, payload) {
-      const audience = segment(state, context, payload)
-      return { message: `SIMULATED preview: ${audience.recipients.length} eligible; ${audience.excludedCount} excluded. Consent is checked again at send time.`, eligibleCount: audience.recipients.length, excludedCount: audience.excludedCount, candidateCount: audience.candidates.length, recipients: audience.recipients.map(person => ({ personId: person.id, name: [person.firstName, person.lastName].filter(Boolean).join(' ') || person.id })), mode: 'SIMULATED' }
-    } },
-    'communications.compose': { capability: 'communications.manage', run(state, context, payload) {
+    'communications.preview': { capability: 'communications.manage', run: preview, replay:(state,context,payload) => preview(state,context,payload,true) },
+    'communications.previewDue': { capability:'communications.manage', run:(state,context) => previewDue(state,context), replay:(state,context) => previewDue(state,context,true) },
+    'communications.compose': { capability: 'communications.manage', replay: replayCampaign, run(state, context, payload) {
       scope(state, context, 'communications.manage'); leaderScope(state, context)
       const title = text(payload.title, 'Title', true, 180), body = text(payload.body, 'Body', true, 12000)
       const audience = segment(state, context, payload), sendAt = scheduledTimestamp(payload.sendAt)
@@ -168,22 +232,26 @@ export const communicationsModule: DomainModule = {
       const record = addRow(state, 'messages', { title, body, channel: audience.channel, audienceKind: audience.audienceKind, audienceId: audience.audienceId, sendAt, sentAt: '', status: sendAt ? 'scheduled' : 'draft', ownerActorId: context.actorId, ownerRole: context.role, ministryId: audience.audienceKind === 'ministry' ? audience.audienceId : context.role === 'ministry_leader' ? 'm001' : '', mode: 'SIMULATED' }, 'msg')
       return { message: `SIMULATED ${record.status} saved. Nothing has been delivered.`, record: pick(record, messageFields) }
     } },
-    'communications.send': { capability: 'communications.manage', run(state, context, payload) {
+    'communications.send': { capability: 'communications.manage', replay: replayCampaign, run(state, context, payload) {
       scope(state, context, 'communications.manage')
-      return sendMessage(state, context, findRow(state, 'messages', text(payload.id, 'Message', true), context))
+      return sendMessage(state, context, findRow(state, 'messages', text(payload.id, 'Message', true), context),
+        takeReview(state,context,false,payload.reviewId)?.get(''))
     } },
-    'communications.deliverDue': { capability: 'communications.manage', run(state, context) {
-      scope(state, context, 'communications.manage'); leaderScope(state, context)
-      const due = rows(state, 'messages', context).filter(message => message.status === 'scheduled' && manageable(state, context, message) && message.sendAt && Date.parse(message.sendAt) <= Date.parse(DEMO_NOW))
+    'communications.deliverDue': { capability: 'communications.manage', replay: replayQueue, run(state, context, payload) {
+      const due = dueMessages(state,context)
+      const reviews = takeReview(state,context,true,payload.reviewId)
+      if (!reviews || reviews.size !== due.length || due.some(row => !reviews.has(row.id))) {
+        fail('Review the current due queue again before confirming the simulation.',409)
+      }
       const ids: string[] = [], failures: { id: string; reason: string }[] = []
       let deliveredCount = 0
       for (const message of due) {
-        try { const result = sendMessage(state, context, message); deliveredCount += result.deliveredCount; ids.push(message.id) }
+        try { const result = sendMessage(state, context, message,reviews.get(message.id)); deliveredCount += result.deliveredCount; ids.push(message.id) }
         catch (error) { if (!(error instanceof ChmsError)) throw error; failures.push({ id: message.id, reason: error.message }) }
       }
       return { message: `SIMULATED due queue: ${ids.length} messages processed, ${deliveredCount} new deliveries, ${failures.length} blocked. No real messages sent.`, ids, deliveredCount, failures, mode: 'SIMULATED' }
     } },
-    'communications.cancel': { capability: 'communications.manage', run(state, context, payload) {
+    'communications.cancel': { capability: 'communications.manage', replay: replayCampaign, run(state, context, payload) {
       scope(state, context, 'communications.manage'); leaderScope(state, context)
       const record = reference(state, 'messages', payload.id, context)!; assertManage(state, context, record)
       if (record.status === 'cancelled') return { message: 'SIMULATED campaign is already cancelled.', record: pick(record, messageFields) }
@@ -191,7 +259,7 @@ export const communicationsModule: DomainModule = {
       record.status = 'cancelled'; touch(record)
       return { message: 'SIMULATED campaign cancelled. No delivery was performed.', record: pick(record, messageFields) }
     } },
-    'communications.saveTemplate': { capability: 'communications.manage', run(state, context, payload) {
+    'communications.saveTemplate': { capability: 'communications.manage', replay: replayTemplate, run(state, context, payload) {
       scope(state, context, 'communications.manage'); leaderScope(state, context)
       if (context.role === 'ministry_leader' && reference(state, 'ministries', 'm001', context)!.status !== 'active') fail('This ministry is not active.', 409)
       const name = text(payload.name, 'Template name', true, 120), title = text(payload.title, 'Title', true, 180), body = text(payload.body, 'Body', true, 12000), channel = enumValue(payload.channel, COMMUNICATION_CHANNELS, 'Channel')
@@ -206,7 +274,12 @@ export const communicationsModule: DomainModule = {
       } else record = addRow(state, 'templates', { ...fields, ownerActorId: context.actorId }, 'tpl')
       return { message: 'Communication template saved. Using it creates a separate draft; nothing is sent.', record: pick(record, templateFields) }
     } },
-    'communications.markRead': { capability: 'communications.read', run(state, context, payload) {
+    'communications.markRead': { capability: 'communications.read', replay(state, context, _payload, previous) {
+      scope(state, context, 'communications.read'); self(state, context)
+      const mine = new Set(rows(state, 'notifications', context).filter(row => row.personId === context.personId).map(row => row.id))
+      if (previous.ids?.some(id => !mine.has(id))) fail('This notification is no longer available.',403)
+      return structuredClone(previous)
+    }, run(state, context, payload) {
       scope(state, context, 'communications.read'); self(state, context)
       const id = text(payload.id, 'Notification, delivery, or message ID', true, 100)
       const notification = rows(state, 'notifications', context).find(row => row.id === id)
@@ -230,16 +303,21 @@ export const communicationsModule: DomainModule = {
   },
   project(state, context) {
     if (state.tenantId !== context.tenantId || !can(context, 'communications.read')) return { messages: [], templates: [], deliveries: [], notifications: [] }
+    const actor = rows(state, 'people', context).find(person => person.id === context.personId)
+    const personal = context.role !== 'ministry_leader' || currentPerson(actor) && actor?.householdId === context.householdId
     const messages = rows(state, 'messages', context)
     const managementIds = new Set(messages.filter(message => manageable(state, context, message)).map(message => message.id))
-    const visible = messages.filter(message => managementIds.has(message.id) || publicMessage(message) || addressed(state, context, message))
+    const visible = messages.filter(message => managementIds.has(message.id) || publicMessage(message) || personal && addressed(state, context, message))
     const visibleIds = new Set(visible.map(message => message.id))
-    const ministryPeople = context.role === 'ministry_leader' ? rosterIds(state, context, 'm001') : undefined
+    const ministryPeople = context.role === 'ministry_leader' ? rosterIds(state, context, context.ministryId, true) : undefined
     return {
-      messages: visible.map(message => pick(message, managementIds.has(message.id) ? messageFields : ['title', 'body', 'channel', 'status', 'sendAt', 'sentAt', 'mode'])),
+      messages: visible.map(message => ({
+        ...pick(message, managementIds.has(message.id) ? messageFields : ['title', 'body', 'channel', 'status', 'sendAt', 'sentAt', 'mode']),
+        publicPost: publicMessage(message),
+      })),
       templates: can(context, 'communications.manage') ? rows(state, 'templates', context).filter(template => template.status === 'active' && templatePermitted(state, context, template)).map(template => pick(template, templateFields)) : [],
-      deliveries: rows(state, 'deliveries', context).filter(delivery => delivery.personId === context.personId || managementIds.has(delivery.messageId) && (!ministryPeople || ministryPeople.has(delivery.personId))).filter(delivery => visibleIds.has(delivery.messageId)).map(delivery => pick(delivery, deliveryFields)),
-      notifications: rows(state, 'notifications', context).filter(notification => notification.personId === context.personId && (!notification.messageId || visibleIds.has(notification.messageId))).map(notification => pick(notification, notificationFields)),
+      deliveries: rows(state, 'deliveries', context).filter(delivery => personal && delivery.personId === context.personId || managementIds.has(delivery.messageId) && (!ministryPeople || ministryPeople.has(delivery.personId))).filter(delivery => visibleIds.has(delivery.messageId)).map(delivery => pick(delivery, deliveryFields)),
+      notifications: personal ? rows(state, 'notifications', context).filter(notification => notification.personId === context.personId && (!notification.messageId || visibleIds.has(notification.messageId))).map(notification => pick(notification, notificationFields)) : [],
     }
   },
 }

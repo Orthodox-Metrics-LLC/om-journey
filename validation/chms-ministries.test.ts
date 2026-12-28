@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { applyCommand, ChmsError, createState, demoContext, makeRow, projectState, ROLE_IDS } from '../src/chms/core.ts'
 import type { ChmsContext, ChmsRow, ChmsState, DomainModule } from '../src/chms/core.ts'
-import { assignmentDates, ministriesCsv, ministriesModule, ministriesProjection, ministryEventDate } from '../src/chms/modules/ministries.ts'
+import { assignmentDates, assignmentReview, ministriesCsv, ministriesModule, ministriesProjection, ministryEventDate } from '../src/chms/modules/ministries.ts'
 
 // All test data is isolated. The service import loads shared dependencies, but its
 // configured fixture modules never use or mutate production seed/runtime storage.
@@ -20,7 +20,11 @@ function fixture(): ChmsState {
   return state
 }
 let sequence = 0
-function command(state: ChmsState, action: string, payload: Record<string, any>, role: ChmsContext['role'] = 'administrator', commandId = `ministries-test-${++sequence}`) { return applyCommand(state, [ministriesModule], demoContext(role), action, payload, commandId) }
+function command(state: ChmsState, action: string, payload: Record<string, any>, role: ChmsContext['role'] = 'administrator', commandId = `ministries-test-${++sequence}`) {
+  const review = action === 'ministries.respond' || action === 'ministries.attendance'
+    ? assignmentReview(assignment(state, payload.id ?? payload.assignmentId)) : {}
+  return applyCommand(state, [ministriesModule], demoContext(role), action, { ...review, ...payload }, commandId)
+}
 function rejects(fn: () => unknown, status: number) { assert.throws(fn, (error: unknown) => error instanceof ChmsError && error.status === status) }
 function assignment(state: ChmsState, id: string): ChmsRow { return state.collections.assignments.find(row => row.id === id)! }
 function selfAssignment(state: ChmsState): ChmsRow { return state.collections.assignments.find(row => row.personId === 'p009' && row.eventId === 'e001')! }
@@ -295,4 +299,35 @@ test('real local service persists ministry commands through a restart using isol
     const own = await restarted.snapshot(demoContext('parishioner'))
     assert.ok(own.collections.volunteers.every(row => row.personId === 'p009'))
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('a declined duty can be covered once by a roster manager, with a fresh confirmation and the old duty retained', () => {
+  const state = fixture(), own = selfAssignment(state)
+  const cover = { id: own.id, response: 'cover_decline', substitutePersonId: 'p002' }
+  rejects(() => command(state, 'ministries.respond', cover, 'ministry_leader'), 409)
+  const declined = command(state, 'ministries.respond', { id: own.id, response: 'decline' }, 'parishioner')
+  rejects(() => command(declined.state, 'ministries.respond', cover, 'parishioner'), 403)
+  rejects(() => command(declined.state, 'ministries.respond', { ...cover, substitutePersonId: 'p004' }, 'ministry_leader'), 409)
+  const next = command(declined.state, 'ministries.respond', cover, 'ministry_leader')
+  const original = assignment(next.state, own.id)
+  const replacement = assignment(next.state, original.replacementAssignmentId)
+  assert.equal(original.status, 'substituted')
+  assert.equal(original.response, 'cover_decline')
+  assert.equal(replacement.personId, 'p002')
+  assert.equal(replacement.status, 'pending')
+  assert.equal(replacement.replacesAssignmentId, original.id)
+  rejects(() => command(next.state, 'ministries.respond', cover, 'ministry_leader'), 409)
+})
+
+test('a private event must invite a volunteer before a manager can assign them or approve cover', () => {
+  const state = fixture(), own = selfAssignment(state)
+  Object.assign(state.collections.events[0], { visibility: 'private', invitedPersonIds: ['p009'] })
+  rejects(() => command(state, 'ministries.assign', schedule), 409)
+  for (const [response, action] of [['decline', 'cover_decline'], ['substitute', 'approve_substitute']]) {
+    const request = command(state, 'ministries.respond', {id: own.id, response}, 'parishioner')
+    const cover = {id: own.id, response: action, substitutePersonId: 'p002'}
+    rejects(() => command(request.state, 'ministries.respond', cover), 409)
+    request.state.collections.events[0].invitedPersonIds.push('p002')
+    assert.equal(command(request.state, 'ministries.respond', cover).result.record!.status, 'substituted')
+  }
 })

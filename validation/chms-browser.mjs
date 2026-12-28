@@ -19,7 +19,7 @@ function start() {
 async function readyServer() { for (let n=0; n<100; n++) { try { const response = await fetch(base+'/api/chms/health'); if (response.ok) return } catch {} if (server.exitCode !== null) throw new Error('Isolated Vite server exited'); await new Promise(resolve=>setTimeout(resolve,100)) } throw new Error('Isolated server did not become ready') }
 async function stop() { if (server && server.exitCode === null) { server.kill(); await once(server,'exit') } }
 async function readyPage() { await page.getByRole('combobox',{name:'ChMS role preview',exact:true}).waitFor(); await page.waitForFunction(()=>!document.querySelector('[aria-label="ChMS role preview"]')?.disabled) }
-async function goto(route) { await page.goto(base+route); await readyPage() }
+async function goto(route) { await page.goto(base+route); await readyPage(); await page.locator('.chms-route-loading').waitFor({state:'detached'}) }
 async function role(value) { await readyPage(); const selector=page.getByRole('combobox',{name:'ChMS role preview',exact:true}); if(await selector.inputValue()===value)return; const pending=page.waitForResponse(response=>response.url().endsWith('/api/chms/state') && response.request().headers()['x-om-demo-role'] === value); await selector.selectOption(value); await pending; await readyPage() }
 const button = (name, owner=page) => owner.getByRole('button',{name,exact:true})
 const labelPattern = name => new RegExp('^'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?: \\*)?$')
@@ -36,22 +36,57 @@ const localDate=event=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_Yo
 async function report() { const data={at:new Date().toISOString(),base,storage,results,pageErrors,downloads,passed:results.filter(r=>r.pass).length,failed:results.filter(r=>!r.pass).length,expectedChecks:15,complete:results.length===15}; await writeFile(path.join(artifacts,'browser-verification.json'),JSON.stringify(data,null,2)+'\n','utf8'); return data }
 let newFamily, imported, newMinistry, festival, sundayGifts=[], memorial, correction, recordReference
 try {
-  start(); await readyServer(); browser=await chromium.launch({headless:true,channel:process.env.CHMS_TEST_BROWSER || 'chrome'}); const context=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'America/New_York'}); page=await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror',error=>pageErrors.push(error.message)); await goto('/parish'); await capture('desktop-parish-light')
+  start(); await readyServer(); browser=await chromium.launch({headless:true,...(process.env.CHMS_CHROMIUM_PATH ? { executablePath: process.env.CHMS_CHROMIUM_PATH } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' })}); const context=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'America/New_York'}); page=await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror',error=>pageErrors.push(error.message)); await goto('/parish'); await capture('desktop-parish-light')
   await workflow('01 Register a new family through persistent UI controls',async()=>{
-    await goto('/people/new'); await button('Register a family').click();
-    const result=await submit('Register family','people.createFamily',{'Household name':'Browser Fictional household','First name':'Browser','Last name':'Newfamily','Email':'browser.family@example.invalid','Phone':'202-555-0199'});
+    await goto('/people'); await button('Register a family').click();
+    const registration = formFor('Register family')
+    await fields(registration, {'Household name':'Browser Fictional household','First name':'Browser','Last name':'Newfamily','Email':'browser.family@example.invalid','Phone':'202-555-0199'})
+    // Shared with the fictional p099. Confirm that this is a different person.
+    await registration.getByRole('checkbox', { name: /I reviewed the matches/ }).check()
+    const result = await action('people.createFamily', () => button('Register family', registration).click())
     newFamily=result.record.id; persisted.push(['people',newFamily]); const state=await snapshot(); assert.equal(state.collections.people.length,301); assert.ok(state.collections.households.find(h=>h.id===result.record.householdId));
     await button('Family').click(); const member=await submit('Add person to household','people.addPerson',{'First name':'Fictional','Last name':'Child','Birth date':'2016-01-02'}); persisted.push(['people',member.record.id]);
-    const relation=formFor('Add relationship'); await fields(relation,{'Related person':member.record.id,'Kind — from this person to related person':'child'}); await action('people.addRelationship',()=>button('Add relationship',relation).click());
+    const relation = formFor('Add relationship')
+    await fields(relation, { 'Related person': member.record.id, 'Kind — from this person to related person': 'child' })
+    // The command can be persisted while this large form is still rendering on slower CI hosts.
+    page.setDefaultTimeout(30000)
+    try {
+      await action('people.addRelationship', () => button('Add relationship', relation).click())
+      const linked = await snapshot()
+      assert.ok(linked.collections.relationships.some(row => row.fromPersonId === newFamily && row.toPersonId === member.record.id && row.kind === 'child'))
+    } finally { page.setDefaultTimeout(10000) }
+
     return {personId:newFamily,childId:member.record.id,householdId:result.record.householdId,noAccount:true}
   });
   await workflow('02 Real Excel import, duplicate review, approved merge and export',async()=>{
     await role('administrator'); await goto('/people/import'); const workbook=new ExcelJS.Workbook(), sheet=workbook.addWorksheet('Directory'); sheet.addRow(['firstName','lastName','email','householdName']); sheet.addRow(['BrowserExcel','Fictional','browser.excel@example.invalid','Browser Excel household']); const input=path.join(runtime,'directory.xlsx'); await writeFile(input,Buffer.from(await workbook.xlsx.writeBuffer()));
     await labeled('Read local CSV or Excel workbook').setInputFiles(input); await labeled('Excel worksheet').waitFor(); assert.equal(await labeled('Excel worksheet').inputValue(),'0');
-    const reviewed=await action('people.import',()=>button('Review duplicates and validation').click()); assert.equal(reviewed.review[0].status,'ready');
-    await page.getByRole('checkbox',{name:'I reviewed this batch and approve creating these people.',exact:true}).check(); const committed=await action('people.import',()=>button('Commit reviewed import').click()); imported=committed.ids[0]; persisted.push(['people',imported]);
-    await labeled('Read local CSV or Excel workbook').setInputFiles(input); await labeled('Excel worksheet').waitFor(); const duplicate=await action('people.import',()=>button('Review duplicates and validation').click()); assert.equal(duplicate.review[0].status,'duplicate');
-    await labeled('Source duplicate — removed').selectOption(imported); await labeled('Target person — retained').selectOption(newFamily); await labeled('Approval reason').fill('Browser fictional duplicate reconciliation'); await page.getByRole('checkbox',{name:'I approve merging the source into the target and rewriting references.',exact:true}).check(); const merge=await action('people.merge',()=>button('Approve and merge people').click()); assert.equal(merge.record.id,newFamily); persisted.splice(persisted.findIndex(([collection,id])=>collection==='people'&&id===imported),1);
+    const reviewed=await action('people.import',()=>button('Review 1 person').click())
+    assert.equal(reviewed.review[0].status,'ready')
+    await page.getByRole('checkbox',{name:'I reviewed these people and their new households.',exact:true}).check()
+    const committed=await action('people.import',()=>button('Add 1 person').click())
+    imported=committed.ids[0]
+    persisted.push(['people',imported])
+    await button('Import another file').click()
+    await labeled('Read local CSV or Excel workbook').setInputFiles(input)
+    await labeled('Excel worksheet').waitFor()
+    const duplicate=await action('people.import',()=>button('Review 1 person').click())
+    assert.equal(duplicate.review[0].status,'duplicate')
+    await button('Back to columns').click()
+    page.once('dialog',dialog=>dialog.accept())
+    await button('Choose another file').click()
+    await button('Compare profiles').click()
+    await labeled('Duplicate profile').fill(imported)
+    await page.locator('.bulk-person').filter({hasText:imported}).click()
+    await labeled('Profile to keep').fill(newFamily)
+    await page.locator('.bulk-person').filter({hasText:newFamily}).click()
+    await labeled('Approval reason').fill('Browser fictional duplicate reconciliation')
+    await page.getByRole('checkbox',{name:/I verified this is one person/}).check()
+    const merge=await action('people.merge',()=>button('Merge into '+newFamily).click())
+    assert.equal(merge.record.id,newFamily)
+    persisted.splice(persisted.findIndex(([collection,id])=>collection==='people'&&id===imported),1)
+    await button('People').click()
+    await page.locator('.family-exports summary').click()
     const file=await download(()=>button('Export filtered Excel').click(),'directory-export.xlsx'); const restored=new ExcelJS.Workbook(); await restored.xlsx.load(await readFile(file)); assert.equal(restored.worksheets[0].rowCount,303);
     return {workbook:'Real XLSX',review:'ready then duplicate',mergedInto:newFamily,exportRows:302}
   });
@@ -68,15 +103,48 @@ try {
     const state=await snapshot(); assert.ok(ids.every(id=>state.collections.assignments.some(a=>a.id===id&&a.eventId==='e001'))); return {eventId:'e001',teamAssignments:ids}
   });
   await workflow('05 Organize a festival, reserve resources, register a family and simulate fees',async()=>{
-    await role('administrator'); await goto('/events'); await button('Create event').click(); const event=await submit('Save event draft','events.create',{'Event title':'Browser fictional parish festival','Start (your browser timezone)':'2026-11-28T10:00','End (your browser timezone)':'2026-11-28T14:00','Primary facility':'102','Equipment IDs, comma-separated':'202,203','Vendor (optional)':'306','Maximum attendees':'40','Fee per attendee (USD, simulation)':'15.00','Event type':'community'}); festival=event.record.id; persisted.push(['events',festival]); await action('events.publish',()=>button('Publish locally').click());
-    await goto('/ministries/m009'); const assignment=await submit('Schedule assignments','ministries.assign',{'Active roster volunteer':'p042','Shared parish event':festival,'First assignment date':'2026-11-28','Service role':'Browser festival service'}); persisted.push(['assignments',assignment.record.id]);
-    await role('parishioner'); await goto('/events/'+festival); const registration=await submit('Register / join waitlist','events.register',{'Primary attendee':'p009','Family or individual':'h009','Number attending':'2'}); persisted.push(['registrations',registration.record.id]); assert.deepEqual(registration.record.participantIds,['p009','p249']); await action('events.payRegistration',()=>button('Simulate fee payment').click());
-    await role('administrator'); await goto('/events/'+festival); await submit('Save invitation & simulate notification','events.invite',{'Household IDs, comma-separated':'h009'}); await download(()=>button('Export public website payload').click(),'festival-website.json');
+    await role('administrator'); await goto('/events'); await button('Create event').click()
+    const draft = formFor('Save event draft')
+    await fields(draft, {'Event title':'Browser fictional parish festival','Start':'2026-11-28T10:00','End':'2026-11-28T14:00','Primary facility':'102','Vendor (optional)':'306','Maximum attendees':'40','Fee per attendee (USD, simulation)':'15.00','Event type':'community'})
+    await draft.getByLabel('Folding chairs').check()
+    await draft.getByLabel('Portable sound system').check()
+    const event=await submit('Save event draft','events.create')
+    assert.equal(event.record.start, '2026-11-28T15:00:00.000Z')
+    assert.deepEqual(event.record.assetIds, ['202', '203'])
+    festival=event.record.id; persisted.push(['events',festival]); await action('events.publish',()=>button('Publish locally').click())
+    await goto('/ministries/m009'); const assignment=await submit('Schedule assignments','ministries.assign',{'Active roster volunteer':'p042','Shared parish event':festival,'First assignment date':'2026-11-28','Service role':'Browser festival service'}); persisted.push(['assignments',assignment.record.id])
+    await role('parishioner'); await goto('/events/'+festival)
+    await button('Register your family').click()
+    await page.waitForURL(base+'/events/'+festival+'/register')
+    const familyForm = formFor('Confirm registration')
+    await familyForm.getByLabel('Primary attendee').selectOption('p009')
+    assert.equal(await familyForm.locator('input[value="p129"]').count(), 0)
+    await familyForm.locator('input[value="p249"]').check()
+    const registration=await submit('Confirm registration','events.register')
+    persisted.push(['registrations',registration.record.id]); assert.deepEqual(registration.record.participantIds,['p009','p249']); await action('events.payRegistration',()=>button('Simulate fee payment').click())
+    await role('administrator'); await goto('/events/'+festival)
+    await page.getByRole('link',{name:'Invitations',exact:true}).click()
+    const invitation = formFor('Save invitation & simulate notification')
+    await invitation.getByLabel('Find households').fill('h009')
+    await invitation.locator('input[type="checkbox"][value="h009"]').check()
+    await submit('Save invitation & simulate notification','events.invite')
+    await page.getByRole('navigation',{name:'Event sections'}).getByRole('link',{name:'Overview'}).click()
+    await download(()=>button('Export public website payload').click(),'festival-website.json')
     const state=await snapshot(); const saved=state.collections.registrations.find(r=>r.id===registration.record.id); assert.equal(saved.feeCents,3000); assert.equal(saved.paymentStatus,'paid_simulated'); assert.ok(state.collections.reservations.some(r=>r.eventId===festival&&r.facilityId==='102')); return {eventId:festival,registrationId:saved.id,feeCents:3000,payment:'simulation only'}
   });
   await workflow('06 Record and reconcile Sunday cash with unique source postings',async()=>{
     await role('treasurer'); await goto('/stewardship'); await page.getByText('Open a cash or check batch',{exact:true}).click(); const batch=await submit('Open batch','giving.openBatch',{'Batch name':'Browser Sunday fictional cash','Gift / expense date':'2026-11-01','Sunday service (optional)':'e011'}); persisted.push(['givingBatches',batch.record.id]); await page.getByText('Record a contribution',{exact:true}).click();
-    for(const [person,household,amount] of [['p009','','0.10'],['','h009','0.20']]) { const gift=await submit('Record gift (not posted)','giving.record',{'Person donor (optional)':person,'Household donor (optional)':household,'Amount (USD)':amount,'Gift / expense date':'2026-11-01','Cash/check batch':batch.record.id,'Related event (optional)':'e011'}); sundayGifts.push(gift.record); persisted.push(['contributions',gift.record.id]); }
+    assert.equal(batch.record.eventId,'e011')
+    for(const [who,id,amount] of [['Person','p009','0.10'],['Household','h009','0.20']]) {
+      if (sundayGifts.length) await button('Record a contribution').click()
+      await button(who).click()
+      const gift=await submit('Record gift (not posted)','giving.record',{[who+' donor']:id,'Amount (USD)':amount})
+      assert.equal(gift.record.eventId,'e011')
+      assert.equal(gift.record.date,'2026-11-01')
+      assert.equal(gift.record.batchId,batch.record.id)
+      assert.equal(who === 'Person' ? gift.record.personId : gift.record.householdId,id)
+      sundayGifts.push(gift.record); persisted.push(['contributions',gift.record.id])
+    }
     const mismatch=await submit('Reconcile counted amount','giving.reconcile',{'Counted cash / check deposit total (USD)':'0.31'}); assert.equal(mismatch.record.status,'discrepancy'); assert.ok(await button('Post').first().isDisabled());
     const reconciled=await submit('Reconcile counted amount','giving.reconcile',{'Counted cash / check deposit total (USD)':'0.30'}); assert.equal(reconciled.record.status,'reconciled');
     for(const gift of sundayGifts) { const row=page.getByRole('row').filter({hasText:gift.receiptNumber}); await action('giving.post',()=>button('Post',row).click()) }
@@ -89,8 +157,8 @@ try {
   });
   await workflow('08 Submit, triage and priest-schedule a memorial request',async()=>{
     await role('parishioner'); await goto('/orthodox/submit'); const request=await submit('Submit request for review','orthodox.submitRequest',{'Request type':'memorial','Requested date':'2026-11-08','Memorial or preparation names':'Browser fictional departed Anna'}); memorial=request.record.id; persisted.push(['worshipRequests',memorial]);
-    await role('secretary'); await goto('/orthodox'); await button(memorial).click(); await submit('Save administrative triage','orthodox.reviewRequest',{'Administrative triage notes — visible to queue staff, not the household':'Fictional office review'});
-    await role('priest'); await goto('/orthodox'); await button(memorial).click(); await labeled('Processing decision').selectOption('approve'); const approved=await submit('Save priest decision','orthodox.reviewRequest',{'Review reason — clergy decision notes remain priest-only':'Fictional priest authorization','Confirmed date — optional; leave empty for approval only':'2026-11-08'}); assert.equal(approved.record.status,'scheduled'); return {requestId:memorial,status:'scheduled',roles:['parishioner','secretary','priest']}
+    await role('secretary'); await goto('/orthodox'); await page.locator('.worship-item').filter({hasText:memorial}).click(); await submit('Save administrative triage','orthodox.reviewRequest',{'Administrative triage notes — visible to queue staff, not the household':'Fictional office review'});
+    await role('priest'); await goto('/orthodox'); await page.locator('.worship-item').filter({hasText:memorial}).click(); await labeled('Processing decision').selectOption('approve'); const approved=await submit('Save priest decision','orthodox.reviewRequest',{'Review reason — clergy decision notes remain priest-only':'Fictional priest authorization','Confirmed date — optional; leave empty for approval only':'2026-11-08'}); assert.equal(approved.record.status,'scheduled'); return {requestId:memorial,status:'scheduled',roles:['parishioner','secretary','priest']}
   });
   await workflow('09 Compose, preview and explicitly simulate a targeted ministry announcement',async()=>{
     await role('administrator')
@@ -113,8 +181,18 @@ try {
     await role('secretary'); await goto('/people/corrections'); await button(correction).click(); const approved=await submit('Commit review decision','people.reviewCorrection',{'Review decision':'approve','Review reason':'Independent fictional office approval'}); assert.equal((await snapshot()).collections.people.find(p=>p.id==='p009').phone,'202-555-0188'); return {correctionId:correction,independentReviewer:'secretary',status:approved.record.status}
   });
   await workflow('12 Priest-authorize an opaque OM Records reference and verify family scope',async()=>{
-    await role('priest'); await goto('/orthodox/references'); const linked=await submit('Authorize and link reference','orthodox.linkReference',{'Parish person':'p009','Opaque external identifier':'BROWSER-FICTIONAL-OMR-009','Reference type':'baptism','Priest authorization reason':'Fictional authorization only, no live records','Explicit household authorization':'true'}); recordReference=linked.record.id; persisted.push(['sacramentalReferences',recordReference]);
-    await role('parishioner'); await goto('/orthodox/references'); assert.ok((await page.locator('body').innerText()).includes('BROWSER-FICTIONAL-OMR-009')); const admin=await snapshot(); assert.ok(!admin.collections.sacramentalReferences.some(r=>r.id===recordReference)); assert.ok(!admin.audit.some(a=>a.recordIds.includes(recordReference))); return {referenceId:recordReference,authority:'OM Records',familyVisible:true,administratorAuditHidden:true}
+    await role('priest'); await goto('/orthodox/references'); await button('Link a reference').click()
+    const dialog=page.getByRole('dialog')
+    await fields(dialog,{'Parish person':'p009','Fictional identifier':'FICTIONAL-BROWSER-OMR-009','Reference type':'baptism','Priest authorization reason':'Fictional authorization only','Who can see this link?':'household'})
+    await dialog.getByRole('checkbox').check()
+    const linked=await action('orthodox.linkReference',()=>button('Authorize and link reference',dialog).click())
+    recordReference=linked.record.id; persisted.push(['sacramentalReferences',recordReference])
+    await role('parishioner'); await goto('/orthodox/references')
+    assert.doesNotMatch(await page.locator('body').innerText(),/FICTIONAL-BROWSER-OMR-009/)
+    const baptism=page.locator('.reference-person li').filter({hasText:'Baptism'})
+    await baptism.last().getByRole('button',{name:/Show ID/}).click()
+    await baptism.getByText('FICTIONAL-BROWSER-OMR-009').waitFor()
+    const admin=await snapshot(); assert.ok(!admin.collections.sacramentalReferences.some(r=>r.id===recordReference)); assert.ok(!admin.audit.some(a=>a.recordIds.includes(recordReference))); return {referenceId:recordReference,authority:'OM Records',familyVisible:true,administratorAuditHidden:true}
   });
   await workflow('Reusable intake, private staff review and explicit owner-domain handoff',async()=>{
     await role('parishioner'); await goto('/forms'); await button('New request').click(); const schema=(await snapshot()).collections.forms.find(f=>f.type==='volunteer'); await labeled('Form').selectOption(schema.id);
@@ -126,10 +204,10 @@ try {
   });
   await workflow('Responsive desktop/tablet/mobile, dark mode, nine roles and preserved routes',async()=>{
     await role('administrator'); await goto('/parish'); await capture('desktop-parish-light'); await button('Switch to dark mode').click(); await capture('desktop-parish-dark'); await button('Switch to light mode').click();
-    for(const [width,height,name] of [[768,1024,'tablet'],[390,844,'mobile']]) { await page.setViewportSize({width,height}); await goto('/parish'); await capture(name+'-parish-light'); const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right}))})); assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout)); await button('Open navigation').click(); assert.ok(await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'People & Households',exact:true}).isVisible()); await capture(name+'-navigation'); const backdrop=button('Close navigation'); const bounds=await backdrop.boundingBox(); await backdrop.click({position:{x:bounds.width-12,y:20}}); await page.waitForFunction(()=>!document.querySelector('#primary-sidebar')?.classList.contains('open')); }
+    for(const [width,height,name] of [[768,1024,'tablet'],[390,844,'mobile']]) { await page.setViewportSize({width,height}); await goto('/parish'); await capture(name+'-parish-light'); const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right}))})); assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout)); await button('Open navigation').click(); assert.ok(await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'People & Households',exact:true}).isVisible()); await capture(name+'-navigation'); const backdrop=page.locator('.nav-backdrop'); const bounds=await backdrop.boundingBox(); await backdrop.click({position:{x:bounds.width-12,y:20}}); await page.waitForFunction(()=>!document.querySelector('#primary-sidebar')?.classList.contains('open')); }
     await page.setViewportSize({width:1440,height:1000}); for(const selected of ['priest','administrator','secretary','treasurer','council','ministry_leader','operations','maintenance','parishioner']) { await role(selected); await goto('/parish'); assert.ok((await page.getByRole('heading',{level:1}).innerText()).length>0); if(['parishioner','ministry_leader'].includes(selected)) { await goto('/assets'); assert.ok((await page.locator('body').innerText()).includes('Operational administration is not granted')) } }
     await role('administrator'); for(const route of ['/people','/stewardship','/ministries','/events','/communications','/orthodox','/forms','/my-parish','/connections','/overview','/assets','/facilities','/maintenance','/vendors','/income-expenses','/documents','/reports','/projector-guide','/maintenance-expense-guide','/monthly-activity-guide','/access-guide']) { await goto(route); assert.ok(!(await page.locator('body').innerText()).includes('Page not found'),route) }
-    await goto('/parish'); const contrast={}; for(const theme of ['light','dark']){if(theme==='dark')await button('Switch to dark mode').click();await page.waitForFunction(()=>document.getAnimations().every(animation=>animation.playState!=='running'));const colors=await button('Register a parish family').evaluate(el=>{const s=getComputedStyle(el);return {text:s.color,background:s.backgroundColor}});const luminance=value=>{const rgb=value.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722};const a=luminance(colors.text),b=luminance(colors.background);contrast[theme]=Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*100)/100;assert.ok(contrast[theme]>=4.5,theme+' primary button contrast '+contrast[theme]);} return {viewports:[1440,768,390],themes:['light','dark'],roles:9,routes:21,primaryButtonContrast:contrast}
+    await goto('/parish'); const contrast={}; for(const theme of ['light','dark']){if(theme==='dark')await button('Switch to dark mode').click();await page.waitForFunction(()=>document.getAnimations().every(animation=>animation.playState!=='running'));const colors=await button('Welcome a family').evaluate(el=>{const s=getComputedStyle(el);return {text:s.color,background:s.backgroundColor}});const luminance=value=>{const rgb=value.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722};const a=luminance(colors.text),b=luminance(colors.background);contrast[theme]=Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*100)/100;assert.ok(contrast[theme]>=4.5,theme+' primary button contrast '+contrast[theme]);} return {viewports:[1440,768,390],themes:['light','dark'],roles:9,routes:21,primaryButtonContrast:contrast}
   });
   await workflow('Disk persistence through isolated API process restart',async()=>{
     await page.close(); await stop(); start(); await readyServer(); const response=await fetch(base+'/api/chms/state',{headers:{'X-OM-Demo-Role':'priest'}}); const state=(await response.json()).state;

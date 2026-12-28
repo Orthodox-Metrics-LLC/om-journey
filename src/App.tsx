@@ -44,13 +44,16 @@ import {
 } from './auth/role-policy.ts'
 import { DEMO_PROFILES } from './auth/demo-access.seed.ts'
 import './app.css'
+import ParishOpening from './chms/ParishOpening'
 import { ChmsProvider, useChms } from './chms/api'
+import { currentMemberDestination, memberNavigation } from './chms/member/navigation'
 import { CHMS_NAVIGATION, ChmsIcon, ChmsPage, ChmsRoleMenu, ThemeToggle, chmsNavAllowed, isChmsPath, operationsAllowed } from './chms/ChmsApp'
 import { FinancialBridgePanel, OperationsBridgeSync, OperationsConnections } from './chms/OperationsBridge'
 import { ROLE_LABELS, type ChmsRole } from './chms/core'
-import { NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
+import { focusWorkspace, NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
 import './operator-ui.css'
 import './chms/operator-pages.css'
+import './chms/home/parish.css'
 
 type RouteKey =
   | 'overview'
@@ -103,13 +106,14 @@ function icon(name: RouteKey) {
 // Task editors can veto navigation before a different record becomes active.
 const BEFORE_ROUTE = 'omj:before-route'
 const ROUTE_PUSHED = 'omj:route-pushed'
-const mayLeaveRoute = () => window.dispatchEvent(new Event(BEFORE_ROUTE, { cancelable: true }))
+const mayLeaveRoute = (path: string) => window.dispatchEvent(new CustomEvent(BEFORE_ROUTE, { cancelable: true, detail: { path } }))
 const routeIndex = () => Number.isSafeInteger(window.history.state?.omjRouteIndex)
   ? window.history.state.omjRouteIndex as number : null
 
-function navigate(path: string, alreadyConfirmed = false) {
+function navigate(path: string, alreadyConfirmed = false, prepare?: () => boolean) {
   if (window.location.pathname === path) return true
-  if (!alreadyConfirmed && !mayLeaveRoute()) return false
+  if (!alreadyConfirmed && !mayLeaveRoute(path)) return false
+  if (prepare && !prepare()) return false
   const index = routeIndex() ?? 0
   window.history.replaceState({ ...window.history.state, omjRouteIndex: index, scrollY: window.scrollY }, '')
   window.history.pushState({ omjRouteIndex: index + 1, scrollY: 0 }, '', path)
@@ -149,13 +153,26 @@ function AppLink({
 
 function usePath() {
   const [path, setPath] = useState(window.location.pathname)
+  const focusOrigin = useRef<Element | null>(null)
+  useEffect(() => {
+    const origin = focusOrigin.current
+    focusOrigin.current = null
+    if (!origin) return
+    let stop: (() => void) | undefined
+    const frame = requestAnimationFrame(() => { stop = focusWorkspace(origin) })
+    return () => { cancelAnimationFrame(frame); stop?.() }
+  }, [path])
   useEffect(() => {
     if (routeIndex() === null) window.history.replaceState({ ...window.history.state, omjRouteIndex: 0 }, '')
-    if (window.location.pathname === '/') navigate('/overview')
+    if (window.location.pathname === '/') window.history.replaceState(window.history.state, '', '/parish' + window.location.search)
     let displayedPath = window.location.pathname
     let displayedIndex = routeIndex() ?? 0
     let restoring = false
-    const syncRoute = () => {
+    const syncRoute = (event?: Event) => {
+      // Search dialogs manage their own focus. Preserve back/forward scroll
+      // restoration and let the new page handle any more specific target.
+      focusOrigin.current = event?.type === ROUTE_PUSHED && displayedPath !== window.location.pathname &&
+        !document.querySelector('dialog[open]') ? document.activeElement : null
       displayedPath = window.location.pathname
       displayedIndex = routeIndex() ?? 0
       setPath(displayedPath)
@@ -168,7 +185,7 @@ function usePath() {
         return
       }
       restoring = false
-      if (window.location.pathname !== displayedPath && !mayLeaveRoute()) {
+      if (window.location.pathname !== displayedPath && !mayLeaveRoute(window.location.pathname)) {
         if (nextIndex !== null && nextIndex !== displayedIndex) {
           restoring = true
           window.history.go(displayedIndex - nextIndex)
@@ -187,7 +204,7 @@ function usePath() {
       window.removeEventListener(ROUTE_PUSHED, syncRoute)
     }
   }, [])
-  return path === '/' ? '/overview' : path
+  return path === '/' ? '/parish' : path
 }
 
 function money(cents: number) {
@@ -409,7 +426,10 @@ function Shell({ path }: { path: string }) {
   const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1023px)')
-    const change = () => setIsCompact(media.matches)
+    const change = () => {
+      setIsCompact(media.matches)
+      if (!media.matches) setMobileOpen(false)
+    }
     media.addEventListener('change', change)
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Tab' && mobileOpen && media.matches && !document.querySelector('dialog[open]')) {
@@ -430,20 +450,38 @@ function Shell({ path }: { path: string }) {
   const route = navigation.find((item) => path === item.path || path.startsWith(`${item.path}/`))
   const allowedModules = new Set<ModuleId>(role && showOperations ? ROLE_CATALOG[role].navigation : [])
   const parishItems = CHMS_NAVIGATION.filter(item => chmsNavAllowed(item.path, chms.context))
-  const administrationPaths = ['/stewardship', '/forms', '/connections']
-  const currentParish = parishItems.find(item => path === item.path || path.startsWith(item.path + '/'))
+  const memberView = chms.role === 'parishioner'
+  const memberMenu = memberView ? memberNavigation(parishItems) : undefined
+  const groups = memberMenu ? ['Parish life', 'Parish resources'] : ['Parish life', 'Administration']
+  const searchItems = memberMenu ? [...memberMenu.personal,...memberMenu.parish] : parishItems
+  // The personal tab bar stays visible on wide screens. Use the extra sidebar
+  // space for parish-wide resources, with all personal links in the phone drawer.
+  const desktopMember = memberMenu && !isCompact
+  const sidebarItems = desktopMember ? [...memberMenu.personal.slice(0,1),...memberMenu.parish] : searchItems
+  const secondary = new Set(memberMenu ? memberMenu.parish.filter(item => !desktopMember ||
+    ['/my-parish/requests/forms','/stewardship/funds','/communications/preferences','/connections'].includes(item.path)).map(item => item.path)
+    : ['/stewardship','/forms','/connections'])
+  const activeMember = memberMenu ? currentMemberDestination(path) : undefined
+  const activeSidebar = desktopMember && memberMenu.personal.some(item => item.path === activeMember) ? '/parish' : activeMember
+  const inSection = (href:string) => memberView ? href === activeSidebar : path === href || path.startsWith(href + '/')
+  const currentParish = searchItems.find(item => memberView ? activeMember === item.path : inSection(item.path))
+  // Keep personal names and sensitive record titles out of browser history.
+  const workspaceLabel = currentParish?.label || route?.label
+  useEffect(() => {
+    document.title = workspaceLabel ? workspaceLabel + ' · OM Journey' : 'OM Journey — Orthodox Metrics'
+  }, [workspaceLabel])
   const guides = [{ path: '/projector-guide', label: 'Equipment purchase guide' }, { path: '/maintenance-expense-guide', label: 'Maintenance expense guide' }, { path: '/monthly-activity-guide', label: 'Monthly activity guide' }, { path: '/access-guide', label: 'Access guide' }]
   const destinations = [
-    ...parishItems.map(item => ({ ...item, group: administrationPaths.includes(item.path) ? 'Administration' : 'Parish life', icon: <ChmsIcon name={item.icon} /> })),
+    ...searchItems.map(item => ({ ...item, group: groups[secondary.has(item.path) ? 1 : 0], icon: <ChmsIcon name={item.icon} /> })),
     ...navigation.filter(item => allowedModules.has(item.key)).map(item => ({ ...item, group: 'Parish operations', icon: icon(item.key) })),
     ...(showOperations ? guides.map(item => ({ ...item, group: 'Guides & help', icon: icon('documents') })) : []),
     ...(role === 'parish_administrator' && showOperations ? [{ path: '/team-access', label: 'Team & access', group: 'Settings', icon: icon('vendors') }] : []),
   ]
   return (
-    <div className="app-shell">
+    <div className={onChmsPage ? "app-shell parish-shell" : "app-shell"}>
       <a href="#journey-workspace" className="workspace-skip-link">Skip to workspace</a>
       <header className="topbar">
-        <button ref={menuButton} className="mobile-menu" onClick={() => setMobileOpen((value) => !value)} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="primary-sidebar">
+        <button ref={menuButton} className="mobile-menu" onClick={() => setMobileOpen((value) => !value)} aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} aria-controls="primary-sidebar">
           <span />
           <span />
           <span />
@@ -456,24 +494,26 @@ function Shell({ path }: { path: string }) {
           </span>
         </AppLink>
         <div className="workspace-location"><span>{onChmsPage ? 'Parish workspace' : 'Parish operations'}</span><strong>{currentParish?.label ?? route?.label ?? 'Journey'}</strong></div>
-        <WorkspaceSearch items={destinations} onNavigate={destination => { const changed = navigate(destination); if (changed) setMobileOpen(false); return changed }} />
+        <WorkspaceSearch items={destinations} onNavigate={(destination, prepare) => { const changed = navigate(destination, false, prepare); if (changed) setMobileOpen(false); return changed }} />
         <ChmsRoleMenu onSwitch={(next) => switchPerson(legacyPerson[next])} />
         <ThemeToggle />
         {!onChmsPage && showOperations && <DemoMenu />}
       </header>
-      {mobileOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside id="primary-sidebar" className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-hidden={isCompact && !mobileOpen ? true : undefined} inert={isCompact && !mobileOpen ? true : undefined}>
+      {mobileOpen && <div className="nav-backdrop" aria-hidden="true" onClick={() => {setMobileOpen(false); menuButton.current?.focus()}} />}
+      <aside id="primary-sidebar" aria-label="Workspace navigation" className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-hidden={isCompact && !mobileOpen ? true : undefined} inert={isCompact && !mobileOpen ? true : undefined}>
         <div className="parish-label">
           <span className="parish-monogram">SM</span>
           <span>
-            <strong>St. Mark Parish</strong>
-            <small>Orthodox parish · local demo</small>
+            <strong>{chms.state.settings.parishName}</strong>
+            <small>Fictional parish · Demo</small>
           </span>
         </div>
         <nav aria-label="Main navigation">
-          {['Parish life', 'Administration'].map((label, index) => {
-            const items = parishItems.filter(item => administrationPaths.includes(item.path) === (index === 1))
-            return items.length > 0 && <NavigationGroup key={label} id={index === 0 ? 'parish' : 'administration'} label={label} active={items.some(item => path === item.path || path.startsWith(item.path + '/'))}>{items.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path || path.startsWith(item.path + '/') ? 'active' : ''}`} current={path === item.path || path.startsWith(item.path + '/')} onNavigate={() => setMobileOpen(false)}><span className="side-icon"><ChmsIcon name={item.icon} /></span>{item.label}</AppLink>)}</NavigationGroup>
+          {groups.map((label, index) => {
+            const items = sidebarItems.filter(item => secondary.has(item.path) === (index === 1))
+            return items.length > 0 && <NavigationGroup key={label + (memberView ? isCompact ? '-drawer' : '-member' : '-staff')}
+              id={memberView ? (isCompact ? 'drawer-' : 'member-') + index : index === 0 ? 'parish' : 'administration'}
+              initiallyOpen={!memberView || !isCompact || index === 0} label={label} active={items.some(item => inSection(item.path))}>{items.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${inSection(item.path) ? 'active' : ''}`} current={inSection(item.path)} onNavigate={() => setMobileOpen(false)}><span className="side-icon"><ChmsIcon name={item.icon} /></span>{item.label}</AppLink>)}</NavigationGroup>
           })}
           {showOperations && <NavigationGroup id="operations" label="Parish operations" active={!!route} initiallyOpen={false}>{navigation.filter(item => allowedModules.has(item.key)).map(item => <AppLink key={item.key} href={item.path} className={`side-link ${route?.key === item.key ? 'active' : ''}`} current={route?.key === item.key} onNavigate={() => setMobileOpen(false)}><span className="side-icon">{icon(item.key)}</span>{item.label}</AppLink>)}</NavigationGroup>}
           {showOperations && <NavigationGroup id="guides" label="Guides & help" active={guides.some(item => item.path === path)} initiallyOpen={false}>{guides.map(item => <AppLink key={item.path} href={item.path} className={`side-link ${path === item.path ? 'active' : ''}`} current={path === item.path} onNavigate={() => setMobileOpen(false)}><span className="side-icon">{icon('documents')}</span>{item.label}</AppLink>)}</NavigationGroup>}
@@ -494,7 +534,7 @@ function Shell({ path }: { path: string }) {
       </aside>
       <main id="journey-workspace" className="workspace" tabIndex={-1} inert={isCompact && mobileOpen ? true : undefined}>
         <OperationsBridgeSync />
-        <div className="context-strips">
+        <div className={onChmsPage ? "context-strips sr-only" : "context-strips"}>
           <div className="role-context" aria-live="polite"><span className="workspace-demo-label">Local demonstration</span>{onChmsPage ? `Viewing as ${ROLE_LABELS[chms.role]}` : `Viewing as ${profile?.display_name ?? 'no active person'}${role ? ` — ${ROLE_CATALOG[role].label}` : ''}`}</div>
           <div className={`storage-strip ${repository.persistent ? 'durable' : 'session'}`}>
             {onChmsPage ? 'Local API storage · fictional data' : repository.persistent ? 'Saved in this browser' : 'Session-only mode — changes will not survive reload'}
@@ -1850,6 +1890,6 @@ export default function App() {
       refresh,
     }
   }, [repository, revision, principalId, interaction, path, refresh])
-  if (!context) return <div className="loading-screen"><span className="brand-mark">OM</span>{startupError ? <><Notice tone="danger" title="Demo storage needs attention">{startupError}</Notice><Button onClick={start}>Retry</Button></> : <p>Preparing St. Mark Parish…</p>}</div>
+  if (!context) return <ParishOpening issue={startupError ? 'storage' : undefined} retry={start}/>
   return <DemoContext.Provider value={context}><ChmsProvider><Shell path={path} /></ChmsProvider></DemoContext.Provider>
 }

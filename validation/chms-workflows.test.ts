@@ -27,6 +27,7 @@ const support: DomainModule = {
 const modules = [support, workflowsModule]
 const member = demoContext('parishioner'), administrator = demoContext('administrator'), secretary = demoContext('secretary'), priest = demoContext('priest'), treasurer = demoContext('treasurer'), leader = demoContext('ministry_leader'), maintenance = demoContext('maintenance')
 const answers: Record<typeof WORKFLOW_TYPES[number], Record<string, any>> = {
+  'office-inquiry': { question: 'Is there a coffee hour after Divine Liturgy?' },
   'new-member': { firstName: 'Fictional', lastName: 'Family', email: 'family@example.invalid', address: 'A fictional address', birthDate: '1980-01-01', consent: true, notes: 'Contact me' },
   visitor: { firstName: 'Fictional', lastName: 'Visitor', email: 'visitor@example.invalid', visitDate: '2026-11-08', interest: 'Visiting' },
   stewardship: { amount: '187.50', frequency: 'Annual', fundId: 'f001', startDate: '2026-11-04' },
@@ -46,18 +47,19 @@ function fixture() {
 }
 function denied(run: () => any, status?: number) { assert.throws(run, error => error instanceof ChmsError && (status === undefined || error.status === status)) }
 
-test('seeds exactly eleven real schemas and owns only forms, submissions and workflowRuns', () => {
+test('seeds the eleven parish forms and a dedicated office question and owns only forms, submissions and workflowRuns', () => {
   const seeded = workflowsModule.seed()
   assert.deepEqual(Object.keys(seeded).sort(), ['forms', 'submissions', 'workflowRuns'])
   assert.deepEqual(seeded.forms!.map(row => row.type), [...WORKFLOW_TYPES])
-  assert.ok(seeded.forms!.every(row => row.fields.length >= 4 && row.status === 'published' && row.version === 1))
+  assert.equal(seeded.forms!.length, 12)
+  assert.ok(seeded.forms!.every(row => row.fields.length >= (row.type === 'office-inquiry' ? 1 : 4) && row.status === 'published' && row.version === 1))
   assert.equal(seeded.submissions!.length, seeded.workflowRuns!.length)
 })
-test('all eleven forms submit typed answers, stable person references and persistent workflow histories', () => {
+test('all built-in forms submit typed answers, stable person references and persistent workflow histories', () => {
   const f = fixture(), before = f.state.collections.submissions.length
   for (const type of WORKFLOW_TYPES) { const record = f.submit(type); assert.equal(record.requesterPersonId, member.personId); assert.equal(record.personId, member.personId); assert.equal(record.status, 'submitted'); const run = f.state.collections.workflowRuns.find(row => row.id === record.workflowRunId)!; assert.equal(run.submissionId, record.id); assert.equal(run.history[0].event, 'submitted'); assert.ok(run.notifications.some((entry: any) => entry.recipientPersonId === 'p009')); if (['stewardship', 'reimbursement'].includes(type)) assert.equal(record.data.amount, 18750) }
-  assert.equal(f.state.collections.submissions.length, before + 11)
-  assert.equal(f.state.audit.length, 11)
+  assert.equal(f.state.collections.submissions.length, before + WORKFLOW_TYPES.length)
+  assert.equal(f.state.audit.length, WORKFLOW_TYPES.length)
 })
 test('requester cannot be supplied by a client and another family cannot be impersonated', () => {
   const f = fixture(), before = JSON.stringify(f.state)
@@ -101,15 +103,15 @@ test('maintenance/facility references use tenant-scoped catalog and validate ass
 test('staff assignment, review and completion persist ordered history and prevent invalid transitions', () => {
   const f = fixture(), record = f.submit('visitor')
   denied(() => f.execute('workflows.assign', { id: record.id, assigneeRole: 'secretary' }, member), 403)
-  denied(() => f.execute('workflows.complete', { id: record.id, notes: 'Not reviewed', relatedRecordId: '' }, secretary), 409)
+  denied(() => f.execute('workflows.complete', { expectedHistoryLength: 1, id: record.id, notes: 'Not reviewed', relatedRecordId: '' }, secretary), 409)
   f.execute('workflows.assign', { id: record.id, assigneeRole: 'secretary' }, administrator)
   f.execute('workflows.startReview', { id: record.id }, secretary)
   f.execute('workflows.note', { id: record.id, notes: 'Internal review information', visibility: 'staff' }, secretary)
-  f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Registration information reviewed' }, secretary)
-  f.execute('workflows.complete', { id: record.id, notes: 'Reconciled current person profile', relatedRecordId: 'p009' }, secretary)
+  f.execute('workflows.review', { expectedHistoryLength: 4, id: record.id, decision: 'approve', reason: 'Registration information reviewed' }, secretary)
+  f.execute('workflows.complete', { expectedHistoryLength: 5, id: record.id, notes: 'Reconciled current person profile', relatedRecordId: 'p009' }, secretary)
   const row = f.state.collections.submissions.find(row => row.id === record.id)!, run = f.state.collections.workflowRuns.find(candidate => candidate.id === row.workflowRunId)!
   assert.equal(row.status, 'completed'); assert.equal(row.relatedRecordId, 'p009'); assert.equal(run.status, 'completed'); assert.deepEqual(run.history.map((entry: any) => entry.sequence), [1, 2, 3, 4, 5, 6])
-  denied(() => f.execute('workflows.review', { id: row.id, decision: 'reject', reason: 'Too late' }, secretary), 409)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 6, id: row.id, decision: 'reject', reason: 'Too late' }, secretary), 409)
   denied(() => f.execute('workflows.note', { id: row.id, notes: 'Too late' }, member), 409)
 })
 test('assigned ministry leader sees and processes only the assigned ministry; cannot reassign', () => {
@@ -118,43 +120,44 @@ test('assigned ministry leader sees and processes only the assigned ministry; ca
   f.execute('workflows.assign', { id: other.id, assigneeRole: 'ministry_leader' })
   const projected = workflowsModule.project(f.state, leader)
   assert.ok(projected.submissions!.some(row => row.id === own.id)); assert.ok(!projected.submissions!.some(row => row.id === other.id))
-  denied(() => f.execute('workflows.review', { id: other.id, decision: 'approve', reason: 'Out of scope' }, leader), 403)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 2, id: other.id, decision: 'approve', reason: 'Out of scope' }, leader), 403)
   denied(() => f.execute('workflows.assign', { id: own.id, assigneeRole: 'secretary' }, leader), 403)
-  f.execute('workflows.review', { id: own.id, decision: 'approve', reason: 'Availability reviewed' }, leader)
+  f.execute('workflows.review', { expectedHistoryLength: 2, id: own.id, decision: 'approve', reason: 'Availability reviewed' }, leader)
 })
 test('maintenance role can process a maintenance request only after explicit assignment', () => {
   const f = fixture(), record = f.submit('maintenance')
-  denied(() => f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Not assigned' }, maintenance), 403)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 1, id: record.id, decision: 'approve', reason: 'Not assigned' }, maintenance), 403)
   f.execute('workflows.assign', { id: record.id, assigneeRole: 'maintenance' })
-  f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Issue inspected' }, maintenance)
-  f.execute('workflows.complete', { id: record.id, notes: 'Tracked in original maintenance task TASK-FICTIONAL', relatedRecordId: '' }, maintenance)
+  f.execute('workflows.review', { expectedHistoryLength: 2, id: record.id, decision: 'approve', reason: 'Issue inspected' }, maintenance)
+  f.execute('workflows.complete', { expectedHistoryLength: 3, id: record.id, notes: 'Tracked in original maintenance task TASK-FICTIONAL', relatedRecordId: '' }, maintenance)
   assert.equal(f.state.collections.submissions.find(row => row.id === record.id)!.status, 'completed')
 })
 test('finance and clergy details are not exposed to unauthorized staff or other families', () => {
-  const f = fixture(), own = f.submit('memorial'), other = f.submit('memorial', answers.memorial, 'p001', administrator)
+  const f = fixture(), own = f.submit('memorial')
+  const other = f.execute('workflows.submit', { formId:'form-memorial', personId:'p001', expectedHouseholdId:'h001', data:answers.memorial }, administrator).record!
   const memberProjection = workflowsModule.project(f.state, member), secretaryProjection = workflowsModule.project(f.state, secretary), treasurerProjection = workflowsModule.project(f.state, treasurer)
   assert.ok(memberProjection.submissions!.some(row => row.id === own.id)); assert.ok(!memberProjection.submissions!.some(row => row.id === other.id))
   assert.ok(secretaryProjection.submissions!.every(row => !['memorial', 'reimbursement', 'stewardship', 'baptism-wedding'].includes(row.formType)))
   assert.ok(treasurerProjection.submissions!.some(row => row.formType === 'reimbursement')); assert.ok(!treasurerProjection.submissions!.some(row => row.formType === 'memorial'))
-  denied(() => f.execute('workflows.review', { id: own.id, decision: 'approve', reason: 'Not clergy' }, secretary), 403)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 1, id: own.id, decision: 'approve', reason: 'Not clergy' }, secretary), 403)
   denied(() => f.execute('workflows.assign', { id: own.id, assigneeRole: 'secretary' }, priest), 400)
 })
 test('sensitive intake approval never mutates finance, clergy records or official references', () => {
   const f = fixture(), record = f.submit('reimbursement'), priorFinance = structuredClone(f.state.collections.financialRequests), priorWorship = structuredClone(f.state.collections.worshipRequests)
-  denied(() => f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'By requester' }, member), 403)
-  f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Evidence checked; finance approval still required' }, treasurer)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 1, id: record.id, decision: 'approve', reason: 'By requester' }, member), 403)
+  f.execute('workflows.review', { expectedHistoryLength: 1, id: record.id, decision: 'approve', reason: 'Evidence checked; finance approval still required' }, treasurer)
   assert.deepEqual(f.state.collections.financialRequests, priorFinance); assert.deepEqual(f.state.collections.worshipRequests, priorWorship); assert.deepEqual(f.state.collections.financialEntries, []); assert.deepEqual(f.state.collections.sacramentalReferences, [])
   const self = f.submit('reimbursement', answers.reimbursement, treasurer.personId, treasurer)
-  denied(() => f.execute('workflows.review', { id: self.id, decision: 'approve', reason: 'Self approval' }, treasurer), 403)
-  f.execute('workflows.review', { id: self.id, decision: 'approve', reason: 'Independent intake check' }, priest)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 1, id: self.id, decision: 'approve', reason: 'Self approval' }, treasurer), 403)
+  f.execute('workflows.review', { expectedHistoryLength: 1, id: self.id, decision: 'approve', reason: 'Independent intake check' }, priest)
 })
 test('completion rejects mismatched person, domain type and amount; requires domain linking capability', () => {
   const f = fixture(), record = f.submit('reimbursement')
-  f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Evidence checked' }, treasurer)
-  denied(() => f.execute('workflows.complete', { id: record.id, notes: 'Wrong person', relatedRecordId: 'fin-other' }, treasurer), 400)
-  denied(() => f.execute('workflows.complete', { id: record.id, notes: 'Wrong type', relatedRecordId: 'fin-wrong' }, treasurer), 400)
-  denied(() => f.execute('workflows.complete', { id: record.id, notes: 'Clergy can review intake but lacks finance.manage', relatedRecordId: 'fin-own' }, priest), 403)
-  f.execute('workflows.complete', { id: record.id, notes: 'Financial request created; domain approval is separate', relatedRecordId: 'fin-own' }, treasurer)
+  f.execute('workflows.review', { expectedHistoryLength: 1, id: record.id, decision: 'approve', reason: 'Evidence checked' }, treasurer)
+  denied(() => f.execute('workflows.complete', { expectedHistoryLength: 2, id: record.id, notes: 'Wrong person', relatedRecordId: 'fin-other' }, treasurer), 400)
+  denied(() => f.execute('workflows.complete', { expectedHistoryLength: 2, id: record.id, notes: 'Wrong type', relatedRecordId: 'fin-wrong' }, treasurer), 400)
+  denied(() => f.execute('workflows.complete', { expectedHistoryLength: 2, id: record.id, notes: 'Clergy can review intake but lacks finance.manage', relatedRecordId: 'fin-own' }, priest), 403)
+  f.execute('workflows.complete', { expectedHistoryLength: 2, id: record.id, notes: 'Financial request created; domain approval is separate', relatedRecordId: 'fin-own' }, treasurer)
   assert.equal(f.state.collections.financialRequests.find(row => row.id === 'fin-own')!.status, 'submitted')
 })
 test('private notes, internal identities and unsupported persisted fields are removed from member projections', () => {
@@ -185,11 +188,11 @@ test('notification read action is recipient-scoped, persistent and does not expo
 })
 test('rejection and requester withdrawal are final, reasoned transitions', () => {
   const f = fixture(), rejected = f.submit('visitor'), withdrawn = f.submit('visitor')
-  denied(() => f.execute('workflows.review', { id: rejected.id, decision: 'reject', reason: '' }, secretary), 400)
-  f.execute('workflows.review', { id: rejected.id, decision: 'reject', reason: 'Missing registration evidence' }, secretary)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 1, id: rejected.id, decision: 'reject', reason: '' }, secretary), 400)
+  f.execute('workflows.review', { expectedHistoryLength: 1, id: rejected.id, decision: 'reject', reason: 'Missing registration evidence' }, secretary)
   f.execute('workflows.cancel', { id: withdrawn.id, reason: 'No longer needed' }, member)
   denied(() => f.execute('workflows.assign', { id: rejected.id, assigneeRole: 'secretary' }), 409)
-  denied(() => f.execute('workflows.review', { id: withdrawn.id, decision: 'approve', reason: 'Too late' }, secretary), 409)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 2, id: withdrawn.id, decision: 'approve', reason: 'Too late' }, secretary), 409)
 })
 test('schema builder validates safe keys, reference types and strict bounds', () => {
   for (const key of ['requesterPersonId', 'status', '__proto__', 'constructor', 'personId']) denied(() => validateWorkflowFields([{ key, label: 'Illegal', type: 'text', required: true }]), 400)
@@ -237,7 +240,7 @@ test('isolated API service commits workflows to disk and survives restart withou
     const storagePath = path.join(directory, 'isolated-workflows.json'), service = createChmsService({ storagePath, modules })
     const first = await service.execute(member, 'workflows.submit', { formId: 'form-visitor', personId: 'p009', data: answers.visitor }, 'persisted-workflow')
     assert.ok(first.result.record)
-    await service.execute(secretary, 'workflows.review', { id: first.result.record!.id, decision: 'approve', reason: 'Persistence check' }, 'persisted-review')
+    await service.execute(secretary, 'workflows.review', { expectedHistoryLength: 1, id: first.result.record!.id, decision: 'approve', reason: 'Persistence check' }, 'persisted-review')
     const restarted = createChmsService({ storagePath, modules }), loaded = await restarted.snapshot(member), row = loaded.collections.submissions.find(row => row.id === first.result.record!.id)!
     assert.equal(row.status, 'approved'); assert.equal(row.reviewReason, 'Persistence check')
     const disk = JSON.parse(await readFile(storagePath, 'utf8')); assert.ok(disk.receipts['persisted-workflow']); assert.equal(disk.collections.workflowRuns.find((run: any) => run.submissionId === row.id).history.length, 2)
@@ -254,15 +257,55 @@ test('ministry leadership is checked against the authoritative ministry record, 
   const f = fixture(), record = f.submit('volunteer')
   f.execute('workflows.assign', { id: record.id, assigneeRole: 'ministry_leader' })
   f.state.collections.ministries.find(row => row.id === 'm001')!.leaderPersonId = 'p010'
-  denied(() => f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Former leader' }, leader), 403)
+  denied(() => f.execute('workflows.review', { expectedHistoryLength: 2, id: record.id, decision: 'approve', reason: 'Former leader' }, leader), 403)
   assert.deepEqual(workflowsModule.project(f.state, leader), { forms: [], submissions: [], workflowRuns: [] })
 })
 test('workflow commands preserve all collections owned by other modules', () => {
   const f = fixture(), before = Object.fromEntries(Object.entries(f.state.collections).filter(([key]) => !['forms', 'submissions', 'workflowRuns'].includes(key)))
   const preserved = structuredClone(before), record = f.submit('visitor')
   f.execute('workflows.assign', { id: record.id, assigneeRole: 'secretary' })
-  f.execute('workflows.review', { id: record.id, decision: 'approve', reason: 'Intake review' }, secretary)
-  f.execute('workflows.complete', { id: record.id, notes: 'Existing profile reconciled', relatedRecordId: 'p009' }, secretary)
+  f.execute('workflows.review', { expectedHistoryLength: 2, id: record.id, decision: 'approve', reason: 'Intake review' }, secretary)
+  f.execute('workflows.complete', { expectedHistoryLength: 3, id: record.id, notes: 'Existing profile reconciled', relatedRecordId: 'p009' }, secretary)
   const after = Object.fromEntries(Object.entries(f.state.collections).filter(([key]) => !['forms', 'submissions', 'workflowRuns'].includes(key)))
   assert.deepEqual(after, preserved)
+})
+
+test('staff decisions require the linked history reviewed and reject a late family correction without consuming the retry', () => {
+  const f = fixture(), record = f.submit('office-inquiry')
+  const answer = { id: record.id, decision: 'answer', reason: 'This earlier reply should never be saved.' }
+  denied(() => f.execute('workflows.review', answer, secretary), 400)
+  for (const value of [null, '1', -1, 1.5, false, Number.MAX_SAFE_INTEGER + 1]) {
+    denied(() => f.execute('workflows.review', { ...answer, expectedHistoryLength: value }, secretary), 400)
+  }
+  f.execute('workflows.note', { id: record.id, notes: 'Correction from the family' }, member)
+  const before = structuredClone(f.state)
+  const stale = { ...answer, expectedHistoryLength: 1 }
+  denied(() => f.execute('workflows.review', stale, member), 403)
+  denied(() => f.execute('workflows.review', stale, secretary, 'old-answer'), 409)
+  assert.deepEqual(f.state, before)
+  const revised = { ...answer, reason: 'Thank you for the correction.', expectedHistoryLength: 2 }
+  f.execute('workflows.review', revised, secretary, 'revised-answer')
+  const saved = f.state
+  f.execute('workflows.review', revised, secretary, 'revised-answer')
+  assert.equal(f.state.revision, saved.revision)
+  assert.equal(f.state.collections.workflowRuns.find(row => row.id === record.workflowRunId)!.history.length, 3)
+  assert.equal(f.state.collections.submissions.find(row => row.id === record.id)!.reviewReason, revised.reason)
+})
+
+test('other requests and read receipts do not invalidate a review, but a new staff note blocks completion', () => {
+  const f = fixture(), { id, workflowRunId } = f.submit('office-inquiry')
+  const run = f.state.collections.workflowRuns.find(row => row.id === workflowRunId)!
+  f.submit('visitor')
+  const note = run.notifications.find((row: any) => row.recipientRole === 'secretary')
+  f.execute('workflows.acknowledge', { id, notificationId: note.id }, secretary)
+  f.execute('workflows.review', { id, expectedHistoryLength: 1, decision: 'approve', reason: 'Checking with the priest.' }, secretary)
+  const finish = { id, notes: 'Thanks for your patience.' }
+  denied(() => f.execute('workflows.complete', finish, secretary), 400)
+  f.execute('workflows.note', { id, notes: 'Private staff information', visibility: 'staff' }, priest)
+  denied(() => f.execute('workflows.complete', { ...finish, expectedHistoryLength: 2 }, secretary), 409)
+  assert.equal(f.state.collections.submissions.find(row => row.id === id)!.status, 'approved')
+  const projected = workflowsModule.project(f.state, member)
+  assert.doesNotMatch(JSON.stringify(projected), /Private staff information/)
+  f.execute('workflows.complete', { ...finish, expectedHistoryLength: 3 }, secretary)
+  assert.equal(f.state.collections.submissions.find(row => row.id === id)!.status, 'completed')
 })

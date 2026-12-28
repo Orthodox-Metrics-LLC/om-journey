@@ -1,0 +1,71 @@
+.mr-service-request { max-width: 860px; margin-inline: auto; scroll-margin-top: 98px; container-type: inline-size; }
+.mr-service-request .chms-panel-heading { flex-wrap: wrap; gap: 6px; }
+.mr-service-request .chms-panel-heading .omj-button { min-height: 44px; }
+.mr-service-request .chms-form { gap: 18px; }
+.mr-service-request .chms-form-grid { align-items: start; }
+.service-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.service-option, .service-guide {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  min-width: 0;
+  border: 1px solid var(--member-line);
+  border-radius: 13px;
+  padding: 15px;
+  background: var(--member-paper);
+  color: inherit;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.service-option { position:relative; }
+.service-option button { text-align:left; font:inherit; cursor:pointer; }
+.service-option button::after { content:""; position:absolute; inset:0; border-radius:13px; }
+.service-option:has(:focus-visible) { outline:2px solid var(--omj-color-semantic-focus-ring); outline-offset:3px; }
+.service-option:is(:hover, :focus-within) { border-color: var(--parish-link); background: var(--member-subtle); }
+.service-option > div { flex:1; min-width:0; }
+.service-option > svg { color: var(--member-mute); }
+.service-choices :is(strong,small) { display: block; }
+.service-choices strong { font-weight: 600; font-size: 15px; }
+.service-choices small { margin-top: 3px; color: var(--member-mute); font-size: 13px; }
+.service-mark {
+  width: 42px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 22px 22px 8px 8px;
+  background: color-mix(in srgb, currentColor 11%, var(--member-paper));
+  color: var(--parish-link);
+}
+[data-service="memorial"] .service-mark, [data-service="marriage_preparation"] .service-mark,
+[data-service="certificate"] .service-mark { color: var(--omj-color-semantic-accent-text); }
+.member-area .service-mark svg:not(.parish-landscape) { height: 23px; width: 23px; }
+.service-guide { background: var(--member-subtle); }
+.mr-service-request .service-guide p { margin: 0; font-size: 14px; line-height: 1.6; }
+.service-notes { white-space: pre-wrap; }
+.service-separate { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; cursor:pointer; }
+.service-separate input { flex:none; width:19px; height:19px; }
+.service-sundays { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.service-sundays button {
+  background: var(--member-paper);
+  color: var(--parish-link);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 6px 14px;
+  min-height: 44px;
+  border-radius: 24px;
+  border: 1px solid var(--member-line);
+}
+.service-sundays button:is(:hover,[aria-pressed="true"]) { background: var(--member-subtle); border-color: currentColor; }
+.service-sundays button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+.service-names { display: flex; flex-wrap: wrap; padding: 0; margin: 12px 0; gap: 6px; list-style: none; }
+.service-names li { padding: 5px 12px; border: 1px solid var(--member-line); border-radius: 12px; }
+@container (max-width: 655px) {
+  .service-choices, .mr-service-request .chms-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .service-option, .service-guide { gap: 10px; padding: 12px; }
+  .service-choices { gap: 8px; }
+  .service-mark { width: 36px; height: 40px; }
+  .service-sundays { justify-content: flex-start; }
+  .mr-service-request .omj-field__control { font-size: 16px; }
+}

@@ -1,3 +1,4 @@
+import { giftReview } from '../src/chms/stewardship/deposit'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -52,7 +53,7 @@ test('Read bridge includes actual signed contribution reversals without repostin
   const postedGift = applyCommand(gift.state, CHMS_MODULES, demoContext('treasurer'), 'giving.post', { id: gift.result.record!.id }, 'management-explicit-post')
   const posted = structuredClone(postedGift.state.collections.financialEntries.find(row => row.sourceContributionId === gift.result.record!.id)!)
   assert.ok(posted)
-  const reversed = applyCommand(postedGift.state, CHMS_MODULES, demoContext('treasurer'), 'giving.void', { id: gift.result.record!.id, reason: 'Fictional signed-reversal regression', date: '2026-10-22' }, 'management-void')
+  const reversed = applyCommand(postedGift.state, CHMS_MODULES, demoContext('treasurer'), 'giving.void', { review: giftReview(postedGift.state.collections.contributions.find(row => row.id === gift.result.record!.id)!), id: gift.result.record!.id, reason: 'Fictional signed-reversal regression', date: '2026-10-22' }, 'management-void')
   const reversal = reversed.state.collections.financialEntries.find(row => row.reversesEntryId === posted.id)!
   const after = managementRows(records, reversed.state, demoContext(), '2026-10')
   assert.deepEqual(after.filter(row => [posted.id, reversal.id].includes(row.sourceRecordId)).map(row => row.amountCents), [125, -125])

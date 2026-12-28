@@ -13,6 +13,7 @@ function fixture(): ChmsState {
     state.collections.people.push(makeRow(`p${suffix}`, { firstName: 'Fictional', lastName: `Person ${n}`, householdId: `h${suffix}`, status: n === 17 ? 'catechumen' : 'active', birthDate: '1980-01-01' }))
   }
   state.collections.people.push(makeRow('p129', { firstName: 'Fictional', lastName: 'Household adult', householdId: 'h009', status: 'active', birthDate: '1985-01-01' }), makeRow('p249', { firstName: 'Fictional', lastName: 'Household child', householdId: 'h009', status: 'active', birthDate: '2015-01-01' }))
+  for (const home of state.collections.households) home.memberIds = state.collections.people.filter(person => person.householdId === home.id).map(person => person.id)
   return state
 }
 let sequence = 0
@@ -21,7 +22,7 @@ function rejects(fn: () => unknown, status: number) { assert.throws(fn, (error: 
 const submit = { type: 'memorial', personId: 'p009', requestedDate: '2026-11-08', names: ['Fictional Anna', 'Fictional Peter'], notes: 'Fictional request' }
 const link = { personId: 'p009', recordSystem: 'OM Records', externalId: 'FICTIONAL-TEST-REF', type: 'baptism', authorizationReason: 'Priest verified fictional profile access', visibleToFamily: true }
 const councilInput = { personId: 'p022', position: 'member', termStart: '2026-01-01', termEnd: '2026-12-31', status: 'active', notes: 'Fictional term' }
-function review(state: ChmsState, decision: string, role: ChmsContext['role'] = 'priest', extras: Record<string, any> = {}) { return command(state, 'orthodox.reviewRequest', { id: 'wr-demo-001', decision, notes: 'Fictional review reason', ...extras }, role) }
+function review(state: ChmsState, decision: string, role: ChmsContext['role'] = 'priest', extras: Record<string, any> = {}) { return command(state, 'orthodox.reviewRequest', { id: 'wr-demo-001', expectedHistoryLength: state.collections.worshipRequests[0].history.length, decision, notes: 'Fictional review reason', ...extras }, role) }
 
 test('module seeds and projects exactly its three owned collections with fictional references', () => {
   const state = fixture()
@@ -78,7 +79,8 @@ test('secretary and administrator administer queue but cannot set dates or appro
   for (const role of ['secretary', 'administrator'] as const) {
     let state = review(fixture(), 'triage', role).state
     assert.equal(state.collections.worshipRequests[0].status, 'triaged')
-    state = review(state, 'request_information', role).state
+    rejects(() => review(state, 'request_information', role), 400)
+    state = review(state, 'request_information', role, {question:'Please confirm the spelling of the names.'}).state
     assert.equal(state.collections.worshipRequests[0].status, 'information_requested')
     assert.ok(state.collections.worshipRequests[0].notifications.some((notice: any) => notice.recipient === 'priest'))
     rejects(() => review(state, 'approve', role), 403)
@@ -91,7 +93,11 @@ test('priest processes memorial approval, confirmed schedule and completion, ret
   assert.equal(state.collections.worshipRequests[0].status, 'approved'); assert.equal(state.collections.worshipRequests[0].approvedBy, 'demo-chms:priest')
   state = review(state, 'schedule', 'priest', { scheduleDate: '2026-11-08' }).state
   assert.equal(state.collections.worshipRequests[0].scheduleDate, '2026-11-08')
-  state = review(state, 'complete').state
+  rejects(() => review(state, 'complete'), 409)
+  rejects(() => review(state, 'complete', 'priest', {earlyCloseDate:'2026-11-22'}), 409)
+  assert.equal(state.collections.worshipRequests[0].status, 'scheduled')
+  state = review(state, 'complete', 'priest', {earlyCloseDate:'2026-11-08'}).state
+  assert.match(state.collections.worshipRequests[0].notifications.at(-1).message,/closed this request before 2026-11-08/)
   assert.equal(state.collections.worshipRequests[0].status, 'completed'); assert.equal(state.collections.worshipRequests[0].history.length, 5)
   assert.ok(state.collections.worshipRequests[0].notifications.filter((notice: any) => notice.recipient === 'family').length >= 4)
   rejects(() => review(state, 'approve'), 409)
@@ -113,9 +119,9 @@ test('closed rejected or cancelled requests cannot be reprocessed', () => {
   const rejected = review(fixture(), 'reject').state
   assert.equal(rejected.collections.worshipRequests[0].status, 'rejected')
   rejects(() => review(rejected, 'approve'), 409)
-  const cancelled = command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-001', notes: 'Household withdrew' }).state
+  const cancelled = command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-001', expectedHistoryLength: 1, notes: 'Household withdrew' }).state
   assert.equal(cancelled.collections.worshipRequests[0].status, 'cancelled')
-  rejects(() => command(cancelled, 'orthodox.cancelRequest', { id: 'wr-demo-001', notes: 'Repeat' }), 409)
+  rejects(() => command(cancelled, 'orthodox.cancelRequest', { id: 'wr-demo-001', expectedHistoryLength: 2, notes: 'Repeat' }), 409)
   rejects(() => command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-004', notes: 'Unrelated' }), 403)
   rejects(() => command(fixture(), 'orthodox.cancelRequest', { id: 'wr-demo-001', notes: 'Staff cannot withdraw another family' }, 'secretary'), 403)
 })
@@ -158,7 +164,9 @@ test('spoofed household does not broaden projection or expose family references'
   assert.ok(!view.worshipRequests!.some(row => row.personId === 'p010' || row.personId === 'p129'))
 })
 test('authorized reference links to profile without copying registry fields, and family sharing is explicit', () => {
-  const linked = command(fixture(), 'orthodox.linkReference', link, 'priest')
+  const state = fixture()
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p009','p129','p249']
+  const linked = command(state, 'orthodox.linkReference', link, 'priest')
   const record = linked.result.record!
   assert.equal(record.authorizedRole, 'priest'); assert.equal(record.personId, 'p009'); assert.equal(record.externalId, link.externalId)
   assert.equal(record.externalRecordId, record.externalId); assert.equal(record.recordType, record.type)
@@ -171,6 +179,8 @@ test('authorized reference links to profile without copying registry fields, and
 })
 test('reference command rejects unsupported system, registry payloads, URL identifiers, duplicates and missing authorization', () => {
   const state = fixture()
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p009','p129','p249']
+  state.collections.households.find(row => row.id === 'h010')!.memberIds = ['p010']
   for (const input of [{ ...link, recordSystem: 'Invented system' }, { ...link, externalId: 'https://records.example.invalid/1' }, { ...link, type: 'confession' }, { ...link, authorizationReason: '' }, { ...link, visibleToFamily: 'true' }, { ...link, sacramentalDate: '2020-01-01' }, { ...link, place: 'Church' }, { ...link, celebrant: 'Priest' }, { ...link, registryPage: 5 }]) rejects(() => command(state, 'orthodox.linkReference', input, 'priest'), 400)
   const linked = command(state, 'orthodox.linkReference', link, 'priest').state
   rejects(() => command(linked, 'orthodox.linkReference', link, 'priest'), 409)
@@ -257,4 +267,71 @@ test('active council eligibility requires a known valid adult birth date', () =>
   rejects(() => command(state, 'orthodox.saveCouncilMember', councilInput, 'secretary'), 400)
   person.birthDate = '1980-02-30'
   rejects(() => command(state, 'orthodox.saveCouncilMember', councilInput, 'secretary'), 400)
+})
+
+test('a family sees the question without triage notes and its answer returns to the office queue', () => {
+  const state = fixture(), role = 'secretary'
+  const message = 'Please confirm the spelling for the memorial list.'
+  const asked = review(state,'request_information',role,{question:message,notes:'Internal scheduling note'}).state
+  const personal = (s:ChmsState) => orthodoxProjection(s, demoContext('parishioner')).worshipRequests!.find(r => r.id === 'wr-demo-001')
+  const memberRequest = personal(asked)!
+  assert.equal(memberRequest.canReply,true)
+  assert.equal(memberRequest.correspondence[0].message,message)
+  assert.ok(!JSON.stringify(memberRequest).includes('Internal scheduling note'))
+  const payload = {id:memberRequest.id, questionId:memberRequest.correspondence[0].id, message:'The names are correct.'}
+  rejects(() => command(asked,'orthodox.replyRequest',payload,'administrator'),403)
+  rejects(() => command(asked,'orthodox.replyRequest',{...payload,message:' '}),400)
+  rejects(() => command(asked,'orthodox.replyRequest',{...payload,message:'a'.repeat(1501)}),400)
+  rejects(() => command(asked,'orthodox.replyRequest',{...payload,notes:'Private'}),400)
+  const answered = command(asked,'orthodox.replyRequest',payload,'parishioner','retry-family')
+  assert.equal(personal(answered.state)!.status,'submitted')
+  assert.equal(personal(answered.state)!.canReply,false)
+  assert.equal(orthodoxProjection(answered.state,demoContext(role)).worshipRequests![0].correspondence[1].message,payload.message)
+  assert.equal(command(answered.state,'orthodox.replyRequest',payload,'parishioner','retry-family').state.revision,answered.state.revision)
+  rejects(() => command(answered.state,'orthodox.replyRequest',payload),409)
+  const second = review(answered.state,'request_information',role,{question:'Can the family attend next week?'}).state
+  rejects(() => command(second,'orthodox.replyRequest',payload),409)
+  assert.doesNotMatch(exportRequests(asked.collections.worshipRequests),/Internal scheduling|confirm the spelling/)
+  for (const change of ['move','inactive','removed','departed']) {
+    const changed = structuredClone(asked)
+    const actor = changed.collections.people.find(r => r.id === 'p009')!
+    const family = changed.collections.households.find(r => r.id === 'h009')!
+    if (change === 'move') actor.householdId = 'h008'
+    if (change === 'inactive') family.status = 'inactive'
+    if (change === 'removed') family.memberIds = ['p129']
+    if (change === 'departed') actor.status = 'deceased'
+    assert.equal(personal(changed),undefined)
+    rejects(() => command(changed,'orthodox.replyRequest',payload),403)
+  }
+})
+
+test('a new household authorization rejects inactive, contradictory or transferred membership', () => {
+  for (const problem of ['inactive','missing','malformed','transferred','unknown','stale']) {
+    const state = fixture()
+    const family = state.collections.households.find(row => row.id === 'h009')!
+    family.memberIds = ['p009']
+    if (problem === 'unknown') delete family.memberIds
+    if (problem === 'inactive') family.status = 'inactive'
+    if (problem === 'missing') family.memberIds = ['p129']
+    if (problem === 'malformed') family.memberIds = 'p009'
+    if (problem === 'transferred') state.collections.people.find(row => row.id === 'p009')!.status = 'transferred'
+    const payload = problem === 'stale' ? {...link,householdId:'h010'} : link
+    rejects(() => command(state,'orthodox.linkReference',payload,'priest'),409)
+    assert.equal(state.collections.sacramentalReferences.some(row => row.externalId === link.externalId),false)
+  }
+})
+
+test('staff household review cannot silently follow an applicant to a different family', () => {
+  const state = fixture()
+  const payload = {...submit, expectedHouseholdId:'h009'}
+  rejects(() => command(state,'orthodox.submitRequest',submit,'secretary'),409)
+  const source = command(state,'orthodox.submitRequest',payload,'secretary')
+  assert.equal(source.result.record?.householdId,'h009')
+  rejects(() => command(state,'orthodox.submitRequest',payload,'parishioner'),403)
+  const person = state.collections.people.find(row => row.id === 'p009')!
+  person.householdId = 'h010'
+  rejects(() => command(state,'orthodox.submitRequest',payload,'secretary'),409)
+  person.householdId = 'h009'
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p129']
+  rejects(() => command(state,'orthodox.submitRequest',{...payload,type:'certificate'},'administrator'),409)
 })

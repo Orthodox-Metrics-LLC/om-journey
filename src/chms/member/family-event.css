@@ -1,0 +1,55 @@
+.ev-page .ev-family-heading { margin-bottom: 14px; }
+.ev-family {
+  border: 1px solid var(--ev-line);
+  border-radius: 18px;
+  background: var(--ev-surface);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.ev-family-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 30px;
+  border-radius: 17px 17px 0 0;
+  padding: 22px 24px;
+  background: var(--ev-navy);
+  color: #fff;
+  font: 400 clamp(21px, 3cqw, 28px)/1.3 var(--ev-serif);
+}
+.ev-family-time > div:first-child { color: #ffdc92; }
+.ev-family-time strong { font-weight: 400; }
+.ev-family-time span { display: block; font: 550 15px/1.55 var(--omj-font-family-body); }
+.ev-family-body { padding: 6px 24px; }
+.ev-family-body p { margin: 10px 0; font-size: 14px; }
+.ev-family-plans { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,256px),1fr)); gap: 8px; margin-top: 8px; }
+.ev-family-plans a {
+  display: grid;
+  align-content: center;
+  position: relative;
+  padding: 10px 34px 10px 14px;
+  border-radius: 12px;
+  background: var(--ev-soft);
+  text-decoration: none;
+  color: inherit;
+  font-size: 15px;
+}
+.ev-family-plans span { font-size: 14px; color: var(--ev-muted); }
+.ev-family-plans b { position: absolute; top: calc(50% - .5em); right: 14px; font: 400 24px/1 var(--ev-serif); color: var(--ev-gold); }
+.ev-family-options, .ev-family-options > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ev-family-options { padding-block: 14px; justify-content: space-between; font-size: 15px; font-weight: 550; }
+.ev-family-options > div { align-items: start; }
+.ev-family details { border-top: 1px solid var(--ev-line); font-size: 14px; color: var(--ev-muted); }
+.ev-family summary { cursor: pointer; padding-block: 12px; }
+@container (max-width: 540px) {
+  .ev-family-time { gap: 9px; padding: 14px; font-size: 20px; }
+  .ev-family-time > div { width: 100%; }
+  .ev-family-time > div:last-child { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; justify-content: space-between; }
+  .ev-family-time strong { font-size: 18px; }
+  .ev-family-body { padding-inline: 12px; }
+  .ev-family-options > div, .ev-family-options :is(button,.om-calendar-single) { width: 100%; max-width: none; }
+  .ev-family summary { font-size: 13px; }
+  .ev-family + .ev-sections { justify-content: space-between; gap: 0; }
+  .ev-family + .ev-sections a { padding-inline: 6px; }
+}

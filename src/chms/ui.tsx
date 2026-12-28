@@ -1,35 +1,66 @@
-import React, { useEffect, useId, useState } from 'react'
+import React, { useId, useState } from 'react'
 import { Button, Field, Notice, StatusBadge, PageHeader, MetricCard } from '../components/omj'
+import { useRecordPages } from './RecordPages'
 import { useChms } from './api'
 import { ChmsRow, CollectionName, usd } from './core'
 import { sortTableRows, type SortDirection, type SortValue } from './table-view'
 export { Button, Field, Notice, StatusBadge, PageHeader, MetricCard, usd }
-export function go(path: string) { const event = new Event('omj:before-route', { cancelable: true }); if (!window.dispatchEvent(event)) return; const index = Number.isSafeInteger(history.state?.omjRouteIndex) ? history.state.omjRouteIndex : 0; history.replaceState({ ...history.state, omjRouteIndex: index, scrollY: window.scrollY }, ''); history.pushState({ omjRouteIndex: index + 1, scrollY: 0 }, '', path); window.dispatchEvent(new Event('omj:route-pushed')) }
+export function go(path: string, beforeCommit?: () => boolean) { const event = new CustomEvent('omj:before-route', { cancelable: true, detail: { path } }); if (!window.dispatchEvent(event) || (beforeCommit && !beforeCommit())) return; const index = Number.isSafeInteger(history.state?.omjRouteIndex) ? history.state.omjRouteIndex : 0; history.replaceState({ ...history.state, omjRouteIndex: index, scrollY: window.scrollY }, ''); history.pushState({ omjRouteIndex: index + 1, scrollY: 0 }, '', path); window.dispatchEvent(new Event('omj:route-pushed')) }
 export function Link({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) { return <a href={href} className={className} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); go(href) } }}>{children}</a> }
 export function Panel({ title, children, action, className = '' }: { title?: string; children: React.ReactNode; action?: React.ReactNode; className?: string }) { return <section className={`chms-panel ${className}`}>{(title || action) && <div className="chms-panel-heading"><h2>{title}</h2>{action}</div>}{children}</section> }
 export function Grid({ children }: { children: React.ReactNode }) { return <div className="chms-grid">{children}</div> }
 export interface Column { key: string; label: string; render?: (row: ChmsRow) => React.ReactNode; sortValue?: (row: ChmsRow) => SortValue; sortable?: boolean }
-export function DataTable({ columns, rows, empty = 'No matching parish records.', onSelect, label = 'Parish records' }: { columns: Column[]; rows: ChmsRow[]; empty?: string; onSelect?: (row: ChmsRow) => void; label?: string }) {
+// A card view and its table can share the same sort, page and full export.
+type TableSort = { key: string; direction: SortDirection } | null
+type TablePage = Pick<ReturnType<typeof useRecordPages>, 'start' | 'size' | 'controls' | 'reset'>
+export function useTableOrder(rows: ChmsRow[], columns: Column[]) {
+  const [sort, setSort] = useState<TableSort>(null)
+  const column = columns.find(item => item.key === sort?.key)
+  const ordered = sort && column ? sortTableRows(rows, row => column.sortValue ? column.sortValue(row) : row[column.key], sort.direction) : rows
+  function cycle(key: string) {
+    setSort(previous => previous?.key !== key ? { key, direction: 'ascending' }
+      : previous.direction === 'ascending' ? { key, direction: 'descending' } : null)
+  }
+  const description = column && sort ? column.label + ', ' + sort.direction : ''
+  return { sort, cycle, ordered, description, reset: () => setSort(null) }
+}
+
+interface TableProps {
+  columns: Column[]
+  rows: ChmsRow[]
+  empty?: string
+  onSelect?: (row: ChmsRow, source: HTMLButtonElement) => void
+  label?: string
+  pageView?: TablePage
+  order?: ReturnType<typeof useTableOrder>
+}
+
+export function DataTable({ columns, rows, empty = 'No matching parish records.', onSelect, label = 'Parish records', pageView, order }: TableProps) {
   const id = useId()
-  const [sort, setSort] = useState<{ key: string; direction: SortDirection } | null>(null)
   const [compact, setCompact] = useState(false)
-  const [pageSize, setPageSize] = useState(0)
-  const [page, setPage] = useState(0)
-  useEffect(() => { setPage(0) }, [rows.length, pageSize, sort])
-  const sortColumn = columns.find(column => column.key === sort?.key)
-  const ordered = sort && sortColumn ? sortTableRows(rows, row => sortColumn.sortValue ? sortColumn.sortValue(row) : row[sortColumn.key], sort.direction) : rows
-  const pages = pageSize ? Math.max(1, Math.ceil(rows.length / pageSize)) : 1
-  const currentPage = Math.min(page, pages - 1)
-  const start = pageSize ? currentPage * pageSize : 0
-  const visible = pageSize ? ordered.slice(start, start + pageSize) : ordered
+  const localOrder = useTableOrder(rows, columns)
+  const { sort, cycle, ordered, description } = order ?? localOrder
+  const long = !pageView && rows.length > 25
+  // A different set of matches can have the same length as its predecessor.
+  const localPage = useRecordPages(label, rows.length, long ? JSON.stringify(rows.map(row => row.id)) : '')
+  const page = pageView ?? (long ? localPage : null)
+  const visible = page ? ordered.slice(page.start, page.start + page.size) : ordered
   return <div className="chms-table-wrap" data-density={compact ? 'compact' : 'comfortable'}>
-    {rows.length > 0 && <div className="chms-table-toolbar"><span>{rows.length.toLocaleString()} {rows.length === 1 ? 'record' : 'records'}{sortColumn && sort ? ` · ${sortColumn.label}, ${sort.direction}` : ''}</span><button type="button" className="chms-table-tool" aria-pressed={compact} onClick={() => setCompact(value => !value)}>Compact rows</button></div>}
+    {rows.length > 0 && <div className="chms-table-toolbar">
+      {page?.controls ?? <span>{rows.length.toLocaleString()} {rows.length === 1 ? 'record' : 'records'}{description && ' · ' + description}</span>}
+      <button type="button" className="chms-table-tool" title="Compact rows" aria-pressed={compact} onClick={() => setCompact(value => !value)}>
+        <svg className="chms-table-density-icon" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M2 4h2m2 0h12M2 8h2m2 0h12M2 12h2m2 0h12M2 16h2m2 0h12"/>
+        </svg>
+        <span>Compact rows</span>
+      </button>
+    </div>}
     <div className="chms-table-scroll" role="region" aria-label={`${label} table`} tabIndex={0}><table className="chms-table" id={id}><caption className="sr-only">{label}. Sortable columns have buttons in their headings.</caption><thead><tr>{columns.map(column => {
       const sortable = column.sortable !== false && (!!column.sortValue || rows.some(row => ['string', 'number', 'boolean'].includes(typeof row[column.key]))) && !['actions', 'action'].includes(column.key)
-      return <th key={column.key} scope="col" aria-sort={sortable ? sort?.key === column.key ? sort.direction : 'none' : undefined}>{sortable ? <button type="button" className="chms-sort-button" onClick={() => setSort(current => current?.key !== column.key ? { key: column.key, direction: 'ascending' } : current.direction === 'ascending' ? { key: column.key, direction: 'descending' } : null)}><span>{column.label}</span><span aria-hidden="true">{sort?.key === column.key ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></button> : column.label}</th>
-    })}</tr></thead><tbody>{visible.map(row => <tr key={row.id}>{columns.map((column, index) => <td key={column.key}>{column.render ? column.render(row) : index === 0 && onSelect ? <button type="button" className="chms-text-button" onClick={() => onSelect(row)}>{String(row[column.key] ?? '—')}</button> : ['status', 'paymentStatus'].includes(column.key) && row[column.key] ? <StatusBadge value={String(row[column.key])} /> : String(row[column.key] ?? '—')}</td>)}</tr>)}</tbody></table></div>
+      return <th key={column.key} scope="col" aria-sort={sortable ? sort?.key === column.key ? sort.direction : 'none' : undefined}>{sortable ? <button type="button" className="chms-sort-button" onClick={() => { page?.reset(); cycle(column.key) }}><span>{column.label}</span><span aria-hidden="true">{sort?.key === column.key ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></button> : column.label}</th>
+    })}</tr></thead><tbody>{visible.map(row => <tr key={row.id}>{columns.map((column, index) => <td key={column.key}>{column.render ? column.render(row) : index === 0 && onSelect ? <button type="button" className="chms-text-button" onClick={event => onSelect(row, event.currentTarget)}>{String(row[column.key] ?? '—')}</button> : ['status', 'paymentStatus'].includes(column.key) && row[column.key] ? <StatusBadge value={String(row[column.key])} /> : String(row[column.key] ?? '—')}</td>)}</tr>)}</tbody></table></div>
     {rows.length === 0 && <div className="chms-empty-state"><strong>{empty}</strong><p>There are no records in this view. Adjust any active filters or use the available action to get started.</p></div>}
-    {rows.length > 25 && <div className="chms-table-footer"><label>Rows per page<select aria-controls={id} value={pageSize} onChange={event => setPageSize(Number(event.target.value))}><option value="0">All {rows.length}</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label><span aria-live="polite">{start + 1}–{Math.min(start + visible.length, rows.length)} of {rows.length}</span>{pageSize > 0 && <div className="chms-table-pagination"><button type="button" className="chms-table-tool" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button><span>{currentPage + 1} / {pages}</span><button type="button" className="chms-table-tool" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next</button></div>}</div>}
+    {long && localPage.footer}
   </div>
 }
 export interface FieldSpec { key: string; label: string; type?: string; kind?: 'text' | 'select' | 'textarea' | 'file'; required?: boolean; options?: { value: string; label: string }[]; defaultValue?: string; help?: string; collection?: CollectionName; accept?: string; min?: number; max?: number; step?: string }

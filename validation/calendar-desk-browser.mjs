@@ -1,0 +1,117 @@
+// Start a private demo instance. The computer and parish intentionally use different clocks.
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const runtime = await mkdtemp(join(tmpdir(), 'journey-agenda-'))
+process.env.OM_CHMS_STORAGE_PATH = join(runtime, 'state.json')
+let server, browser
+try {
+  const port = Number(process.env.OM_AGENDA_TEST_PORT || 5324)
+  server = await createServer({ server: { host: '127.0.0.1', port, strictPort: true, hmr: false } })
+  await server.listen()
+  const executablePath = process.env.CHMS_CHROMIUM_PATH
+  browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' }) })
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
+  page.setDefaultTimeout(10000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const open = route => page.goto('http://127.0.0.1:' + port + route)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await page.addInitScript(() => sessionStorage.setItem('omj-chms-demo-role','secretary'))
+  const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await open('/events')
+  const desk = button('Open check-in')
+  await desk.waitFor()
+  const rect = await desk.boundingBox()
+  assert.ok(rect.y + rect.height <= 530 && rect.y >= 72, 'The current desk should fit in a short phone viewport')
+  assert.equal(await page.getByRole('link',{name:'Wednesday parish gathering',exact:true}).count(), 1)
+  assert.equal(await page.getByRole('progressbar',{name:'Guests checked in'}).getAttribute('max'), '6')
+  await fits()
+  const dialog = page.getByRole('dialog',{name:'Export calendar'})
+  const currentView = dialog.getByRole('radio',{name:/Current view/})
+  const allDates = dialog.getByRole('radio',{name:/All dates/})
+  const includePrivate = dialog.getByLabel(/Include private invitations/)
+  const calendar = dialog.getByRole('button',{name:/Calendar \(\.ics\)/i})
+  const eventList = dialog.getByRole('button',{name:/Event list/})
+  let downloads = 0
+  page.on('download', () => downloads++)
+  async function getFile(control,filename) {
+    const [result] = await Promise.all([page.waitForEvent('download'),control.click()])
+    assert.equal(result.suggestedFilename(),filename)
+    return readFile(await result.path(),'utf8')
+  }
+  await button('Export').click()
+  await dialog.waitFor()
+  assert.equal(await currentView.isChecked(),true)
+  assert.equal(await includePrivate.isChecked(),false)
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  const view = await getFile(calendar,'parish-events-view.ics')
+  assert.match(view,/SUMMARY:Wednesday parish gathering/)
+  assert.match(view,/SUMMARY:Sunday school/)
+  assert.doesNotMatch(view,/PRIVATE|Festival committee|Nativity|Alder001/)
+  assert.equal(view.split('BEGIN:VEVENT').length-1,4)
+  await includePrivate.check()
+  const more = await getFile(calendar,'parish-events-view.ics')
+  assert.match(more,/CLASS:PRIVATE\r\nSUMMARY:Festival committee briefing/)
+  assert.doesNotMatch(more,/Alder001/)
+  await allDates.check()
+  assert.equal(await includePrivate.isChecked(),false)
+  assert.match(await getFile(calendar,'parish-events.ics'),/Nativity Divine Liturgy/)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  assert.ok(await button('Export').evaluate(el => document.activeElement === el))
+  await button('Switch to dark mode').click()
+  await page.setViewportSize({width:390,height:800})
+  await button('Filters').click()
+  const type = page.getByLabel('Event type')
+  await type.selectOption('liturgical')
+  await button('Filters (1)').click()
+  assert.equal(await type.isVisible(),false)
+  assert.equal(await desk.count(),0)
+  await button('Export this view').click()
+  const liturgy = await getFile(eventList,'parish-events.csv')
+  assert.match(liturgy,/Great Vespers/)
+  assert.doesNotMatch(liturgy,/Sunday school|Alder001|Wednesday parish|Nativity|private/)
+  await button('Close export').click()
+  await button('Clear filters').click()
+  const search = page.getByRole('searchbox',{name:'Search events'})
+  await search.fill('no match in this date range')
+  await button('Export').click()
+  assert.ok(await calendar.isDisabled() && await eventList.isDisabled())
+  await button('Close export').click()
+  await fits()
+  await page.setViewportSize({width:1366,height:880})
+  assert.ok(await type.isVisible())
+  await button('Clear filters').click()
+  await button('Month').click()
+  await button('Export').click()
+  await includePrivate.check()
+  // Simulate reclassification of one date during export. Neither a previous
+  // set of invitations nor a now private event may survive the review.
+  await page.route('**/api/chms/state', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.state.collections.events.find(row => row.id === 'e010').visibility = 'private'
+    await route.fulfill({response,json:data})
+  })
+  const previous = downloads
+  await calendar.click()
+  await dialog.getByText(/The calendar changed/).waitFor()
+  assert.equal(downloads,previous)
+  assert.equal(await includePrivate.isChecked(),false)
+  const month = await getFile(calendar,'parish-events-view.ics')
+  assert.doesNotMatch(month,/Wednesday parish|Festival committee|Nativity|PRIVATE/)
+  assert.match(month,/Thanksgiving parish supper/)
+  await button('Close export').click()
+  await fits()
+  assert.deepEqual(errors, [])
+  console.log('PASS Calendar live desk, narrow and wide filters, current and all dates, private opt-in, stale export and focus')
+} finally {
+  await browser?.close()
+  await server?.close()
+  await rm(runtime, {recursive:true,force:true})
+}
