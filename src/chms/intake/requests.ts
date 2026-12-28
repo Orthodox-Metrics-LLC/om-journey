@@ -31,7 +31,7 @@ export function handoffFor(row: ChmsRow) {
 export function nextAction(context: ChmsContext, row: ChmsRow): string {
   if (row.status === 'rejected') return 'Read the decision'
   if (row.status === 'cancelled') return 'View withdrawal'
-  if (row.status === 'completed') return 'View outcome'
+  if (row.status === 'completed') return row.formType === 'office-inquiry' ? 'View reply' : 'View outcome'
   const manager = workflowCanManage(context, row)
   if (row.status === 'approved') {
     if (!manager) return 'Await staff follow-up'
@@ -43,6 +43,7 @@ export function nextAction(context: ChmsContext, row: ChmsRow): string {
     return 'Complete follow-up'
   }
   if (!manager) return 'Await review'
+  if (row.formType === 'office-inquiry') return 'Answer question'
   if (independentReview(context, row)) return 'Route for independent review'
   return row.status === 'in_review' ? 'Record a decision' : 'Review request'
 }

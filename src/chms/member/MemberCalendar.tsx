@@ -4,7 +4,9 @@ import { Button, download, Field, Link, nameOf, Notice, Panel, StatusBadge } fro
 import { type ChmsRow, DEMO_NOW, usd } from '../core'
 import { portalSummary } from '../modules/portal'
 import { currentDuties, dutyLine } from './member-week'
-import { assignmentPath } from '../home/day'
+import { assignmentPath, human } from '../home/day'
+import { scheduledServices } from './request-history'
+import './requests.css'
 import { MemberEvent } from './MemberHome'
 import { RegistrationForm } from '../modules/EventRoster'
 import { matchesSearch, dayText, eventSpan } from '../modules/event-calendar'
@@ -50,6 +52,7 @@ function Registration({ booking, event }: {booking: ChmsRow; event?: ChmsRow}) {
 export default function MemberCalendar() {
   const {state, context} = useChms()
   const summary = portalSummary(state,context)
+  const services = scheduledServices(summary)
   const duties = currentDuties(summary, state.collections.events, state.settings.timezone).filter(({row}) => row.status === 'accepted')
   const [query, search] = useState('')
   const [id, select] = useState('')
@@ -74,11 +77,19 @@ export default function MemberCalendar() {
   return <div className="member-columns">
     <div tabIndex={-1} ref={plans} className="member-plans">
       <Panel title="My plans">
+        {!!services.length && <section className="mr-services" aria-label="Private family services">
+          <h3>Family services</h3>
+          <small>Private to your family here. These dates stay out of calendar downloads.</small>
+          {services.map(row => <Link key={row.id} className="member-duty-link" href={'/my-parish/requests/family/' + encodeURIComponent(row.id)}>
+            <strong>{human(row.type)} <span aria-hidden="true">→</span></strong>
+            <small>{dayText(row.scheduleDate, {dateStyle:'full'})}</small>
+          </Link>)}
+        </section>}
         {duties.map(({row,event}) => <Link key={row.id} className="member-duty-link" href={assignmentPath(row)}>
           <strong>{row.roleLabel} · {event.title}</strong><small>{dutyLine(row,event,state.settings.timezone)}</small>
         </Link>)}
         {active.map(row => <Registration key={row.id} booking={row} event={events.get(row.eventId)}/>)}
-        {!active.length && !duties.length && <p>Your confirmed duties and family bookings will appear here.</p>}
+        {!active.length && !duties.length && !services.length && <p>Your confirmed duties and family bookings will appear here.</p>}
         <PersonalCalendarDownload/>
         {previous.length > 0 && <details><summary>Past and cancelled bookings ({previous.length})</summary>
           {previous.map(row => <Registration key={row.id} booking={row} event={events.get(row.eventId)}/>)}</details>}

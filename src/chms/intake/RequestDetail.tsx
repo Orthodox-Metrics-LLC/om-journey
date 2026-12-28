@@ -68,6 +68,8 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const requester = ownRequest(context, record)
   const staff = manager || workflowStaffAccess(context, record.formType)
   const family = record.formType === 'new-member'
+  const inquiry = record.formType === 'office-inquiry'
+  const defaultDecision = inquiry ? 'answer' : 'approve'
   const approved = record.status === 'approved'
   const review = open(record)
   const independent = independentReview(context, record)
@@ -76,7 +78,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   const assign = manager && !['ministry_leader','maintenance'].includes(context.role)
   const matches = approved ? relatedRecords(state, context, record) : []
   const [assignment, setAssignment] = useState(record.assigneeRole)
-  const [decision, setDecision] = useState('approve')
+  const [decision, setDecision] = useState<string>(defaultDecision)
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState({ requester: '', staff: '' })
   const [visibility, setVisibility] = useState<'requester' | 'staff'>(manager ? 'staff' : 'requester')
@@ -96,7 +98,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
   }
   const hasNote = !!(notes.staff || notes.requester)
   const changedAssignment = assignment !== record.assigneeRole
-  const dirty = !terminal(record) && (hasNote || !!(reason || withdrawal || completion || related) || changedAssignment || decision !== 'approve')
+  const dirty = !terminal(record) && (hasNote || !!(reason || withdrawal || completion || related) || changedAssignment || decision !== defaultDecision)
   const { busy, error, save } = useIntake(dirty)
   const [initialStatus] = useState(record.status)
   useEffect(() => { if (record.status !== initialStatus) heading.current?.focus() }, [record.status, initialStatus])
@@ -105,11 +107,11 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
     return !present || window.confirm('This will discard other unsaved changes on this request. Continue?')
   }
   async function decide() {
-    if (!otherDraft(changedAssignment || !!withdrawal || (decision === 'reject' && hasNote))) return
+    if (!otherDraft(changedAssignment || !!withdrawal || (decision !== 'approve' && hasNote))) return
     if (await save('workflows.review', { id, decision, reason })) {
       setAssignment(record.assigneeRole)
       setReason('')
-      setDecision('approve')
+      setDecision(defaultDecision)
       setWithdrawal('')
     }
   }
@@ -142,7 +144,8 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
           ? <button type="button" className="iq-jump" onClick={jumpToStep}>{nextAction(context,record)} <span aria-hidden="true">↓</span></button>
           : <strong>{nextAction(context,record)}</strong>}</div>
       </div>
-      {record.reviewDecision && <div className="iq-result"><strong>{record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
+      {requester && <div className="iq-linked"><Link href="/my-parish/requests">My parish requests →</Link></div>}
+      {record.reviewDecision && <div className="iq-result"><strong>{record.reviewDecision === 'answer' ? 'Parish office reply' : record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
         <p>{record.reviewReason}</p></div>}
       {record.relatedRecordId && <div className="iq-row iq-linked">
         <span>Linked record · <strong>{record.relatedRecordId}</strong></span>
@@ -167,7 +170,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
         </Panel>}
       </div>
       <div className="iq-action-column iq-target" ref={actions} tabIndex={-1}>
-        {manager && review && <Panel title="Review outcome">
+        {manager && review && <Panel title={inquiry ? 'Answer the question' : 'Review outcome'}>
           {independent ? <p>Another authorized staff member must review this sensitive request. Assign it to a different reviewer.</p> :
           <form onSubmit={event => { event.preventDefault(); void decide() }}>
             <fieldset disabled={busy}>
@@ -176,14 +179,18 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
                 <Button tone="secondary" onClick={() => void save('workflows.startReview', { id })}>Start review</Button>
               </div>}
               <Field label="Intake decision" kind="select" value={decision} required onChange={event => setDecision(event.target.value)}
-                options={[{ value:'approve', label:'Approve intake review' }, { value:'reject', label:'Reject request' }]}/>
-              <Field label="Reason visible to requester" kind="textarea" rows={3} required maxLength={2000} value={reason}
-                onChange={event => setReason(event.target.value)} help={decision === 'approve' ? 'Explain the next step. Any registration, payment or clergy approval happens separately.' : 'Rejection closes this request. Explain the decision to the requester.'}/>
-              <Button tone={decision === 'reject' ? 'danger' : 'primary'} type="submit" busy={busy}>Record review decision</Button>
+                options={[...(inquiry ? [{value:'answer',label:'Reply and close'}] : []),
+                  { value:'approve', label:inquiry ? 'Keep open for follow-up' : 'Approve intake review' }, { value:'reject', label:'Reject request' }]}/>
+              <Field label={decision === 'answer' ? 'Reply visible to requester' : 'Reason visible to requester'} kind="textarea" rows={3} required maxLength={2000} value={reason}
+                onChange={event => setReason(event.target.value)}
+                help={decision === 'answer' ? 'Your reply closes this question and appears in My Parish. No live message is sent.' :
+                  decision === 'reject' ? 'Rejection closes this request. Explain the decision to the requester.' :
+                  inquiry ? 'Let the requester know what happens next.' : 'Explain the next step. Any registration, payment or clergy approval happens separately.'}/>
+              <Button tone={decision === 'reject' ? 'danger' : 'primary'} type="submit" busy={busy}>{decision === 'answer' ? 'Reply and close' : 'Record review decision'}</Button>
             </fieldset>
           </form>}
         </Panel>}
-        {!manager && review && <Panel title="Awaiting review"><p>The parish will review the submitted answers. Follow the timeline for updates{requester ? ' or add a note below.' : '.'}</p></Panel>}
+        {!manager && review && <Panel title={inquiry ? 'Waiting for the parish office' : 'Awaiting review'}><p>{inquiry ? 'Your question is with the parish office.' : 'The parish will review the submitted answers.'} Follow the timeline for updates{requester ? ' or add a note below.' : '.'}</p></Panel>}
         {approved && family && <Panel title="Welcome the household">
           {manager && access ? <><p>Check the family profile, add any relatives and choose a first follow-up.</p>
             <Link href={handoff.href} className="iq-primary">Review this household →</Link></> :
@@ -194,7 +201,7 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
           {!created && !!matches.length && <p className="iq-success">{matches.length === 1 ? 'One matching record is available.' : matches.length + ' matching records are available.'} Check the record before linking it below.</p>}
           {manager && access && ready && !matches.length && !related &&
             <Button busy={busy} onClick={() => void createRelated()}>{record.formType === 'volunteer' ? 'Create ministry application from this intake' : 'Register the requested family through Events'}</Button>}
-          {access && <p><Link href={handoff.href}>{handoff.label} →</Link></p>}
+          {access && !inquiry && <p><Link href={handoff.href}>{handoff.label} →</Link></p>}
           {manager && !access && <p>Coordinate this action with the responsible staff. You can close the intake once follow-up is documented.</p>}
           {created && <p role="status" className="iq-success">Created {created}. Add completion notes to finish the intake.</p>}
           {manager && <form onSubmit={event => {
@@ -215,12 +222,12 @@ export default function RequestDetail({ record }: { record: ChmsRow }) {
         {!terminal(record) && (manager || requester) && <Panel title="Notes and follow-up">
           <form onSubmit={event => { event.preventDefault(); void addNote() }}>
             <fieldset disabled={busy}>
-              <Field label="Note visibility" kind="select" required value={visibility} onChange={event => setVisibility(event.target.value as 'staff' | 'requester')}
-                options={[...(manager ? [{ value:'staff', label:'Private — authorized staff only' }] : []), { value:'requester', label:'Visible to requester and authorized staff' }]}/>
+              {manager && <Field label="Note visibility" kind="select" required value={visibility} onChange={event => setVisibility(event.target.value as 'staff' | 'requester')}
+                options={[{ value:'staff', label:'Private — authorized staff only' }, { value:'requester', label:'Visible to requester and authorized staff' }]}/>}
               <Field label="Follow-up note" kind="textarea" rows={3} required maxLength={2000} value={notes[visibility]}
-                onChange={event => setNotes({ ...notes, [visibility]: event.target.value })} help={visibility === 'staff' ? 'Only authorized staff can see this note.' : 'The requester and authorized staff can see this note.'}/>
+                onChange={event => setNotes({ ...notes, [visibility]: event.target.value })} help={!manager ? 'You and authorized parish staff can see this note.' : visibility === 'staff' ? 'Only authorized staff can see this note.' : 'The requester and authorized staff can see this note.'}/>
               {!!notes[visibility === 'staff' ? 'requester' : 'staff'] && <p className="iq-other">A separate {visibility === 'staff' ? 'requester' : 'private staff'} draft is waiting. Switch visibility to return to it.</p>}
-              <Button type="submit" tone="secondary" busy={busy}>Add persistent note</Button>
+              <Button type="submit" tone="secondary" busy={busy}>{manager ? 'Add persistent note' : 'Add a note'}</Button>
             </fieldset>
           </form>
         </Panel>}

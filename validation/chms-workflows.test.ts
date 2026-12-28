@@ -27,6 +27,7 @@ const support: DomainModule = {
 const modules = [support, workflowsModule]
 const member = demoContext('parishioner'), administrator = demoContext('administrator'), secretary = demoContext('secretary'), priest = demoContext('priest'), treasurer = demoContext('treasurer'), leader = demoContext('ministry_leader'), maintenance = demoContext('maintenance')
 const answers: Record<typeof WORKFLOW_TYPES[number], Record<string, any>> = {
+  'office-inquiry': { question: 'Is there a coffee hour after Divine Liturgy?' },
   'new-member': { firstName: 'Fictional', lastName: 'Family', email: 'family@example.invalid', address: 'A fictional address', birthDate: '1980-01-01', consent: true, notes: 'Contact me' },
   visitor: { firstName: 'Fictional', lastName: 'Visitor', email: 'visitor@example.invalid', visitDate: '2026-11-08', interest: 'Visiting' },
   stewardship: { amount: '187.50', frequency: 'Annual', fundId: 'f001', startDate: '2026-11-04' },
@@ -46,18 +47,19 @@ function fixture() {
 }
 function denied(run: () => any, status?: number) { assert.throws(run, error => error instanceof ChmsError && (status === undefined || error.status === status)) }
 
-test('seeds exactly eleven real schemas and owns only forms, submissions and workflowRuns', () => {
+test('seeds the eleven parish forms and a dedicated office question and owns only forms, submissions and workflowRuns', () => {
   const seeded = workflowsModule.seed()
   assert.deepEqual(Object.keys(seeded).sort(), ['forms', 'submissions', 'workflowRuns'])
   assert.deepEqual(seeded.forms!.map(row => row.type), [...WORKFLOW_TYPES])
-  assert.ok(seeded.forms!.every(row => row.fields.length >= 4 && row.status === 'published' && row.version === 1))
+  assert.equal(seeded.forms!.length, 12)
+  assert.ok(seeded.forms!.every(row => row.fields.length >= (row.type === 'office-inquiry' ? 1 : 4) && row.status === 'published' && row.version === 1))
   assert.equal(seeded.submissions!.length, seeded.workflowRuns!.length)
 })
-test('all eleven forms submit typed answers, stable person references and persistent workflow histories', () => {
+test('all built-in forms submit typed answers, stable person references and persistent workflow histories', () => {
   const f = fixture(), before = f.state.collections.submissions.length
   for (const type of WORKFLOW_TYPES) { const record = f.submit(type); assert.equal(record.requesterPersonId, member.personId); assert.equal(record.personId, member.personId); assert.equal(record.status, 'submitted'); const run = f.state.collections.workflowRuns.find(row => row.id === record.workflowRunId)!; assert.equal(run.submissionId, record.id); assert.equal(run.history[0].event, 'submitted'); assert.ok(run.notifications.some((entry: any) => entry.recipientPersonId === 'p009')); if (['stewardship', 'reimbursement'].includes(type)) assert.equal(record.data.amount, 18750) }
-  assert.equal(f.state.collections.submissions.length, before + 11)
-  assert.equal(f.state.audit.length, 11)
+  assert.equal(f.state.collections.submissions.length, before + WORKFLOW_TYPES.length)
+  assert.equal(f.state.audit.length, WORKFLOW_TYPES.length)
 })
 test('requester cannot be supplied by a client and another family cannot be impersonated', () => {
   const f = fixture(), before = JSON.stringify(f.state)

@@ -496,6 +496,7 @@ test('portal summary is computed from the combined authorized graph without a sh
 })
 
 const formAnswers: Record<string, Record<string, any>> = {
+  'office-inquiry': { question: 'Is there a coffee hour after Divine Liturgy?' },
   'new-member': { firstName: 'Peter', lastName: 'Iris009', email: 'connected@example.invalid', address: 'Fictional local address', consent: true },
   visitor: { firstName: 'Peter', lastName: 'Iris009', email: 'connected@example.invalid', visitDate: '2026-11-08', interest: 'Visiting' },
   stewardship: { amount: '50.01', frequency: 'Monthly', fundId: 'f001', startDate: DEMO_DATE },

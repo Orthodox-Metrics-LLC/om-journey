@@ -1,12 +1,14 @@
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, updateRow, usd } from '../core'
 import type { ChmsContext, ChmsRole, ChmsRow, ChmsState, CollectionName, Collections, DomainModule } from '../core'
 
-export const WORKFLOW_TYPES = ['new-member', 'visitor', 'stewardship', 'volunteer', 'baptism-wedding', 'memorial', 'sunday-school', 'facility-rental', 'maintenance', 'reimbursement', 'event-registration'] as const
+export const WORKFLOW_TYPES = ['new-member', 'visitor', 'stewardship', 'volunteer', 'baptism-wedding', 'memorial', 'sunday-school', 'facility-rental', 'maintenance', 'reimbursement', 'event-registration', 'office-inquiry'] as const
+export const OFFICE_INQUIRY_ID = 'form-office-inquiry'
 export type WorkflowType = typeof WORKFLOW_TYPES[number]
 export type WorkflowFieldType = 'text' | 'textarea' | 'email' | 'date' | 'select' | 'integer' | 'money' | 'reference' | 'facility' | 'asset' | 'boolean'
 export interface WorkflowField { key: string; label: string; type: WorkflowFieldType; required: boolean; help?: string; options?: string[]; collection?: CollectionName; maxLength?: number; min?: number; max?: number }
 export interface WorkflowHandoff { label: string; href: string; capability: string; collection?: CollectionName; authority: string }
 export const WORKFLOW_HANDOFFS: Record<WorkflowType, WorkflowHandoff> = {
+  'office-inquiry': { label: 'Return to request queue', href: '/forms', capability: 'forms.manage', authority: 'Use completion notes to share your final reply with the requester.' },
   'new-member': { label: 'Review this household', href: '/people/welcome', capability: 'people.manage', collection: 'people', authority: 'People staff must register or reconcile the family; this form never creates an authentication account.' },
   visitor: { label: 'Open visitor directory intake', href: '/people', capability: 'people.manage', collection: 'people', authority: 'People staff must create or reconcile the visitor profile.' },
   stewardship: { label: 'Open stewardship services', href: '/stewardship', capability: 'giving.manage', collection: 'pledges', authority: 'Giving staff must record a pledge or contribution explicitly; form review does not post money.' },
@@ -31,8 +33,8 @@ function scope(state: ChmsState, context: ChmsContext, capability = 'portal.self
 function family(state: ChmsState, context: ChmsContext, person: ChmsRow) { const actor = findRow(state, 'people', context.personId, context); if (actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403); assertOwn(context, person.id, person.householdId); reference(state, 'households', person.householdId, context) }
 function sensitivity(type: WorkflowType): 'standard' | 'finance' | 'clergy' { return ['stewardship', 'reimbursement'].includes(type) ? 'finance' : ['baptism-wedding', 'memorial'].includes(type) ? 'clergy' : 'standard' }
 function typeOf(form: ChmsRow): WorkflowType { if (!WORKFLOW_TYPES.includes(form.type)) fail('This form has an unsupported workflow type.'); return form.type }
-export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { if (type === 'new-member') return can(context, 'forms.read') && can(context, 'people.manage'); const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
-export function workflowAssigneeRoles(type: WorkflowType): ChmsRole[] { if (type === 'new-member') return ['administrator', 'secretary', 'priest']; const kind = sensitivity(type); if (kind === 'clergy') return ['administrator', 'priest']; if (kind === 'finance') return ['administrator', 'priest', 'treasurer']; return ['administrator', 'secretary', 'operations', 'priest', ...(['volunteer', 'sunday-school'].includes(type) ? ['ministry_leader' as const] : []), ...(type === 'maintenance' ? ['maintenance' as const] : [])] }
+export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { if (type === 'new-member' || type === 'office-inquiry') return can(context, 'forms.read') && can(context, 'people.manage'); const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
+export function workflowAssigneeRoles(type: WorkflowType): ChmsRole[] { if (type === 'new-member' || type === 'office-inquiry') return ['administrator', 'secretary', 'priest']; const kind = sensitivity(type); if (kind === 'clergy') return ['administrator', 'priest']; if (kind === 'finance') return ['administrator', 'priest', 'treasurer']; return ['administrator', 'secretary', 'operations', 'priest', ...(['volunteer', 'sunday-school'].includes(type) ? ['ministry_leader' as const] : []), ...(type === 'maintenance' ? ['maintenance' as const] : [])] }
 function assignmentAccess(context: ChmsContext, record: ChmsRow): boolean { return record.assigneeRole === context.role && (context.role === 'ministry_leader' && ['volunteer', 'sunday-school'].includes(record.formType) && can(context, 'ministries.manage') && record.data?.ministryId === context.ministryId || context.role === 'maintenance' && record.formType === 'maintenance' && can(context, 'operations.assigned')) }
 export function workflowCanManage(context: ChmsContext, record: ChmsRow): boolean { if (sensitivity(record.formType) === 'finance') return workflowStaffAccess(context, record.formType) && (can(context, 'finance.manage') || can(context, 'finance.approve')); if (sensitivity(record.formType) === 'clergy') return workflowStaffAccess(context, record.formType) && can(context, 'worship.clergy'); return workflowStaffAccess(context, record.formType) && can(context, 'forms.manage') || assignmentAccess(context, record) }
 function canAssign(context: ChmsContext, record: ChmsRow) { return workflowCanManage(context, record) && !assignmentAccess(context, record) }
@@ -104,9 +106,29 @@ const builtins: { type: WorkflowType; title: string; description: string; fields
   { type: 'maintenance', title: 'Maintenance request', description: 'Report an issue against the synchronized existing operations catalog.', assigneeRole: 'operations', fields: [f('facilityId', 'Existing parish facility', 'facility'), f('assetId', 'Existing equipment (optional)', 'asset', false), f('urgency', 'Urgency', 'select', true, { options: ['Routine', 'Soon', 'Urgent'] }), f('issue', 'Issue and location', 'textarea')] },
   { type: 'reimbursement', title: 'Reimbursement request', description: 'Submit expense evidence for finance intake. No approval or payment is posted.', assigneeRole: 'treasurer', fields: [f('amount', 'Requested amount (USD)', 'money', true, { min: 1 }), f('expenseDate', 'Expense date', 'date'), f('category', 'Expense category', 'select', true, { options: ['Supplies', 'Travel', 'Hospitality', 'Other'] }), f('purpose', 'Business purpose', 'textarea'), f('receiptReference', 'Receipt / evidence reference', 'text', true, { help: 'Provide the existing document reference; file uploads are not part of this intake.' })] },
   { type: 'event-registration', title: 'Event registration request', description: 'Request individual or family registration; events services enforce capacity.', assigneeRole: 'secretary', fields: [f('eventId', 'Parish event', 'reference', true, { collection: 'events' }), f('attendees', 'People attending', 'integer', true, { min: 1, max: 20 }), f('accessibility', 'Access needs', 'textarea', false), f('consent', 'I consent to registration follow-up', 'boolean')] },
+  { type: 'office-inquiry', title: 'Parish office question', description: 'Ask the parish office a question. You can read the reply in My Parish.', assigneeRole: 'secretary',
+    fields: [f('question', 'Your question', 'textarea', true, { maxLength: 1500, help: 'Use fictional details only. Leave out confidential pastoral, medical and financial information.' })] },
 ]
+function builtinForm(definition: typeof builtins[number]) {
+  return makeRow(`form-${definition.type}`, { ...definition, status: 'published', isPublic: true, version: 1, sensitivity: sensitivity(definition.type), fields: validateWorkflowFields(definition.fields) })
+}
+// Existing demo stores predate this form. Project it without changing the saved
+// state, then persist it atomically with its first successful edit or submission.
+// An archived, unpublished or customized version always takes precedence.
+function missingOfficeForm(state: ChmsState) {
+  if (!state.settings.demo || state.collections.forms.some(row => row.id === OFFICE_INQUIRY_ID)) return
+  const form = builtinForm(builtins.find(item => item.type === 'office-inquiry')!)
+  if (form.tenantId === state.tenantId) return form
+}
+function writableForm(state: ChmsState, context: ChmsContext, id: unknown) {
+  if (id === OFFICE_INQUIRY_ID) {
+    const missing = missingOfficeForm(state)
+    if (missing) state.collections.forms.push(missing)
+  }
+  return reference(state, 'forms', id, context)!
+}
 function seed(): Partial<Collections> {
-  const forms = builtins.map(definition => makeRow(`form-${definition.type}`, { ...definition, status: 'published', isPublic: true, version: 1, sensitivity: sensitivity(definition.type), fields: validateWorkflowFields(definition.fields) }))
+  const forms = builtins.map(builtinForm)
   const submissions: ChmsRow[] = [], workflowRuns: ChmsRow[] = []
   const examples: { type: WorkflowType; data: Record<string, any> }[] = [
     { type: 'new-member', data: { firstName: 'Peter', lastName: 'Iris009', email: 'fictional.person9@example.invalid', address: '109 Fictional Parish Lane, Demo City', consent: true, notes: 'Please review our family registration.' } },
@@ -134,7 +156,10 @@ function project(state: ChmsState, context: ChmsContext): Partial<Collections> {
   const actor = rows(state, 'people', context).find(row => row.id === context.personId)
   if (context.tenantId !== state.tenantId || !can(context, 'portal.self') || !actor || actor.householdId !== context.householdId) return { forms: [], submissions: [], workflowRuns: [] }
   if (context.role === 'ministry_leader' && !rows(state, 'ministries', context).some(row => row.id === context.ministryId && row.leaderPersonId === context.personId && row.status === 'active')) return { forms: [], submissions: [], workflowRuns: [] }
-  const forms = rows(state, 'forms', context).filter(row => WORKFLOW_TYPES.includes(row.type) && (row.status === 'published' && row.isPublic === true || workflowStaffAccess(context, row.type) && can(context, 'forms.manage'))).map(row => ({ ...pick(row, ['type', 'title', 'description', 'status', 'isPublic', 'version', 'sensitivity', 'assigneeRole']), fields: projectedFields(row.fields) }))
+  const definitions = rows(state, 'forms', context)
+  const missing = missingOfficeForm(state)
+  if (missing) definitions.push(missing)
+  const forms = definitions.filter(row => WORKFLOW_TYPES.includes(row.type) && (row.status === 'published' && row.isPublic === true || workflowStaffAccess(context, row.type) && can(context, 'forms.manage'))).map(row => ({ ...pick(row, ['type', 'title', 'description', 'status', 'isPublic', 'version', 'sensitivity', 'assigneeRole']), fields: projectedFields(row.fields) }))
   const submissions = rows(state, 'submissions', context).filter(row => WORKFLOW_TYPES.includes(row.formType) && (workflowStaffAccess(context, row.formType) || assignmentAccess(context, row) || ownProjection(state, context, row))).map(row => projectSubmission(row, workflowStaffAccess(context, row.formType) || assignmentAccess(context, row)))
   const visible = new Map(submissions.map(row => [row.id, row]))
   const workflowRuns = rows(state, 'workflowRuns', context).filter(row => { const record = visible.get(row.submissionId); return record?.workflowRunId === row.id && record.formId === row.formId && record.personId === row.personId && record.householdId === row.householdId && record.requesterPersonId === row.requesterPersonId }).map(row => { const record = visible.get(row.submissionId)!, staff = workflowStaffAccess(context, record.formType) || assignmentAccess(context, record); const result = pick(row, ['submissionId', 'formId', 'personId', 'householdId', 'requesterPersonId', 'status', 'assigneeRole']); result.history = (row.history ?? []).filter((entry: any) => staff || entry.visibility === 'requester').map((entry: any) => ({ sequence: entry.sequence, at: entry.at, event: entry.event, from: entry.from, to: entry.to, notes: entry.notes, visibility: entry.visibility, ...(staff ? { actorId: entry.actorId, actorRole: entry.actorRole } : {}) })); result.notifications = (row.notifications ?? []).filter((entry: any) => entry.recipientPersonId === context.personId || staff && entry.recipientRole === context.role).map((entry: any) => ({ id: entry.id, at: entry.at, event: entry.event, message: entry.message, read: (entry.readByActorIds ?? []).includes(context.actorId) })); return result })
@@ -146,7 +171,7 @@ export const workflowsModule: DomainModule = {
   id: 'workflows', collections: ['forms', 'submissions', 'workflowRuns'], seed, project,
   commands: {
     'workflows.submit': { capability: 'portal.self', run(state, context, payload) {
-      scope(state, context); keys(payload, ['formId', 'personId', 'data']); const form = reference(state, 'forms', payload.formId, context)!; const type = typeOf(form)
+      scope(state, context); keys(payload, ['formId', 'personId', 'data']); const form = writableForm(state, context, payload.formId); const type = typeOf(form)
       if (form.status !== 'published' || form.isPublic !== true && !workflowStaffAccess(context, type)) fail('This form is not published for your role.', 403)
       const person = reference(state, 'people', payload.personId, context)!; family(state, context, person)
       if (person.householdId !== context.householdId && !workflowStaffAccess(context, type)) fail('You cannot submit a private request for another family.', 403)
@@ -155,7 +180,7 @@ export const workflowsModule: DomainModule = {
       const record = addRow(state, 'submissions', { formId: form.id, formVersion: form.version, formTitle: form.title, formType: type, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: form.assigneeRole, data, schemaSnapshot: validateWorkflowFields(form.fields), workflowRunId: '', reviewDecision: '', reviewReason: '', relatedRecordId: '', relatedCollection: '', completedAt: '' }, 'sub')
       const run = addRow(state, 'workflowRuns', { submissionId: record.id, formId: form.id, personId: person.id, householdId: person.householdId, requesterPersonId: context.personId, requesterActorId: context.actorId, status: 'submitted', assigneeRole: form.assigneeRole, history: [], notifications: [] }, 'run'); record.workflowRunId = run.id
       history(state, context, record, 'submitted', '', 'Request submitted for staff review.')
-      return { message: 'Request submitted. No domain approval, payment or live message was performed.', record: projectSubmission(record, workflowStaffAccess(context, type)), ids: [record.id, run.id] }
+      return { message: type === 'office-inquiry' ? 'Your question is saved. Look for the reply in My Parish under Requests.' : 'Request submitted. No domain approval, payment or live message was performed.', record: projectSubmission(record, workflowStaffAccess(context, type)), ids: [record.id, run.id] }
     } },
     'workflows.assign': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context); keys(payload, ['id', 'assigneeRole']); const record = submission(state, context, payload.id); if (!canAssign(context, record)) fail('Only authorized workflow staff may assign this request.', 403)
@@ -168,6 +193,12 @@ export const workflowsModule: DomainModule = {
     'workflows.review': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context); keys(payload, ['id', 'decision', 'reason']); const record = submission(state, context, payload.id); requireManager(context, record)
       if (!['submitted', 'assigned', 'in_review'].includes(record.status)) fail('This request has already been reviewed or closed.', 409)
+      if (record.formType === 'office-inquiry' && payload.decision === 'answer') {
+        const answer = text(payload.reason, 'Office reply', true, 2000)
+        updateRow(state, 'submissions', record.id, { reviewDecision: 'answer', reviewReason: answer, completedAt: DEMO_NOW }, context)
+        transition(state, context, record, 'completed', 'completed', answer)
+        return { message: 'Reply saved in My Parish. This question is now closed.', ids: [record.id, record.workflowRunId] }
+      }
       if (!['approve', 'reject'].includes(payload.decision)) fail('Choose approve or reject.'); const reason = text(payload.reason, 'Review reason', true, 2000)
       if (sensitivity(record.formType) !== 'standard' && (record.requesterPersonId === context.personId || record.personId === context.personId)) fail('A different authorized staff member must review your sensitive request.', 403)
       updateRow(state, 'submissions', record.id, { reviewDecision: payload.decision, reviewReason: reason }, context); transition(state, context, record, payload.decision === 'approve' ? 'approved' : 'rejected', payload.decision === 'approve' ? 'review_approved' : 'review_rejected', reason)
@@ -189,15 +220,19 @@ export const workflowsModule: DomainModule = {
       scope(state, context, 'forms.manage'); keys(payload, ['id', 'type', 'title', 'description', 'fields', 'isPublic', 'assigneeRole']); if (!WORKFLOW_TYPES.includes(payload.type)) fail('Choose a supported workflow type.'); const type = payload.type as WorkflowType
       if (!workflowStaffAccess(context, type)) fail('You cannot design sensitive forms outside your domain authority.', 403)
       const title = text(payload.title, 'Form title', true, 150), description = text(payload.description, 'Description', true, 700), fields = validateWorkflowFields(payload.fields); if (typeof payload.isPublic !== 'boolean') fail('Public access must be true or false.'); const role = text(payload.assigneeRole, 'Default assignee', true) as ChmsRole; if (!workflowAssigneeRoles(type).includes(role)) fail('Choose an authorized default assignee.')
+      if (payload.id === OFFICE_INQUIRY_ID && !fields.some(field => field.key === 'question' && field.type === 'textarea' && field.required)) {
+        fail('The office contact form needs a required long answer with the field key “question”.')
+      }
       const values = { type, title, description, fields, isPublic: payload.isPublic, assigneeRole: role, sensitivity: sensitivity(type) }
-      if (payload.id) { const form = reference(state, 'forms', payload.id, context)!; if (typeOf(form) !== type) fail('A form type is immutable; create a new form instead.'); if (!workflowStaffAccess(context, form.type)) fail('This form is outside your authority.', 403); updateRow(state, 'forms', form.id, { ...values, version: form.version + 1 }, context); return { message: 'Form version saved. Existing submission schemas remain unchanged.', ids: [form.id] } }
+      if (payload.id) { const form = writableForm(state, context, payload.id); if (typeOf(form) !== type) fail('A form type is immutable; create a new form instead.'); if (!workflowStaffAccess(context, form.type)) fail('This form is outside your authority.', 403); updateRow(state, 'forms', form.id, { ...values, version: form.version + 1 }, context); return { message: 'Form version saved. Existing submission schemas remain unchanged.', ids: [form.id] } }
       const form = addRow(state, 'forms', { ...values, version: 1, status: 'draft' }, 'form'); return { message: 'Reusable form saved as a draft. Publish it to accept requests.', record: pick(form, ['type', 'title', 'description', 'status', 'isPublic', 'version', 'sensitivity', 'fields', 'assigneeRole']), ids: [form.id] }
     } },
-    'workflows.setFormStatus': { capability: 'forms.manage', run(state, context, payload) { scope(state, context, 'forms.manage'); keys(payload, ['id', 'status']); const form = reference(state, 'forms', payload.id, context)!; if (!workflowStaffAccess(context, typeOf(form))) fail('This form is outside your authority.', 403); if (!['draft', 'published', 'archived'].includes(payload.status)) fail('Choose draft, published or archived.'); if (form.status === payload.status) fail('This form already has that status.', 409); validateWorkflowFields(form.fields); updateRow(state, 'forms', form.id, { status: payload.status }, context); return { message: `Form ${payload.status}. Existing requests are retained.`, ids: [form.id] } } },
+    'workflows.setFormStatus': { capability: 'forms.manage', run(state, context, payload) { scope(state, context, 'forms.manage'); keys(payload, ['id', 'status']); const form = writableForm(state, context, payload.id); if (!workflowStaffAccess(context, typeOf(form))) fail('This form is outside your authority.', 403); if (!['draft', 'published', 'archived'].includes(payload.status)) fail('Choose draft, published or archived.'); if (form.status === payload.status) fail('This form already has that status.', 409); validateWorkflowFields(form.fields); updateRow(state, 'forms', form.id, { status: payload.status }, context); return { message: `Form ${payload.status}. Existing requests are retained.`, ids: [form.id] } } },
   },
 }
 function validateRelated(state: ChmsState, context: ChmsContext, record: ChmsRow, id: string) {
   const handoff = WORKFLOW_HANDOFFS[record.formType as WorkflowType]
+  if (record.formType === 'office-inquiry') fail('Office questions are answered directly and cannot link another record.')
   if (!handoff.collection) fail('This form links to the separate operations repository; put the existing task identifier in completion notes.')
   requireCapability(context, handoff.capability)
   const related = reference(state, handoff.collection, id, context)!

@@ -2,7 +2,7 @@
 
 Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
 
-## Plan for Sunday
+## On the home screen
 
 On Parish home, the Sunday summary separates pending replies, shifts that need cover, dates to review and questions awaiting a family reply. Select a single open shift or service to go straight to the relevant person or request. Only ministry managers see team counts. The ministry leader sees their own group. Choose **Prepare for Sunday** for the full schedule and print options.
 
@@ -24,7 +24,7 @@ The parishioner role opens the personal home page. Try responding to the choir i
 
 - **Serve** lets a volunteer apply to another ministry or update their existing availability.
 - **Family** shows the people in the verified household. Review a change before requesting an office correction, or adjust contact and directory preferences.
-- **Requests** separates service requests, inquiries and published forms. A submitted request stays visible through review.
+- **Requests** separates service requests, inquiries and published forms. Use **Contact the parish** to ask the office a question. An office user can reply and close it in one step. Open its dated entry under Requests for the answer. A confirmed household service can appear privately in My plans. Calendar downloads and printed plans omit private requests.
 - **Giving** keeps individual gifts and statements off the home page. Try filtering a year or fund, reviewing a statement, or recording a simulated gift. No real payment is possible.
 - **Inbox** collects personal messages and announcements. The home page omits direct message text.
 
