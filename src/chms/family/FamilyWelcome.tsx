@@ -1,0 +1,257 @@
+import { useEffect, useRef, useState } from 'react'
+import { requestId, useChms } from '../api'
+import { can, DEMO_DATE, type ChmsRow } from '../core'
+import { Button, Field, go, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
+import { daysAfter, familySearch, possibleMatches, WELCOME_TASKS, type WelcomePlan } from './welcome'
+import { displayDay, PlanFields } from './FollowUps'
+import './family.css'
+
+const statuses = ['Visitor', 'Catechumen', 'Active'].map(label => ({ label, value: label.toLowerCase() }))
+const relations = { spouse: 'Spouse', child: 'Child', extended_family: 'Relative' }
+const newPerson = () => ({ firstName: '', lastName: '', email: '', phone: '', birthDate: '', ecclesiasticalName: '', baptismalName: '', status: 'visitor' })
+type Person = ReturnType<typeof newPerson>
+type Member = Person & { key: string; kind: keyof typeof relations }
+const fullName = (entry: Person) => [entry.firstName, entry.lastName].join(' ').trim()
+const canWelcome = (person: ChmsRow) => statuses.some(option => option.value === person.status)
+
+export function Monogram({ firstName, lastName, photo }: { firstName: string; lastName: string; photo?: string }) {
+  if (photo) return <img aria-hidden="true" alt="" src={photo} className="family-monogram" />
+  const initials = ((firstName?.trim()[0] ?? '') + (lastName?.trim()[0] ?? '')).toLocaleUpperCase()
+  return <span aria-hidden="true" className="family-monogram" data-shade={(initials.charCodeAt(0) || 0) % 4}>{initials || '·'}</span>
+}
+
+function PersonFields({ entry, update, primary = false }: { entry: Person; update: (changes: Partial<Person>) => void; primary?: boolean }) {
+  const fields = (key: keyof Person, label: string, type = 'text', required = false) => <Field
+    label={label} type={type} required={required} value={entry[key]} max={type === 'date' ? DEMO_DATE : undefined}
+    onChange={event => update({ [key]: event.target.value })} />
+  const contact = <>{fields('email', 'Email', 'email')}{fields('phone', 'Phone', 'tel')}</>
+  return <>
+    <div className="welcome-grid">
+      {fields('firstName', 'First name', 'text', true)}
+      {fields('lastName', 'Last name', 'text', true)}
+      {primary && contact}
+      {fields('birthDate', 'Birth date', 'date')}
+      <Field label="Membership status" kind="select" options={statuses} value={entry.status} onChange={e => update({ status: e.target.value })} />
+    </div>
+    <details>
+      <summary>{primary ? 'Orthodox names' : 'Contact details & Orthodox names'}</summary>
+      <div className="welcome-grid">
+        {!primary && contact}
+        {fields('ecclesiasticalName', 'Ecclesiastical name')}
+        {fields('baptismalName', 'Baptismal name')}
+      </div>
+    </details>
+  </>
+}
+
+function ExistingContact({ person, pick, reason }: { person: ChmsRow; pick?: () => void; reason?: string }) {
+  const { state } = useChms()
+  const household = state.collections.households.find(h => h.id === person.householdId)
+  return <div className="welcome-row welcome-contact">
+    <Monogram firstName={person.firstName} lastName={person.lastName} photo={person.photoDataUrl} />
+    <div>
+      <strong>{nameOf(person)}</strong>
+      <p>{[household?.name, person.email || person.phone].filter(Boolean).join(' · ')}</p>
+      {reason && <p>{reason}</p>}
+    </div>
+    {pick && canWelcome(person) && household?.status === 'active'
+      ? <Button tone="secondary" size="sm" onClick={pick}>Use household</Button>
+      : <StatusBadge value={person.status} />}
+  </div>
+}
+
+function RequestComparison({ request, person }: { request: ChmsRow; person: ChmsRow }) {
+  const fields = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['address', 'Address'], ['birthDate', 'Birth date']]
+  const different = fields.filter(([key]) => request.data[key] && familySearch(request.data[key]) !== familySearch(person[key]))
+  return <div className="welcome-comparison">
+    <strong>{different.length ? 'Details to check' : 'No differences in the supplied profile fields'}</strong>
+    {different.map(([key, label]) => <div key={key}>
+      <span>{label}</span>
+      <span>On file · {person[key] || 'None'}</span>
+      <span>Submitted · {String(request.data[key])}</span>
+    </div>)}
+    {request.data.notes && <p>{String(request.data.notes)}</p>}
+    <p>Registration keeps the existing profile and consent choices. Review any changes separately in the profile.</p>
+  </div>
+}
+
+export default function FamilyWelcome({ path }: { path: string }) {
+  const { state, context, command, busy } = useChms()
+  const { people, households, submissions, relationships } = state.collections
+  const route = path.split('/')
+  const request = route[3] === 'request' ? submissions.find(r => r.id === route[4] && r.formType === 'new-member' && r.status === 'approved') : undefined
+  const fixedId = request?.personId ?? (route[3] === 'person' ? route[4] : '')
+  const [selectedId, select] = useState<string>(fixedId)
+  const [search, setSearch] = useState('')
+  const [mode, setMode] = useState<'new' | 'existing'>(fixedId ? 'existing' : 'new')
+  const [primary, setPrimary] = useState(newPerson)
+  const [householdName, setName] = useState<string | null>(null)
+  const [address, setAddress] = useState('')
+  const [members, setMembers] = useState<Member[]>([])
+  const [plan, setPlan] = useState<WelcomePlan>({ title: WELCOME_TASKS[0], assigneeRole: 'secretary', dueDate: daysAfter(DEMO_DATE, 1) })
+  const [schedule, setSchedule] = useState(true)
+  const [reviewed, setReviewed] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState('')
+  const draft = useRef({ dirty: false, submitting: false, key: '', signature: '' })
+  const current = mode === 'existing' ? people.find(p => p.id === selectedId) : undefined
+  const household = current && households.find(h => h.id === current.householdId)
+  const existingMembers = current ? people.filter(p => p.householdId === current.householdId) : []
+  const name = householdName ?? (primary.lastName.trim() ? primary.lastName.trim() + ' household' : '')
+  const contact = current || primary
+  const newFamily = mode === 'new'
+  const canAdd = newFamily || Boolean(current)
+  const scheduled = schedule && household?.welcomeTask?.status !== 'open'
+  const results = familySearch(search).length >= 2
+    ? people.filter(person => familySearch([nameOf(person), person.email, person.phone, households.find(h => h.id === person.householdId)?.name].join(' ')).includes(familySearch(search))) : []
+  const spouse = members.some(m => m.kind === 'spouse') || current && relationships.some(row => row.status === 'active' && row.kind === 'spouse' && [row.fromPersonId, row.toPersonId].includes(current.id))
+  const matches = (newFamily ? [primary, ...members] : members).flatMap(entry =>
+    possibleMatches(people, entry).map(match => ({ ...match, entry })))
+  const matchIds = [...new Set(matches.map(m => m.person.id))]
+  useEffect(() => {
+    const leave = (event: Event) => {
+      if (draft.current.submitting || (draft.current.dirty && !window.confirm('Discard this unsaved family registration?'))) event.preventDefault()
+    }
+    const unload = (event: BeforeUnloadEvent) => {
+      if (draft.current.dirty || draft.current.submitting) { event.preventDefault(); event.returnValue = true }
+    }
+    window.addEventListener('omj:before-route', leave)
+    window.addEventListener('beforeunload', unload)
+    return () => { window.removeEventListener('omj:before-route', leave); window.removeEventListener('beforeunload', unload) }
+  }, [])
+  if (!can(context, 'people.manage')) return <Notice tone="warning">Family registration is available to parish staff. <Link href="/forms">Open forms and requests</Link></Notice>
+  if ((route[3] && (!fixedId || !current || !canWelcome(current) || !household || route[5])) || (request && request.householdId !== household?.id)) {
+    return <Notice tone="warning">This registration is no longer available. <Link href="/people">Return to the directory</Link></Notice>
+  }
+
+  function changed() {
+    draft.current.dirty = true
+    setError('')
+    setReviewed(false)
+  }
+  function choose(person: ChmsRow) {
+    changed()
+    setMode('existing')
+    select(person.id)
+    setSearch('')
+  }
+  function add(kind: Member['kind']) {
+    changed()
+    const key = requestId()
+    setMembers(previous => [...previous, { ...newPerson(), key, kind, lastName: contact.lastName }])
+    requestAnimationFrame(() => document.getElementById('member-' + key)?.querySelector('input')?.focus())
+  }
+  async function submit() {
+    if (busy || draft.current.submitting || !canAdd || (matchIds.length && !reviewed)) return
+    const shared = {
+      members: members.map(({ key, ...entry }) => entry),
+      reviewedMatchIds: matchIds,
+      ...(scheduled ? { welcomeTask: plan } : {}),
+    }
+    const action = current ? 'people.welcomeHousehold' : 'people.createFamily'
+    const payload = current
+      ? { ...shared, personId: current.id, householdId: current.householdId, ...(request ? { submissionId: request.id, completionNotes: notes } : {}) }
+      : { ...shared, ...primary, address, householdName: name }
+    // Retry a dropped response with the original command ID. Edits get their own request.
+    const signature = JSON.stringify({ action, payload })
+    if (draft.current.signature !== signature) draft.current = { dirty: true, submitting: false, signature, key: requestId() }
+    draft.current.submitting = true
+    try {
+      const result = await command(action, payload, draft.current.key)
+      draft.current.dirty = false
+      draft.current.submitting = false
+      go(result.record ? `/people/${result.record.id}` : '/people')
+    } catch (reason) {
+      draft.current.submitting = false
+      setError(reason instanceof Error ? reason.message : 'Registration failed. Check the form and try again.')
+    }
+  }
+  const profileCount = members.length + Number(newFamily)
+  const canSave = canAdd && (newFamily || members.length > 0 || scheduled || Boolean(request)) && (!matchIds.length || reviewed)
+  return <div className="family-welcome">
+    <PageHeader title={request ? 'Review the household' : 'Welcome a family'}
+      breadcrumb={<nav className="chms-breadcrumb" aria-label="Registration"><Link href="/people">People & Households</Link><span aria-hidden="true">/</span>{request ? <Link href={`/forms/${request.id}`}>Family request</Link> : 'Family registration'}</nav>}
+      subtitle={request ? 'Confirm the family on this approved request before closing it.' : 'Start with one person. You can add relatives and plan a first visit in the same step.'} />
+    <form autoComplete="off" onSubmit={e => { e.preventDefault(); void submit() }}>
+      <fieldset disabled={busy} className="welcome-layout">
+        <div>
+          <Panel title="Household contact" action={!fixedId && <div className="welcome-days" role="group" aria-label="Registration type">
+            {(['new', 'existing'] as const).map(value => <button type="button" key={value} aria-pressed={mode === value}
+              onClick={() => { setMode(value); setError(''); setReviewed(false) }}>{value === 'new' ? 'New household' : 'Find existing'}</button>)}
+          </div>}>
+            {newFamily ? <>
+              <PersonFields entry={primary} update={fields => { changed(); setPrimary({ ...primary, ...fields }) }} primary />
+              <div className="welcome-grid">
+                <Field label="Household name" required value={name} onChange={e => { changed(); setName(e.target.value) }} />
+                <Field label="Postal address" value={address} onChange={e => { changed(); setAddress(e.target.value) }} />
+              </div>
+            </> : current ? <>
+              <ExistingContact person={current} />
+              {!fixedId && <Button tone="quiet" size="sm" onClick={() => { changed(); select('') }}>Choose someone else</Button>}
+              {request && <RequestComparison request={request} person={current} />}
+            </> : <>
+              <Field label="Find a person or household" type="search" placeholder="Name, email, phone or household" value={search} onChange={e => setSearch(e.target.value)} />
+              {results.slice(0, 8).map(person => <ExistingContact key={person.id} person={person} pick={() => choose(person)} />)}
+              <p role="status">{familySearch(search).length < 2 ? 'Type two characters to start.' : results.length > 8 ? 'Showing the first eight matches. Add more detail to narrow the list.' : !results.length ? 'No matches. Try another name or start a new household.' : ''}</p>
+            </>}
+          </Panel>
+          {canAdd && <Panel title="Family members" action={<span className="chms-count">{members.length} to add</span>}>
+            {existingMembers.length > 1 && <p>Already in this household · {existingMembers.filter(m => m.id !== selectedId).map(nameOf).join(', ')}</p>}
+            {!members.length && <p>Each relationship starts with {contact.firstName.trim() || 'the contact above'}. You can add relatives later, too.</p>}
+            {members.map((entry, index) => <fieldset id={'member-' + entry.key} key={entry.key} className="welcome-member">
+              <legend>{relations[entry.kind]} of {contact.firstName || 'the household contact'}</legend>
+              <PersonFields entry={entry} update={fields => { changed(); setMembers(members.map(m => m.key === entry.key ? { ...m, ...fields } : m)) }} />
+              <Button tone="quiet" size="sm" onClick={() => { changed(); setMembers(members.filter(m => m.key !== entry.key)) }}>Remove member {index + 1}</Button>
+            </fieldset>)}
+            <div className="welcome-buttons">{(Object.keys(relations) as Member['kind'][]).map(kind => <Button key={kind} size="sm" tone="secondary"
+              disabled={members.length >= 20 || (kind === 'spouse' && Boolean(spouse))} onClick={() => add(kind)}>
+              <span aria-hidden="true">+ </span>Add {relations[kind].toLowerCase()}
+            </Button>)}</div>
+          </Panel>}
+          {request && <Panel title="Reply to the family">
+            <Field kind="textarea" label="Completion notes" required value={notes} help="The requester will see this note in their request history." onChange={e => { draft.current.dirty = true; setNotes(e.target.value) }} />
+          </Panel>}
+        </div>
+        {canAdd && <div className="welcome-aside">
+          <Panel className="welcome-summary">
+            <span className="family-eyebrow">{newFamily ? 'New household' : 'Existing household'}</span>
+            <h2>{household?.name || name || 'Your family preview'}</h2>
+            <div className="welcome-roster">
+              {[contact, ...members].map((entry, index) => <div className="welcome-row" key={index}>
+                <Monogram firstName={entry.firstName} lastName={entry.lastName} photo={'photoDataUrl' in entry ? entry.photoDataUrl : undefined} />
+                <div><strong>{[entry.firstName, entry.lastName].join(' ').trim() || 'Add a name'}</strong>
+                  <p>{index ? relations[members[index - 1].kind] : 'Household contact'}</p></div>
+              </div>)}
+            </div>
+            {matches.length > 0 && !reviewed && <button type="button" className="welcome-find-matches" onClick={() => {
+              const panel = document.querySelector<HTMLElement>('.welcome-matches')
+              panel?.scrollIntoView({ block: 'center' })
+              panel?.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true })
+            }}>Review {matchIds.length} possible {matchIds.length === 1 ? 'match' : 'matches'} ↓</button>}
+            <p className="welcome-private">New profiles are visible to parish staff and hidden from the parish directory. The treasurer can see contact details for adults with a recorded birth date and for linked donors. No account is created or message sent.</p>
+          </Panel>
+          <Panel title="First follow-up">
+            {household?.welcomeTask?.status === 'open'
+              ? <p>{household.welcomeTask.title} · {displayDay(household.welcomeTask.dueDate)}. You can change this on the profile.</p>
+              : <>
+                <label className="welcome-check"><input type="checkbox" checked={schedule} onChange={event => { draft.current.dirty = true; setSchedule(event.target.checked) }} />Add a staff reminder</label>
+                {schedule && <PlanFields plan={plan} change={next => { draft.current.dirty = true; setPlan(next) }} />}
+              </>}
+          </Panel>
+        </div>}
+      </fieldset>
+      {matches.length > 0 && <Panel title="Possible matches" className="welcome-matches">
+        <p>Check the directory before creating another record. Using a household keeps the existing contact details.</p>
+        {matches.map(({ person, by, entry }, index) => <ExistingContact key={index} person={person} reason={`Shared ${by.join(', ')} with ${fullName(entry) || 'the new contact'}`}
+          pick={entry === primary ? () => choose(person) : undefined} />)}
+        <label className="welcome-check"><input type="checkbox" checked={reviewed} disabled={busy} onChange={event => setReviewed(event.target.checked)} />I reviewed the matches. These are different people.</label>
+      </Panel>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {canAdd && <div className="welcome-submit">
+        <span aria-live="polite">{matches.length && !reviewed ? 'Review possible matches above' : !canSave ? 'Add a member or a follow-up to continue' : `${profileCount} new ${profileCount === 1 ? 'profile' : 'profiles'} · ${scheduled ? '1 staff reminder' : 'No new reminder'}`}</span>
+        <Button tone="quiet" disabled={busy} onClick={() => go(request ? `/forms/${request.id}` : '/people')}>Cancel</Button>
+        <Button type="submit" busy={busy} disabled={!canSave}>{request ? 'Link household & complete' : newFamily ? 'Register family' : 'Update household'}</Button>
+      </div>}
+    </form>
+  </div>
+}

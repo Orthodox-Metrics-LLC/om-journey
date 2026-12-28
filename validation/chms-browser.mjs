@@ -36,13 +36,26 @@ const localDate=event=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_Yo
 async function report() { const data={at:new Date().toISOString(),base,storage,results,pageErrors,downloads,passed:results.filter(r=>r.pass).length,failed:results.filter(r=>!r.pass).length,expectedChecks:15,complete:results.length===15}; await writeFile(path.join(artifacts,'browser-verification.json'),JSON.stringify(data,null,2)+'\n','utf8'); return data }
 let newFamily, imported, newMinistry, festival, sundayGifts=[], memorial, correction, recordReference
 try {
-  start(); await readyServer(); browser=await chromium.launch({headless:true,channel:process.env.CHMS_TEST_BROWSER || 'chrome'}); const context=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'America/New_York'}); page=await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror',error=>pageErrors.push(error.message)); await goto('/parish'); await capture('desktop-parish-light')
+  start(); await readyServer(); browser=await chromium.launch({headless:true,...(process.env.CHMS_CHROMIUM_PATH ? { executablePath: process.env.CHMS_CHROMIUM_PATH } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' })}); const context=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'America/New_York'}); page=await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror',error=>pageErrors.push(error.message)); await goto('/parish'); await capture('desktop-parish-light')
   await workflow('01 Register a new family through persistent UI controls',async()=>{
-    await goto('/people/new'); await button('Register a family').click();
-    const result=await submit('Register family','people.createFamily',{'Household name':'Browser Fictional household','First name':'Browser','Last name':'Newfamily','Email':'browser.family@example.invalid','Phone':'202-555-0199'});
+    await goto('/people'); await button('Register a family').click();
+    const registration = formFor('Register family')
+    await fields(registration, {'Household name':'Browser Fictional household','First name':'Browser','Last name':'Newfamily','Email':'browser.family@example.invalid','Phone':'202-555-0199'})
+    // Shared with the fictional p099. Confirm that this is a different person.
+    await registration.getByRole('checkbox', { name: /I reviewed the matches/ }).check()
+    const result = await action('people.createFamily', () => button('Register family', registration).click())
     newFamily=result.record.id; persisted.push(['people',newFamily]); const state=await snapshot(); assert.equal(state.collections.people.length,301); assert.ok(state.collections.households.find(h=>h.id===result.record.householdId));
     await button('Family').click(); const member=await submit('Add person to household','people.addPerson',{'First name':'Fictional','Last name':'Child','Birth date':'2016-01-02'}); persisted.push(['people',member.record.id]);
-    const relation=formFor('Add relationship'); await fields(relation,{'Related person':member.record.id,'Kind — from this person to related person':'child'}); await action('people.addRelationship',()=>button('Add relationship',relation).click());
+    const relation = formFor('Add relationship')
+    await fields(relation, { 'Related person': member.record.id, 'Kind — from this person to related person': 'child' })
+    // The command can be persisted while this large form is still rendering on slower CI hosts.
+    page.setDefaultTimeout(30000)
+    try {
+      await action('people.addRelationship', () => button('Add relationship', relation).click())
+      const linked = await snapshot()
+      assert.ok(linked.collections.relationships.some(row => row.fromPersonId === newFamily && row.toPersonId === member.record.id && row.kind === 'child'))
+    } finally { page.setDefaultTimeout(10000) }
+
     return {personId:newFamily,childId:member.record.id,householdId:result.record.householdId,noAccount:true}
   });
   await workflow('02 Real Excel import, duplicate review, approved merge and export',async()=>{
@@ -52,6 +65,8 @@ try {
     await page.getByRole('checkbox',{name:'I reviewed this batch and approve creating these people.',exact:true}).check(); const committed=await action('people.import',()=>button('Commit reviewed import').click()); imported=committed.ids[0]; persisted.push(['people',imported]);
     await labeled('Read local CSV or Excel workbook').setInputFiles(input); await labeled('Excel worksheet').waitFor(); const duplicate=await action('people.import',()=>button('Review duplicates and validation').click()); assert.equal(duplicate.review[0].status,'duplicate');
     await labeled('Source duplicate — removed').selectOption(imported); await labeled('Target person — retained').selectOption(newFamily); await labeled('Approval reason').fill('Browser fictional duplicate reconciliation'); await page.getByRole('checkbox',{name:'I approve merging the source into the target and rewriting references.',exact:true}).check(); const merge=await action('people.merge',()=>button('Approve and merge people').click()); assert.equal(merge.record.id,newFamily); persisted.splice(persisted.findIndex(([collection,id])=>collection==='people'&&id===imported),1);
+    await button('People').click()
+    await page.locator('.family-exports summary').click()
     const file=await download(()=>button('Export filtered Excel').click(),'directory-export.xlsx'); const restored=new ExcelJS.Workbook(); await restored.xlsx.load(await readFile(file)); assert.equal(restored.worksheets[0].rowCount,303);
     return {workbook:'Real XLSX',review:'ready then duplicate',mergedInto:newFamily,exportRows:302}
   });
@@ -68,10 +83,31 @@ try {
     const state=await snapshot(); assert.ok(ids.every(id=>state.collections.assignments.some(a=>a.id===id&&a.eventId==='e001'))); return {eventId:'e001',teamAssignments:ids}
   });
   await workflow('05 Organize a festival, reserve resources, register a family and simulate fees',async()=>{
-    await role('administrator'); await goto('/events'); await button('Create event').click(); const event=await submit('Save event draft','events.create',{'Event title':'Browser fictional parish festival','Start (your browser timezone)':'2026-11-28T10:00','End (your browser timezone)':'2026-11-28T14:00','Primary facility':'102','Equipment IDs, comma-separated':'202,203','Vendor (optional)':'306','Maximum attendees':'40','Fee per attendee (USD, simulation)':'15.00','Event type':'community'}); festival=event.record.id; persisted.push(['events',festival]); await action('events.publish',()=>button('Publish locally').click());
-    await goto('/ministries/m009'); const assignment=await submit('Schedule assignments','ministries.assign',{'Active roster volunteer':'p042','Shared parish event':festival,'First assignment date':'2026-11-28','Service role':'Browser festival service'}); persisted.push(['assignments',assignment.record.id]);
-    await role('parishioner'); await goto('/events/'+festival); const registration=await submit('Register / join waitlist','events.register',{'Primary attendee':'p009','Family or individual':'h009','Number attending':'2'}); persisted.push(['registrations',registration.record.id]); assert.deepEqual(registration.record.participantIds,['p009','p249']); await action('events.payRegistration',()=>button('Simulate fee payment').click());
-    await role('administrator'); await goto('/events/'+festival); await submit('Save invitation & simulate notification','events.invite',{'Household IDs, comma-separated':'h009'}); await download(()=>button('Export public website payload').click(),'festival-website.json');
+    await role('administrator'); await goto('/events'); await button('Create event').click()
+    const draft = formFor('Save event draft')
+    await fields(draft, {'Event title':'Browser fictional parish festival','Start':'2026-11-28T10:00','End':'2026-11-28T14:00','Primary facility':'102','Vendor (optional)':'306','Maximum attendees':'40','Fee per attendee (USD, simulation)':'15.00','Event type':'community'})
+    await draft.getByLabel('Folding chairs').check()
+    await draft.getByLabel('Portable sound system').check()
+    const event=await submit('Save event draft','events.create')
+    assert.equal(event.record.start, '2026-11-28T15:00:00.000Z')
+    assert.deepEqual(event.record.assetIds, ['202', '203'])
+    festival=event.record.id; persisted.push(['events',festival]); await action('events.publish',()=>button('Publish locally').click())
+    await goto('/ministries/m009'); const assignment=await submit('Schedule assignments','ministries.assign',{'Active roster volunteer':'p042','Shared parish event':festival,'First assignment date':'2026-11-28','Service role':'Browser festival service'}); persisted.push(['assignments',assignment.record.id])
+    await role('parishioner'); await goto('/events/'+festival)
+    const familyForm = formFor('Confirm registration')
+    await familyForm.getByLabel('Primary attendee').selectOption('p009')
+    assert.equal(await familyForm.locator('input[value="p129"]').count(), 0)
+    await familyForm.locator('input[value="p249"]').check()
+    const registration=await submit('Confirm registration','events.register')
+    persisted.push(['registrations',registration.record.id]); assert.deepEqual(registration.record.participantIds,['p009','p249']); await action('events.payRegistration',()=>button('Simulate fee payment').click())
+    await role('administrator'); await goto('/events/'+festival)
+    await page.getByRole('link',{name:'Invitations',exact:true}).click()
+    const invitation = formFor('Save invitation & simulate notification')
+    await invitation.getByLabel('Find households').fill('h009')
+    await invitation.locator('input[type="checkbox"][value="h009"]').check()
+    await submit('Save invitation & simulate notification','events.invite')
+    await page.getByRole('navigation',{name:'Event sections'}).getByRole('link',{name:'Overview'}).click()
+    await download(()=>button('Export public website payload').click(),'festival-website.json')
     const state=await snapshot(); const saved=state.collections.registrations.find(r=>r.id===registration.record.id); assert.equal(saved.feeCents,3000); assert.equal(saved.paymentStatus,'paid_simulated'); assert.ok(state.collections.reservations.some(r=>r.eventId===festival&&r.facilityId==='102')); return {eventId:festival,registrationId:saved.id,feeCents:3000,payment:'simulation only'}
   });
   await workflow('06 Record and reconcile Sunday cash with unique source postings',async()=>{

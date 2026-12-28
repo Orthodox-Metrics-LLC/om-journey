@@ -67,6 +67,10 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   const applicants = (queue ? people : family).filter(person => !['deceased', 'transferred'].includes(person.status))
   const requests = state.collections.worshipRequests
   const references = state.collections.sacramentalReferences
+  const profileId = path.match(/^\/orthodox\/references\/([^/]+)\/?$/)?.[1]
+  const referenceProfile = profileId ? people.find(person => person.id === profileId) : undefined
+  const visibleReferences = profileId ? references.filter(row => row.personId === referenceProfile?.id) : references
+  const revocable = visibleReferences.filter(row => row.status === 'linked')
   const council = state.collections.councilMembers
   const filtered = requests.filter(row => (!status || row.status === status) && (!type || row.type === type) && (!search.trim() || [row.id, row.type, label(row.type), ...(row.names ?? []), nameOf(people.find(person => person.id === row.personId))].join(' ').toLowerCase().includes(search.trim().toLowerCase())))
   const selected = requests.find(row => row.id === selectedId)
@@ -108,6 +112,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
     {view === 'submit' && <Grid>
       <Panel title="Submit an Orthodox administrative request">
         <p className="chms-intro">Choose the applicant and request type, then provide the date and administrative details for review.</p>
+        {queue && <p className="chms-inline-note"><Link href="/remembrance">Prepare a memorial from a parish profile</Link> to check dates and grave locations.</p>}
         {!applicants.length && <Notice tone="warning">No eligible applicants are available in your permitted scope. Ask parish staff to check the applicant profile before submitting a request.</Notice>}
         <ActionForm action="orthodox.submitRequest" fields={[
           { key: 'type', label: 'Request type', required: true, options: [choose, ...choices(REQUEST_TYPES)] },
@@ -158,7 +163,12 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
         <Panel title={`${label(selected.type)} — ${selected.id}`} action={<StatusBadge value={selected.status} />}>
           <div className="chms-breadcrumb"><span>{sectionTitle}</span><span aria-hidden="true"> / </span><span>{selected.id}</span></div>
           <div className="chms-identity"><strong><PersonName id={selected.personId} /></strong><span className="chms-muted">{label(selected.type)} request</span></div>
-          <Actions><Link href={`/people/${selected.personId}`}>Open permitted applicant profile</Link><Button tone="quiet" onClick={() => setSelected('')}>Close request detail</Button></Actions>
+          <Actions>
+            <Link href={`/people/${selected.personId}`}>Open applicant profile</Link>
+            {queue && selected.type === 'memorial' && selected.departedPersonId &&
+              <Link href={'/remembrance/' + selected.departedPersonId}>Remembrance for <PersonName id={selected.departedPersonId}/></Link>}
+            <Button tone="quiet" onClick={() => setSelected('')}>Close request detail</Button>
+          </Actions>
           <div className="chms-summary-strip" aria-label="Request dates">
             <div className="chms-summary-item"><span>Requested date</span><strong>{dateLabel(selected.requestedDate)}</strong><span className="chms-muted">Applicant preference</span></div>
             <div className="chms-summary-item"><span>Confirmed date</span><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong><span className="chms-muted">Set through priest approval or scheduling</span></div>
@@ -188,10 +198,11 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
     </>}
 
     {view === 'references' && <>
-      <Panel title="Authorized OM Records profile connections" action={<span className="chms-count">{references.length} permitted</span>}>
-        <p className="chms-intro">View authorized identifiers linked to parish profiles. These connections are not copies of official sacramental records.</p>
-        <Notice title="Reference-only boundary">Journey stores an opaque identifier, type and authorization metadata. It does not store or retrieve sacramental dates, locations, celebrants, register pages or certificate contents. No live OM Records integration is configured.</Notice>
-        <DataTable rows={references} columns={[
+      <Panel title={profileId ? 'OM Records · ' + (referenceProfile ? nameOf(referenceProfile) : 'Unavailable profile') : 'Authorized OM Records profile connections'}
+        action={profileId ? <Link href="/orthodox/references">All permitted links</Link> : <span className="chms-count">{visibleReferences.length} permitted</span>}>
+        <p className="chms-intro">Journey keeps the reference and permission history. OM Records holds the official register. This demonstration uses fictional data.</p>
+        {clergy && referenceProfile?.status === 'deceased' && <p><Link href={'/remembrance/' + referenceProfile.id}>Return to Remembrance</Link></p>}
+        <DataTable rows={visibleReferences} columns={[
           { key: 'externalId', label: 'Authorized external identifier' },
           { key: 'personId', label: 'Connected profile', render: row => <Link href={`/people/${row.personId}`}><PersonName id={row.personId} /> — permitted profile</Link> },
           { key: 'recordSystem', label: 'Authority' },
@@ -200,13 +211,14 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
           { key: 'visibleToFamily', label: 'Family sharing', render: row => row.visibleToFamily ? 'Explicitly shared' : 'Priest only' },
           ...(clergy ? [{ key: 'authorizationReason', label: 'Priest authorization reason' }] : []),
         ]} empty="No explicitly authorized references are visible to this role. Private reference records are not loaded." />
-        {!references.length && <div className="chms-empty-state"><h3>No authorized connections in this view</h3><p>{clergy ? 'Use the authorization form below to link a fictional opaque identifier to a parish person.' : 'Ask the priest about an authorized household connection. Private references are not loaded for this role.'}</p></div>}
+        {!visibleReferences.length && <div className="chms-empty-state"><h3>No authorized connections in this view</h3><p>{clergy ? 'Use the authorization form below to link a fictional opaque identifier to a parish person.' : 'Ask the priest about an authorized household connection. Private references are not loaded for this role.'}</p></div>}
       </Panel>
-      {clergy ? <Grid>
+      {profileId && !referenceProfile ? null : clergy ? <Grid>
         <Panel title="Authorize a reference connection">
           <p className="chms-intro">Identify the parish person and reference, record the authorization reason, then explicitly choose whether to share with their own household.</p>
-          <ActionForm fields={[
-            { key: 'personId', label: 'Parish person', required: true, collection: 'people' },
+          <ActionForm key={profileId ?? 'all'} fields={[
+            { key: 'personId', label: 'Parish person', required: true, defaultValue: referenceProfile?.id,
+              ...(referenceProfile ? { options: [{ value: referenceProfile.id, label: nameOf(referenceProfile) }] } : { collection: 'people' as const }) },
             { key: 'recordSystem', label: 'Authoritative system', required: true, options: [{ value: 'OM Records', label: 'OM Records' }], defaultValue: 'OM Records' },
             { key: 'externalId', label: 'Opaque external identifier', required: true, help: 'Use a fictional identifier here. Real identifiers require verified authorization outside this demonstration.' },
             { key: 'type', label: 'Reference type', required: true, options: [choose, ...choices(REFERENCE_TYPES)] },
@@ -216,8 +228,8 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
         </Panel>
         <Panel title="Reference access controls">
           <p className="chms-intro">Revoking a connection removes Journey access and household sharing. The official OM Records data remains unchanged.</p>
-          {linkedReferences.length > 0 ? <ActionForm title="Revoke Journey reference access" action="orthodox.revokeReference" fields={[
-            { key: 'id', label: 'Linked reference', required: true, options: [choose, ...linkedReferences.map(row => ({ value: row.id, label: `${row.externalId} (${row.id})` }))] },
+          {revocable.length > 0 ? <ActionForm key={profileId ?? 'all'} title="Revoke Journey reference access" action="orthodox.revokeReference" fields={[
+            { key: 'id', label: 'Linked reference', required: true, options: [choose, ...revocable.map(row => ({ value: row.id, label: nameOf(people.find(person => person.id === row.personId)) + ' · ' + label(row.type) + ' · ' + row.externalId }))] },
             { key: 'reason', label: 'Revocation reason', required: true, kind: 'textarea' },
           ]} submitLabel="Revoke reference access" /> : <p className="chms-inline-note">There are no linked references available to revoke.</p>}
         </Panel>

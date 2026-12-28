@@ -51,6 +51,7 @@ import { ROLE_LABELS, type ChmsRole } from './chms/core'
 import { NavigationGroup, WorkspaceSearch } from './components/WorkspaceTools'
 import './operator-ui.css'
 import './chms/operator-pages.css'
+import './chms/home/parish.css'
 
 type RouteKey =
   | 'overview'
@@ -151,7 +152,7 @@ function usePath() {
   const [path, setPath] = useState(window.location.pathname)
   useEffect(() => {
     if (routeIndex() === null) window.history.replaceState({ ...window.history.state, omjRouteIndex: 0 }, '')
-    if (window.location.pathname === '/') navigate('/overview')
+    if (window.location.pathname === '/') window.history.replaceState(window.history.state, '', '/parish' + window.location.search)
     let displayedPath = window.location.pathname
     let displayedIndex = routeIndex() ?? 0
     let restoring = false
@@ -187,7 +188,7 @@ function usePath() {
       window.removeEventListener(ROUTE_PUSHED, syncRoute)
     }
   }, [])
-  return path === '/' ? '/overview' : path
+  return path === '/' ? '/parish' : path
 }
 
 function money(cents: number) {
@@ -440,7 +441,7 @@ function Shell({ path }: { path: string }) {
     ...(role === 'parish_administrator' && showOperations ? [{ path: '/team-access', label: 'Team & access', group: 'Settings', icon: icon('vendors') }] : []),
   ]
   return (
-    <div className="app-shell">
+    <div className={onChmsPage ? "app-shell parish-shell" : "app-shell"}>
       <a href="#journey-workspace" className="workspace-skip-link">Skip to workspace</a>
       <header className="topbar">
         <button ref={menuButton} className="mobile-menu" onClick={() => setMobileOpen((value) => !value)} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="primary-sidebar">
@@ -466,8 +467,8 @@ function Shell({ path }: { path: string }) {
         <div className="parish-label">
           <span className="parish-monogram">SM</span>
           <span>
-            <strong>St. Mark Parish</strong>
-            <small>Orthodox parish · local demo</small>
+            <strong>{chms.state.settings.parishName}</strong>
+            <small>Fictional parish · Demo</small>
           </span>
         </div>
         <nav aria-label="Main navigation">
@@ -494,7 +495,7 @@ function Shell({ path }: { path: string }) {
       </aside>
       <main id="journey-workspace" className="workspace" tabIndex={-1} inert={isCompact && mobileOpen ? true : undefined}>
         <OperationsBridgeSync />
-        <div className="context-strips">
+        <div className={onChmsPage ? "context-strips sr-only" : "context-strips"}>
           <div className="role-context" aria-live="polite"><span className="workspace-demo-label">Local demonstration</span>{onChmsPage ? `Viewing as ${ROLE_LABELS[chms.role]}` : `Viewing as ${profile?.display_name ?? 'no active person'}${role ? ` — ${ROLE_CATALOG[role].label}` : ''}`}</div>
           <div className={`storage-strip ${repository.persistent ? 'durable' : 'session'}`}>
             {onChmsPage ? 'Local API storage · fictional data' : repository.persistent ? 'Saved in this browser' : 'Session-only mode — changes will not survive reload'}

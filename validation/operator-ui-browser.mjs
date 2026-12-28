@@ -32,7 +32,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.ok(listening, 'Isolated server did not become ready')
-  browser = await chromium.launch({ headless: true, channel: process.env.CHMS_TEST_BROWSER || 'chrome' })
+  browser = await chromium.launch({ headless: true, ...(process.env.CHMS_CHROMIUM_PATH ? { executablePath: process.env.CHMS_CHROMIUM_PATH } : { channel: process.env.CHMS_TEST_BROWSER || 'chrome' }) })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', timezoneId: 'America/New_York' })
   page = await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror', error => errors.push(error.message))
   await goto('/parish')

@@ -7,7 +7,7 @@ export type WorkflowFieldType = 'text' | 'textarea' | 'email' | 'date' | 'select
 export interface WorkflowField { key: string; label: string; type: WorkflowFieldType; required: boolean; help?: string; options?: string[]; collection?: CollectionName; maxLength?: number; min?: number; max?: number }
 export interface WorkflowHandoff { label: string; href: string; capability: string; collection?: CollectionName; authority: string }
 export const WORKFLOW_HANDOFFS: Record<WorkflowType, WorkflowHandoff> = {
-  'new-member': { label: 'Open family registration', href: '/people', capability: 'people.manage', collection: 'people', authority: 'People staff must register or reconcile the family; this form never creates an authentication account.' },
+  'new-member': { label: 'Review this household', href: '/people/welcome', capability: 'people.manage', collection: 'people', authority: 'People staff must register or reconcile the family; this form never creates an authentication account.' },
   visitor: { label: 'Open visitor directory intake', href: '/people', capability: 'people.manage', collection: 'people', authority: 'People staff must create or reconcile the visitor profile.' },
   stewardship: { label: 'Open stewardship services', href: '/stewardship', capability: 'giving.manage', collection: 'pledges', authority: 'Giving staff must record a pledge or contribution explicitly; form review does not post money.' },
   volunteer: { label: 'Open ministry applications', href: '/ministries', capability: 'ministries.manage', collection: 'ministryApplications', authority: 'Ministry staff must review the application and create volunteer assignments in Ministries.' },
@@ -31,8 +31,8 @@ function scope(state: ChmsState, context: ChmsContext, capability = 'portal.self
 function family(state: ChmsState, context: ChmsContext, person: ChmsRow) { const actor = findRow(state, 'people', context.personId, context); if (actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403); assertOwn(context, person.id, person.householdId); reference(state, 'households', person.householdId, context) }
 function sensitivity(type: WorkflowType): 'standard' | 'finance' | 'clergy' { return ['stewardship', 'reimbursement'].includes(type) ? 'finance' : ['baptism-wedding', 'memorial'].includes(type) ? 'clergy' : 'standard' }
 function typeOf(form: ChmsRow): WorkflowType { if (!WORKFLOW_TYPES.includes(form.type)) fail('This form has an unsupported workflow type.'); return form.type }
-export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
-export function workflowAssigneeRoles(type: WorkflowType): ChmsRole[] { const kind = sensitivity(type); if (kind === 'clergy') return ['administrator', 'priest']; if (kind === 'finance') return ['administrator', 'priest', 'treasurer']; return ['administrator', 'secretary', 'operations', 'priest', ...(['volunteer', 'sunday-school'].includes(type) ? ['ministry_leader' as const] : []), ...(type === 'maintenance' ? ['maintenance' as const] : [])] }
+export function workflowStaffAccess(context: ChmsContext, type: WorkflowType): boolean { if (type === 'new-member') return can(context, 'forms.read') && can(context, 'people.manage'); const kind = sensitivity(type); return can(context, 'forms.read') && (kind === 'standard' || kind === 'finance' && can(context, 'finance.read') || kind === 'clergy' && can(context, 'worship.clergy')) }
+export function workflowAssigneeRoles(type: WorkflowType): ChmsRole[] { if (type === 'new-member') return ['administrator', 'secretary', 'priest']; const kind = sensitivity(type); if (kind === 'clergy') return ['administrator', 'priest']; if (kind === 'finance') return ['administrator', 'priest', 'treasurer']; return ['administrator', 'secretary', 'operations', 'priest', ...(['volunteer', 'sunday-school'].includes(type) ? ['ministry_leader' as const] : []), ...(type === 'maintenance' ? ['maintenance' as const] : [])] }
 function assignmentAccess(context: ChmsContext, record: ChmsRow): boolean { return record.assigneeRole === context.role && (context.role === 'ministry_leader' && ['volunteer', 'sunday-school'].includes(record.formType) && can(context, 'ministries.manage') && record.data?.ministryId === context.ministryId || context.role === 'maintenance' && record.formType === 'maintenance' && can(context, 'operations.assigned')) }
 export function workflowCanManage(context: ChmsContext, record: ChmsRow): boolean { if (sensitivity(record.formType) === 'finance') return workflowStaffAccess(context, record.formType) && (can(context, 'finance.manage') || can(context, 'finance.approve')); if (sensitivity(record.formType) === 'clergy') return workflowStaffAccess(context, record.formType) && can(context, 'worship.clergy'); return workflowStaffAccess(context, record.formType) && can(context, 'forms.manage') || assignmentAccess(context, record) }
 function canAssign(context: ChmsContext, record: ChmsRow) { return workflowCanManage(context, record) && !assignmentAccess(context, record) }
@@ -176,8 +176,10 @@ export const workflowsModule: DomainModule = {
     'workflows.complete': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context); keys(payload, ['id', 'notes', 'relatedRecordId']); const record = submission(state, context, payload.id); requireManager(context, record); if (record.status !== 'approved') fail('Only an approved intake request may be completed.', 409)
       const notes = text(payload.notes, 'Completion notes', true, 2000), id = text(payload.relatedRecordId, 'Related record identifier', false, 150), handoff = WORKFLOW_HANDOFFS[record.formType as WorkflowType]
-      if (id) validateRelated(state, context, record, id)
-      updateRow(state, 'submissions', record.id, { relatedRecordId: id, relatedCollection: id ? handoff.collection : '', completedAt: DEMO_NOW }, context); transition(state, context, record, 'completed', 'completed', notes)
+      // New-member intake already has a canonical person and household. Never close it unlinked.
+      const relatedId = record.formType === 'new-member' ? id || record.personId : id
+      if (relatedId) validateRelated(state, context, record, relatedId)
+      updateRow(state, 'submissions', record.id, { relatedRecordId: relatedId, relatedCollection: relatedId ? handoff.collection : '', completedAt: DEMO_NOW }, context); transition(state, context, record, 'completed', 'completed', notes)
       return { message: 'Intake workflow completed. No external approval, posting or live delivery was performed.', ids: [record.id, record.workflowRunId] }
     } },
     'workflows.note': { capability: 'portal.self', run(state, context, payload) { scope(state, context); keys(payload, ['id', 'notes', 'visibility']); const record = submission(state, context, payload.id), manager = workflowCanManage(context, record); if (!manager) requireRequester(context, record); if (finalStatuses.includes(record.status)) fail('Closed requests do not accept new notes.', 409); const visibility = payload.visibility ?? 'requester'; if (!['requester', 'staff'].includes(visibility)) fail('Choose requester-visible or staff-only notes.'); if (visibility === 'staff' && !manager) fail('Only authorized staff may add private notes.', 403); history(state, context, record, 'note_added', record.status, text(payload.notes, 'Note', true, 2000), visibility); return { message: visibility === 'staff' ? 'Private staff note recorded.' : 'Request note and local notification recorded.', ids: [record.id, record.workflowRunId] } } },
@@ -200,7 +202,16 @@ function validateRelated(state: ChmsState, context: ChmsContext, record: ChmsRow
   requireCapability(context, handoff.capability)
   const related = reference(state, handoff.collection, id, context)!
   if (['rejected', 'cancelled', 'void', 'voided', 'declined', 'archived'].includes(related.status)) fail('An unavailable domain record cannot complete this request.')
-  if (handoff.collection === 'people') { if (related.id !== record.personId) fail('Link the reconciled target person, not another family profile.'); return }
+  if (handoff.collection === 'people') {
+    if (related.id !== record.personId) fail('Only the person on the request can be linked.')
+    if (record.formType === 'new-member') {
+      const household = reference(state, 'households', record.householdId, context)!
+      if (household.status !== 'active' || !household.memberIds?.includes(related.id) || ['inactive', 'transferred', 'deceased'].includes(related.status)) {
+        fail('Review the current household and parish membership before completing this request.', 409)
+      }
+    }
+    return
+  }
   if (handoff.collection === 'reservations') { if (related.facilityId !== record.data.facilityId || related.start?.slice(0, 10) !== record.data.startDate || related.end?.slice(0, 10) !== record.data.endDate) fail('The reservation does not match the requested facility and dates.'); return }
   if (handoff.collection === 'pledges' && !related.personId) { if (!related.householdId || related.householdId !== record.householdId) fail('The pledge is outside the requested household.') }
   else if (related.personId !== record.personId) fail('The related record belongs to a different parish person.')

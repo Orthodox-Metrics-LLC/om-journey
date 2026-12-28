@@ -1,0 +1,115 @@
+import { can, ChmsError, DEMO_DATE, DEMO_TENANT, type ChmsContext, type ChmsRow, type ChmsState } from '../src/chms/core'
+import { type GraveLocation, type RegisterReview, type RemembranceSources, civilDate } from '../src/chms/heritage/remembrance'
+
+// Field names follow OM Cemetery's tenant-people projection and OM Records'
+// funeral register. These are the minimum fields needed for a visit, never a
+// copy of an official record in Journey. Only fictional data belongs here.
+type Placement = {
+  personId: number
+  status: string
+  sectionCode: string
+  rowNo: string
+  plotNumber: string
+  grave: string
+  deathDate: string
+}
+type Funeral = { id: string; name: string; lastname: string; deceased_date: string; burial_date: string }
+
+export type HeritageData = {
+  tenantId: string
+  // Explicit, parish-scoped IDs from a reviewed crosswalk. Names, dates,
+  // addresses and household membership must never be used for identity joins.
+  links: readonly { journeyId: string; cemeteryId?: number; registerId?: string }[]
+  placements: readonly Placement[]
+  funerals: readonly Funeral[]
+}
+
+const sample: HeritageData = {
+  tenantId: DEMO_TENANT,
+  links: [
+    { journeyId: 'p043', cemeteryId: 301, registerId: 'FICTIONAL-OMR-FUNERAL-24' },
+    { journeyId: 'p086', cemeteryId: 184, registerId: 'FICTIONAL-OMR-FUNERAL-12' },
+    { journeyId: 'p129', cemeteryId: 279, registerId: 'FICTIONAL-OMR-FUNERAL-19' },
+    { journeyId: 'p172', cemeteryId: 281 },
+  ],
+  placements: [
+    { personId: 301, status: 'interred', sectionCode: 'St. George', rowNo: '4', plotNumber: '18', grave: 'B', deathDate: '2026-10-02' },
+    { personId: 184, status: 'interred', sectionCode: 'Holy Cross', rowNo: '2', plotNumber: '11', grave: 'A', deathDate: '2026-10-30' },
+    { personId: 279, status: 'interred', sectionCode: 'St. George', rowNo: '5', plotNumber: '9', grave: 'A', deathDate: '2026-08-12' },
+    { personId: 281, status: 'interred', sectionCode: 'St. Nicholas', rowNo: '1', plotNumber: '7', grave: 'A', deathDate: '2026-08-12' },
+  ],
+  funerals: [
+    { id: 'FICTIONAL-OMR-FUNERAL-24', name: 'Nicholas', lastname: 'Cedar043', deceased_date: '2026-10-02', burial_date: '2026-10-05' },
+    { id: 'FICTIONAL-OMR-FUNERAL-12', name: 'Anna', lastname: 'Field086', deceased_date: '2026-10-30', burial_date: '2026-11-02' },
+    { id: 'FICTIONAL-OMR-FUNERAL-19', name: 'Irene', lastname: 'Iris009', deceased_date: '2026-08-12', burial_date: '2026-08-15' },
+  ],
+}
+
+function only<T>(values: readonly T[]) {
+  return values.length === 1 ? values[0] : undefined
+}
+
+function placementFor(source: HeritageData, person: ChmsRow, id?: number): GraveLocation | null {
+  if (!id || !only(source.links.filter(link => link.cemeteryId === id))) return null
+  const row = only(source.placements.filter(item => item.personId === id))
+  if (!row || row.status !== 'interred' || row.deathDate !== person.deceasedDate ||
+      !row.sectionCode || !row.rowNo || !(row.grave || row.plotNumber)) return null
+  return { section: row.sectionCode, row: row.rowNo, plot: row.plotNumber, grave: row.grave }
+}
+
+function registerFor(source: HeritageData, person: ChmsRow, references: ChmsRow[], id?: string): RegisterReview {
+  if (!id || !only(source.links.filter(link => link.registerId === id))) return { status: 'unavailable' }
+  const row = only(source.funerals.filter(item => item.id === id))
+  if (!row) return { status: 'unavailable' }
+  // A revocation must also suppress the review preview. A merged or reassigned
+  // profile needs independent reconciliation at the source.
+  const retained = references.filter(ref => ref.recordSystem === 'OM Records' && ref.externalId === id)
+  const ref = only(retained)
+  if (retained.length && (!ref || ref.tenantId !== person.tenantId || ref.status !== 'linked' ||
+      ref.personId !== person.id || ref.type !== 'burial' || ref.authorizedRole !== 'priest' ||
+      !ref.authorizedBy || !ref.authorizedAt || !ref.authorizationReason)) return { status: 'unavailable' }
+  try {
+    if (!row.name || !row.lastname || row.deceased_date !== person.deceasedDate ||
+      civilDate(row.burial_date) < civilDate(row.deceased_date) || row.burial_date > DEMO_DATE) return { status: 'conflict' }
+  } catch { return { status: 'conflict' } }
+  const name = [row.name, row.lastname].join(' ')
+  return ref
+    ? { status: 'linked', name, repose: row.deceased_date, burial: row.burial_date }
+    : { status: 'review', name, repose: row.deceased_date, externalId: row.id }
+}
+
+// Read from the caller's projected state only. The local role adapter is NOT
+// suitable for live sources. No network or customer credentials are used.
+export function readRemembrance(view: ChmsState, context: ChmsContext, source = sample): RemembranceSources {
+  if (!view.settings.demo || view.tenantId !== DEMO_TENANT || source.tenantId !== view.tenantId ||
+      context.tenantId !== view.tenantId || !can(context, 'people.read') || !can(context, 'worship.read') ||
+      !['administrator', 'secretary', 'priest'].includes(context.role)) {
+    throw new ChmsError(403, 'Remembrance is available to parish office staff and clergy.')
+  }
+  const entries = view.collections.people
+    .filter(person => person.tenantId === view.tenantId && person.status === 'deceased')
+    .map(person => {
+      const link = only(source.links.filter(item => item.journeyId === person.id))
+      return {
+        personId: person.id,
+        grave: placementFor(source, person, link?.cemeteryId),
+        ...(context.role === 'priest' ? {
+          register: registerFor(source, person, view.collections.sacramentalReferences, link?.registerId),
+        } : {}),
+      }
+    })
+  return { demo: true, entries, revision: view.revision }
+}
+
+// The generic reference editor also accepts opaque IDs. A known sample
+// register ID must have the same constraints there as in the guided review.
+export function checkSampleBurialLink(state: ChmsState, context: ChmsContext, payload: Record<string, unknown>) {
+  if (context.role !== 'priest') return // The command boundary denies non-clergy.
+  const externalId = String(payload.externalId ?? '').trim()
+  if (!sample.funerals.some(row => row.id === externalId)) return
+  const entry = readRemembrance(state, context).entries.find(row => row.personId === payload.personId)
+  if (payload.type !== 'burial' || payload.visibleToFamily !== false ||
+      entry?.register?.status !== 'review' || entry.register.externalId !== externalId) {
+    throw new ChmsError(409, 'This burial reference requires a matching profile and a clergy-only review in Remembrance.')
+  }
+}

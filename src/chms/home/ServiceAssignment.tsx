@@ -1,0 +1,76 @@
+import { useState } from 'react'
+import { useChms } from '../api'
+import { can, DEMO_DATE } from '../core'
+import { Actions, Button, Field, Link, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
+import { dayText, clockText, eventSpan } from '../modules/event-calendar'
+import { assignmentPath, personLabel } from './day'
+
+export default function ServiceAssignment({ ministryId, assignmentId }: { ministryId: string; assignmentId: string }) {
+  const { state, context, command, busy, refresh } = useChms()
+  const c = state.collections
+  const row = c.assignments.find(item => item.id === assignmentId && item.ministryId === ministryId)
+  const ministry = c.ministries.find(item => item.id === ministryId)
+  const event = c.events.find(item => item.id === row?.eventId)
+  const [nominee, pick] = useState('')
+  const [failed, setFailed] = useState(false)
+  const [confirm, setConfirm] = useState('')
+  if (!row || !ministry || !event) return <Notice title="Assignment unavailable"><Link href="/ministries">View your ministries</Link></Notice>
+  const manager = can(context, 'ministries.manage')
+  const own = row.personId === context.personId
+  const originalDate = eventSpan(event, state.settings.timezone).first
+  const when = originalDate === row.date ? clockText(event.start, state.settings.timezone) + ' parish time' : 'Recurring assignment · confirm time with the ministry leader'
+  const isSunday = new Date(row.date + 'T12:00:00Z').getUTCDay() === 0
+  const open = event.status === 'published' && row.date >= DEMO_DATE && ministry.status === 'active'
+  const cover = ['substitute_requested', 'declined'].includes(row.status)
+  const status = row.status
+  const busyPeople = new Set(c.assignments.filter(item => item.date === row.date && !['declined', 'substituted', 'cancelled'].includes(item.status)).map(item => item.personId))
+  const people = new Map(c.people.map(person => [person.id, person]))
+  const choices = c.volunteers.filter(volunteer => volunteer.ministryId === ministryId && volunteer.status === 'active' &&
+    volunteer.personId !== row.personId && !busyPeople.has(volunteer.personId) && people.has(volunteer.personId))
+    .map(volunteer => ({value: volunteer.personId, label: personLabel(people.get(volunteer.personId)) + (row.substitutePersonId === volunteer.personId ? ' · suggested' : '')}))
+  const replacement = c.assignments.find(item => item.id === row.replacementAssignmentId)
+  const respond = async (response: string, substitutePersonId?: string) => {
+    setFailed(false)
+    try {
+      await command('ministries.respond', {id: row.id, response, ...(substitutePersonId ? {substitutePersonId} : {})})
+      setConfirm('')
+    } catch { setFailed(true) }
+  }
+  return <div className="parish-assignment">
+    <PageHeader title={row.roleLabel} subtitle={dayText(row.date, { dateStyle: 'full' }) + ' · ' + when}
+      breadcrumb={<nav aria-label="Breadcrumb" className="chms-breadcrumb"><Link href="/parish">Parish home</Link> / <Link href={'/ministries/' + ministry.id}>{ministry.name}</Link></nav>}
+      />
+    <Panel title={event.title} action={<StatusBadge value={row.status}/>}>
+      <div className="parish-volunteer"><strong><PersonName id={row.personId}/></strong><span>{ministry.name}</span></div>
+      {open && (own || manager) && ['pending','accepted','declined'].includes(status) && <>
+        {!own && <p>Record the volunteer’s response after speaking with them.</p>}
+        {confirm ? <div className="chms-inline-note">
+          <p>{confirm === 'accept' ? 'Confirm this assignment' : 'Record a decline'} for <PersonName id={row.personId}/>?</p>
+          <Actions><Button busy={busy} onClick={() => void respond(confirm)}>Save response</Button><Button disabled={busy} tone="quiet" onClick={() => setConfirm('')}>Cancel</Button></Actions>
+        </div> : <Actions>
+          {status !== 'accepted' && <Button disabled={busy} onClick={() => own ? void respond('accept') : setConfirm('accept')}>{own ? 'I can serve' : 'Record acceptance'}</Button>}
+          {status !== 'declined' && <Button disabled={busy} tone="secondary" onClick={() => setConfirm('decline')}>{own ? 'I can’t serve' : 'Record decline'}</Button>}
+          {status !== 'declined' && <Button tone="quiet" busy={busy} onClick={() => void respond('substitute')}>Request a substitute</Button>}
+        </Actions>}
+      </>}
+      {cover && open && manager && <div className="parish-cover">
+        <h3>Find cover</h3>
+        <p>Choose an active volunteer. Anyone already scheduled in your view is excluded. The replacement will still need to confirm.</p>
+        {choices.length ? <Field kind="select" label="Replacement volunteer" value={nominee} options={[{value:'', label:'Choose a volunteer'}, ...choices]} onChange={e => pick(e.target.value)}/>
+          : <p>No available volunteers in this roster.</p>}
+        <Actions>
+          {choices.length > 0 && <Button disabled={!choices.some(item => item.value === nominee)} busy={busy} onClick={() => void respond(status === 'declined' ? 'cover_decline' : 'approve_substitute', nominee)}>Assign replacement</Button>}
+          {status === 'substitute_requested' && <Button tone="secondary" disabled={busy} onClick={() => void respond('reject_substitute')}>Keep original assignment</Button>}
+        </Actions>
+      </div>}
+      {status === 'substitute_requested' && !manager && <p>The ministry leader will review your request for cover.</p>}
+      {replacement && <div className="chms-inline-note"><Link href={assignmentPath(replacement)}>Open replacement for <PersonName id={replacement.personId}/></Link></div>}
+      {failed && <Button tone="secondary" onClick={() => void refresh().then(() => {setFailed(false); setConfirm(''); pick('')}).catch(() => {})}>Refresh assignment</Button>}
+      <div className="parish-foot">
+        <Link href={'/events/' + event.id}>{originalDate === row.date ? 'Event details' : 'Original event'}</Link>
+        {isSunday && row.date >= DEMO_DATE && <Link href={'/parish/sunday/' + row.date}>Sunday plan</Link>}
+        <Link href={'/ministries/' + ministry.id}>Ministry roster</Link>
+      </div>
+    </Panel>
+  </div>
+}

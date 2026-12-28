@@ -1,3 +1,4 @@
+import { checkInOpen, parishInput, parishInstant, shiftDay, shiftMonth } from './event-calendar'
 import originalSeed from '../../../data/seed.json'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_NOW, decimal, findRow, makeRow, moneyCents, reference, requireCapability, ROLE_IDS, rows, safeCsv, text, usd } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
@@ -52,26 +53,59 @@ function recurrence(value: unknown, start: string) {
   const interval = integer(input.interval ?? 1, 'Recurrence interval', 1, 12), until = input.until ? businessDate(input.until, 'Recurrence end') : ''
   if (until && until < start.slice(0, 10)) fail('Recurrence end cannot precede the first occurrence.'); return { frequency: input.frequency, interval, until }
 }
+function isHouseholdMember(person: ChmsRow | undefined, household: ChmsRow | undefined): boolean {
+  return Boolean(person && household && household.status === 'active' && household.tenantId === person.tenantId &&
+    person.householdId === household.id && Array.isArray(household.memberIds) && household.memberIds.includes(person.id))
+}
 function familyId(state: ChmsState, context: ChmsContext): string {
   const actor = reference(state, 'people', context.personId, context)!
-  if (!actor.householdId || actor.householdId !== context.householdId) fail('Your family identity does not match the parish record.', 403)
-  reference(state, 'households', context.householdId, context); return context.householdId
+  const household = rows(state, 'households', context).find(h => h.id === context.householdId)
+  if (!isHouseholdMember(actor, household)) fail('Your family identity does not match the parish record.', 403)
+  return context.householdId
+}
+
+// One test for both the projected roster and command authorization. A family booking
+// belongs to its original household. An individual registration follows its attendee.
+function registrationAccess(state: ChmsState, context: ChmsContext): (registration: ChmsRow) => boolean {
+  if (can(context, 'events.manage')) return () => true
+  const people = new Map(rows(state, 'people', context).map(p => [p.id, p]))
+  const actor = people.get(context.personId)
+  const household = rows(state, 'households', context).find(h => h.id === context.householdId)
+  const verified = isHouseholdMember(actor, household)
+  return registration => {
+    const ids = registration.participantIds ?? [registration.personId]
+    if (!actor || !Array.isArray(ids) || ids[0] !== registration.personId || ids.length !== registration.count || new Set(ids).size !== ids.length) return false
+    if (!registration.householdId) {
+      return ids.length === 1 && (registration.personId === actor.id || verified && isHouseholdMember(people.get(registration.personId), household))
+    }
+    return verified && registration.householdId === household?.id && ids.every(id => isHouseholdMember(people.get(id), household))
+  }
 }
 function ownRegistration(state: ChmsState, context: ChmsContext, registration: ChmsRow) {
-  if (can(context, 'events.manage')) return
-  familyId(state, context)
-  const person = reference(state, 'people', registration.personId, context)!
-  if (registration.householdId && person.householdId !== registration.householdId) fail('Registration family reference is inconsistent.', 403)
-  assertOwn(context, person.id, person.householdId)
+  if (!registrationAccess(state, context)(registration)) fail('This record is outside your permitted family scope.', 403)
 }
-function inScope(state: ChmsState, event: ChmsRow, personId: string, householdId: string, role?: string): boolean {
-  return event.visibility === 'public' || (event.invitedPersonIds ?? []).includes(personId) || (event.invitedHouseholdIds ?? []).includes(householdId) || Boolean(role && (event.allowedRoles ?? []).includes(role)) || rows(state, 'volunteers').some(v => v.personId === personId && (event.ministryIds ?? []).includes(v.ministryId) && v.status === 'active' && rows(state, 'ministries').some(m => m.id === v.ministryId && m.status === 'active'))
+
+function inScope(state: ChmsState, event: ChmsRow, person: ChmsRow, role?: string, householdId = person.householdId): boolean {
+  if (event.visibility === 'public') return true
+  if (event.visibility !== 'private') return false
+  if (event.invitedPersonIds?.includes(person.id) || role && event.allowedRoles?.includes(role)) return true
+  if (householdId && event.invitedHouseholdIds?.includes(householdId) &&
+    isHouseholdMember(person, rows(state, 'households').find(h => h.id === householdId))) return true
+  return rows(state, 'volunteers').some(v => v.personId === person.id && v.status === 'active' &&
+    event.ministryIds?.includes(v.ministryId) && rows(state, 'ministries').some(m => m.id === v.ministryId && m.status === 'active'))
+}
+
+/** Check the nominee's actual invitation, independent of the scheduler's management rights. */
+export function eventInvitesPerson(state: ChmsState, context: ChmsContext, event: ChmsRow, personId: string): boolean {
+  if (state.tenantId !== context.tenantId || event.tenantId !== context.tenantId) return false
+  const person = rows(state, 'people', context).find(p => p.id === personId)
+  if (!person || !['active', 'visitor', 'catechumen'].includes(person.status)) return false
+  return person.id === context.personId ? inScope(state, event, person, context.role, context.householdId) : inScope(state, event, person)
 }
 export function eventVisible(state: ChmsState, context: ChmsContext, event: ChmsRow): boolean {
+  if (context.tenantId !== state.tenantId || event.tenantId !== context.tenantId) return false
   if (can(context, 'events.manage')) return true
-  if (event.status !== 'published') return false
-  const actor = rows(state, 'people', context).find(p => p.id === context.personId), household = actor?.householdId === context.householdId ? context.householdId : ''
-  return inScope(state, event, actor?.id ?? '', household, context.role)
+  return event.status === 'published' && (event.visibility === 'public' || eventInvitesPerson(state, context, event, context.personId))
 }
 function eventFor(state: ChmsState, context: ChmsContext, id: unknown): ChmsRow {
   const event = findRow(state, 'events', text(id, 'Event', true, 80), context); if (!eventVisible(state, context, event)) fail('This event is outside your invitation scope.', 403); return event
@@ -103,9 +137,14 @@ function promote(state: ChmsState, context: ChmsContext, event: ChmsRow): string
   let available = event.capacity - eventTotals(state, event.id).occupied; const promoted: string[] = []
   // Strict FIFO, whole-family promotion: never split or bypass the first waiting family.
   for (const waiting of rows(state, 'registrations', context).filter(r => r.eventId === event.id && r.status === 'waitlisted').sort((a, b) => a.queueOrder - b.queueOrder)) {
+    // Older registrations captured a role only when the actor was the primary attendee.
+    const roleHolder = waiting.audiencePersonId ?? waiting.personId
+    const household = waiting.householdId ? rows(state, 'households', context).find(h => h.id === waiting.householdId) : undefined
     const eligible = (waiting.participantIds ?? [waiting.personId]).every((id: string) => {
       const person = rows(state, 'people', context).find(p => p.id === id)
-      return person && ['active', 'visitor', 'catechumen'].includes(person.status) && (!waiting.householdId || person.householdId === waiting.householdId && rows(state, 'households', context).some(h => h.id === waiting.householdId && h.status === 'active')) && inScope(state, event, person.id, person.householdId, person.id === waiting.personId ? waiting.audienceRole : undefined)
+      return person && ['active', 'visitor', 'catechumen'].includes(person.status) &&
+        (!waiting.householdId || isHouseholdMember(person, household)) &&
+        inScope(state, event, person, person.id === roleHolder ? waiting.audienceRole : undefined)
     })
     if (!eligible) { waiting.status = 'cancelled'; waiting.paymentStatus = 'void'; waiting.cancelledAt = DEMO_NOW; waiting.cancellationReason = 'Participant eligibility or private invitation changed before promotion.'; touch(waiting); continue }
     if (waiting.count > available) break
@@ -117,8 +156,8 @@ function pick(row: ChmsRow, fields: string[]): ChmsRow { return Object.fromEntri
 export function eventsProjection(state: ChmsState, context: ChmsContext): Partial<Collections> {
   scope(state, context, 'events.read')
   const manager = can(context, 'events.manage'), eventRows = rows(state, 'events', context).filter(e => eventVisible(state, context, e)), eventIds = new Set(eventRows.map(e => e.id))
-  const actor = rows(state, 'people', context).find(p => p.id === context.personId), household = actor?.householdId === context.householdId ? context.householdId : ''
-  const registrations = rows(state, 'registrations', context).filter(r => eventIds.has(r.eventId) && (manager || r.personId === actor?.id || household && (r.householdId === household || rows(state, 'people', context).some(p => p.id === r.personId && p.householdId === household))))
+  const allowed = registrationAccess(state, context)
+  const registrations = rows(state, 'registrations', context).filter(r => eventIds.has(r.eventId) && allowed(r))
   const registrationIds = new Set(registrations.map(r => r.id))
   return {
     events: eventRows.map(e => ({ ...pick(e, ['title', 'description', 'start', 'end', 'facilityId', 'assetIds', 'capacity', 'visibility', 'type', 'recurrence', 'seriesId', 'status', 'feeCents', ...(manager ? ['vendorId', 'invitedPersonIds', 'invitedHouseholdIds', 'allowedRoles', 'ministryIds', 'deliveryHistory', 'websiteAdapter', 'createdBy'] : [])]), ...{ occupied: eventTotals(state, e.id).occupied, waitlisted: eventTotals(state, e.id).waitlisted, checkedIn: eventTotals(state, e.id).checkedIn }, ...(manager ? { finances: eventTotals(state, e.id) } : {}) })),
@@ -195,29 +234,54 @@ export const eventsModule: DomainModule = {
       scope(state, context, 'portal.self'); const event = eventFor(state, context, payload.eventId); openEvent(event)
       const person = reference(state, 'people', payload.personId, context)!, household = reference(state, 'households', payload.householdId, context, true), count = integer(payload.count ?? 1, 'Party size', 1, 300)
       if (['deceased', 'transferred', 'inactive'].includes(person.status)) fail('This person is not eligible for a new event registration.')
-      if (household && (person.householdId !== household.id || household.status !== 'active')) fail('The person must belong to the selected active family.')
+      if (household && !isHouseholdMember(person, household)) fail('The person must belong to the selected active family.')
       if (!household && count !== 1) fail('Family registration requires a household reference.')
       if (!can(context, 'events.manage')) { familyId(state, context); assertOwn(context, person.id, person.householdId) }
-      if (!inScope(state, event, person.id, person.householdId, !can(context, 'events.manage') && person.id === context.personId ? context.role : undefined)) fail('This participant is outside the private event invitation scope.', 403)
-      const members = household ? rows(state, 'people', context).filter(p => p.householdId === household.id && !['deceased', 'transferred', 'inactive'].includes(p.status)).sort((a, b) => a.id === person.id ? -1 : b.id === person.id ? 1 : a.id.localeCompare(b.id)) : [person]
+      const actorId = !can(context, 'events.manage') ? context.personId : ''
+      if (!inScope(state, event, person, person.id === actorId ? context.role : undefined)) fail('This participant is outside the private event invitation scope.', 403)
+      const members = household ? rows(state, 'people', context).filter(p => isHouseholdMember(p, household) && !['deceased', 'transferred', 'inactive'].includes(p.status)).sort((a, b) => a.id === person.id ? -1 : b.id === person.id ? 1 : a.id.localeCompare(b.id)) : [person]
       if (count > members.length) fail('Party size exceeds the eligible members of this household.')
-      const participantIds = members.slice(0, count).map(p => p.id)
-      if (members.slice(0, count).some(p => !inScope(state, event, p.id, p.householdId, !can(context, 'events.manage') && p.id === context.personId ? context.role : undefined))) fail('Every family attendee must be covered by the private invitation scope.', 403)
+      // Legacy clients send only a count. The calendar can pick specific family members.
+      const participantIds = payload.participantIds === undefined
+        ? members.slice(0, count).map(p => p.id)
+        : ids(payload.participantIds, 'Attendees')
+      if (participantIds.length !== count || participantIds[0] !== person.id) fail('Choose the primary attendee first and confirm the party size.')
+      const eligible = new Map(members.map(p => [p.id, p]))
+      const participants = participantIds.map(id => eligible.get(id) ?? fail('Choose eligible members of this household only.', 403))
+      if (participants.some(p => !inScope(state, event, p, p.id === actorId ? context.role : undefined))) fail('Every family attendee must be covered by the private invitation scope.', 403)
       if (rows(state, 'registrations', context).some(r => r.eventId === event.id && r.status !== 'cancelled' && (r.participantIds ?? [r.personId]).some((id: string) => participantIds.includes(id)))) fail('A participant already has an active registration for this event.', 409)
       const existingWaitlist = rows(state, 'registrations', context).some(r => r.eventId === event.id && r.status === 'waitlisted'), status = !existingWaitlist && eventTotals(state, event.id).occupied + count <= event.capacity ? 'confirmed' : 'waitlisted'
       const feeCents = exactMultiply(event.feeCents, count), queueOrder = Math.max(0, ...rows(state, 'registrations', context).filter(r => r.eventId === event.id).map(r => r.queueOrder ?? 0)) + 1
-      const registration = addRow(state, 'registrations', { eventId: event.id, personId: person.id, householdId: household?.id ?? '', participantIds, count, status, queueOrder, feeCents, audienceRole: person.id === context.personId && !can(context, 'events.manage') ? context.role : '', paymentStatus: feeCents ? status === 'waitlisted' ? 'deferred' : 'due' : 'no_fee', paymentReference: '', paymentAt: '' }, 'reg')
+      const audiencePersonId = participantIds.includes(actorId) ? actorId : ''
+      const registration = addRow(state, 'registrations', {
+        eventId: event.id, personId: person.id, householdId: household?.id ?? '', participantIds, count, status, queueOrder, feeCents,
+        audiencePersonId, audienceRole: audiencePersonId ? context.role : '',
+        paymentStatus: feeCents ? status === 'waitlisted' ? 'deferred' : 'due' : 'no_fee', paymentReference: '', paymentAt: '',
+      }, 'reg')
       return { message: status === 'confirmed' ? `Registration confirmed for ${count}; fee ${usd(feeCents)}${feeCents ? ' is due (simulation only)' : ''}.` : `Party of ${count} added to the FIFO waitlist. No payment collected.`, record: registration }
     } },
     'events.checkIn': { capability: 'events.manage', run(state, context, payload) {
       scope(state, context, 'events.manage'); const registration = reference(state, 'registrations', payload.registrationId, context)!, event = eventFor(state, context, registration.eventId)
       if (event.status !== 'published' || !['confirmed', 'checked_in'].includes(registration.status)) fail('Only confirmed registrations for published events can check in.', 409)
-      if (Date.parse(DEMO_NOW) < Date.parse(event.start) - 7200000 || Date.parse(DEMO_NOW) > Date.parse(event.end) + 86400000) fail('Check-in is available from two hours before the event until one day after it ends.', 409)
+      if (!checkInOpen(event)) fail('Check-in is available from two hours before the event until one day after it ends.', 409)
       for (const id of registration.participantIds ?? [registration.personId]) { const person = reference(state, 'people', id, context)!; if (!['active', 'visitor', 'catechumen'].includes(person.status)) fail('An attendee is no longer eligible for check-in.', 409) }
-      const prior = rows(state, 'attendance', context).find(r => r.registrationId === registration.id && r.status === 'present'); if (prior) return { message: 'This registration is already checked in.', record: prior }
+      const prior = rows(state, 'attendance', context).find(r => r.registrationId === registration.id && r.status === 'present'); if (prior) return { message: 'This registration is already checked in.', record: prior, alreadyPresent: true }
       registration.status = 'checked_in'; touch(registration)
       const attendance = addRow(state, 'attendance', { eventId: event.id, registrationId: registration.id, personId: registration.personId, householdId: registration.householdId, count: registration.count, status: 'present', checkedInAt: DEMO_NOW, checkedInBy: context.actorId }, 'att')
-      return { message: `${registration.count} attendees checked in.`, record: attendance, ids: [attendance.id, registration.id, event.id] }
+      return { message: `${registration.count} ${registration.count === 1 ? 'attendee' : 'attendees'} checked in.`, record: attendance, ids: [attendance.id, registration.id, event.id] }
+    } },
+    'events.undoCheckIn': { capability: 'events.manage', run(state, context, payload) {
+      scope(state, context, 'events.manage')
+      const attendance = reference(state, 'attendance', payload.attendanceId, context)!
+      const registration = reference(state, 'registrations', attendance.registrationId, context)!
+      const event = eventFor(state, context, attendance.eventId)
+      if (attendance.checkedInBy !== context.actorId) fail('Only the staff member who recorded this arrival can undo it.', 403)
+      if (!checkInOpen(event)) fail('The check-in window has closed.', 409)
+      if (registration.eventId !== event.id || registration.status !== 'checked_in' || attendance.status !== 'present') fail('That arrival is no longer current. Refresh the welcome desk.', 409)
+      // Keep the original actor, time, attendance ID and audit history. A later arrival gets a new ID.
+      attendance.status = 'reversed'; attendance.reversedAt = DEMO_NOW; touch(attendance)
+      registration.status = 'confirmed'; touch(registration)
+      return { message: 'Check-in undone. The party is back on the expected list.', ids: [attendance.id, registration.id, event.id] }
     } },
     'events.cancelRegistration': { capability: 'portal.self', run(state, context, payload) {
       scope(state, context, 'portal.self'); const registration = reference(state, 'registrations', payload.id, context)!; ownRegistration(state, context, registration); const event = eventFor(state, context, registration.eventId)
@@ -277,17 +341,21 @@ export const eventsModule: DomainModule = {
     'events.scheduleNext': { capability: 'events.manage', run(state, context, payload) {
       scope(state, context, 'events.manage'); const source = eventFor(state, context, payload.id), rule = source.recurrence
       if (!rule || rule.frequency === 'none' || source.status !== 'published') fail('Choose a published recurring event.')
-      const next = new Date(source.start)
-      if (rule.frequency === 'weekly') next.setUTCDate(next.getUTCDate() + 7 * rule.interval)
-      else { const day = next.getUTCDate(); next.setUTCMonth(next.getUTCMonth() + rule.interval); if (next.getUTCDate() !== day) fail('The next month does not contain this day. Create a reviewed occurrence manually.') }
-      const start = next.toISOString(), end = new Date(next.getTime() + Date.parse(source.end) - Date.parse(source.start)).toISOString()
-      if (rule.until && start.slice(0, 10) > rule.until) fail('The recurrence end date has been reached.')
+      // Repeat on the same local weekday and clock time across changes to daylight saving.
+      const zone = state.settings.timezone, local = parishInput(source.start, zone), day = local.slice(0, 10)
+      const nextDay = rule.frequency === 'weekly' ? shiftDay(day, 7 * rule.interval) : shiftMonth(day, rule.interval)
+      if (rule.frequency === 'monthly' && nextDay.slice(8) !== day.slice(8)) fail('The next month does not contain this day. Create a reviewed occurrence manually.')
+      if (rule.until && nextDay > rule.until) fail('The recurrence end date has been reached.')
+      let next: number
+      try { next = Date.parse(parishInstant(nextDay + local.slice(10), zone)) + Date.parse(source.start) % 60000 }
+      catch (error) { fail(error instanceof Error ? error.message : 'Choose a valid parish time.') }
+      const start = new Date(next).toISOString(), end = new Date(next + Date.parse(source.end) - Date.parse(source.start)).toISOString()
       if (rows(state, 'events', context).some(e => e.seriesId === source.seriesId && e.start === start)) fail('This recurring occurrence already exists.', 409)
       conflicts(state, context, '', source.facilityId, '', start, end); source.assetIds.forEach((id: string) => conflicts(state, context, '', '', id, start, end))
       catalog(state, 'facilities', source.facilityId, context); source.assetIds.forEach((id: string) => catalog(state, 'assets', id, context)); catalog(state, 'vendors', source.vendorId, context, true)
       const fields = pick(source, ['title', 'description', 'facilityId', 'assetIds', 'vendorId', 'capacity', 'visibility', 'type', 'recurrence', 'seriesId', 'feeCents', 'invitedPersonIds', 'invitedHouseholdIds', 'allowedRoles', 'ministryIds'])
       const event = addRow(state, 'events', { ...Object.fromEntries(Object.entries(fields).filter(([k]) => !['id', 'tenantId', 'createdAt', 'updatedAt'].includes(k))), start, end, status: 'draft', deliveryHistory: [], websiteAdapter: { mode: 'simulation', status: 'not_exported' }, createdBy: context.actorId }, 'e'); bookEvent(state, context, event)
-      return { message: 'Next recurring occurrence saved as a draft with conflict-checked reservations. Review timezone/DST and publish.', record: event }
+      return { message: 'Next recurring occurrence saved as a draft with conflict-checked reservations. Review the parish time and publish.', record: event }
     } },
   },
 }
@@ -296,10 +364,10 @@ export function eventsCsv(events: ChmsRow[]): string {
   return safeCsv([fields, ...events.map(e => fields.map(k => k === 'fee' ? decimal(e.feeCents) : e[k] ?? ''))])
 }
 function icsEscape(value: unknown): string { return String(value ?? '').replaceAll('\\', '\\\\').replaceAll('\n', '\\n').replaceAll('\r', '').replaceAll(',', '\\,').replaceAll(';', '\\;') }
-export function eventsIcs(events: ChmsRow[]): string {
+export function eventsIcs(events: ChmsRow[], facilities = eventsOperationsCatalog.facilities): string {
   const stamp = (value: string) => value.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//OM Journey//Local Parish Events//EN', 'CALSCALE:GREGORIAN']
-  for (const event of events.filter(e => e.status === 'published')) lines.push('BEGIN:VEVENT', `UID:${icsEscape(event.id)}@omjourney.invalid`, `DTSTAMP:${stamp(DEMO_NOW)}`, `DTSTART:${stamp(event.start)}`, `DTEND:${stamp(event.end)}`, `SUMMARY:${icsEscape(event.title)}`, `DESCRIPTION:${icsEscape(event.description)}`, `CLASS:${event.visibility === 'private' ? 'PRIVATE' : 'PUBLIC'}`, `LOCATION:${icsEscape(eventsOperationsCatalog.facilities.find(f => f.id === event.facilityId)?.name ?? event.facilityId)}`, 'END:VEVENT')
+  for (const event of events.filter(e => e.status === 'published')) lines.push('BEGIN:VEVENT', `UID:${icsEscape(event.id)}@omjourney.invalid`, `DTSTAMP:${stamp(DEMO_NOW)}`, `DTSTART:${stamp(event.start)}`, `DTEND:${stamp(event.end)}`, `SUMMARY:${icsEscape(event.title)}`, `DESCRIPTION:${icsEscape(event.description)}`, `CLASS:${event.visibility === 'private' ? 'PRIVATE' : 'PUBLIC'}`, `LOCATION:${icsEscape(facilities.find(f => f.tenantId === event.tenantId && f.id === event.facilityId)?.name ?? event.facilityId)}`, 'END:VEVENT')
   lines.push('END:VCALENDAR')
   // RFC5545 folds by UTF-8 octets, not JS character count; unfold preserves Unicode.
   return lines.map(line => { const parts: string[] = []; let part = '', bytes = 0; for (const char of line) { const size = new TextEncoder().encode(char).length; if (bytes + size > 75) { parts.push(part); part = ' '; bytes = 1 } part += char; bytes += size } parts.push(part); return parts.join('\r\n') }).join('\r\n') + '\r\n'

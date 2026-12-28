@@ -1,0 +1,161 @@
+import { useMemo } from 'react'
+import type { ChmsRow } from '../core'
+import { useChms } from '../api'
+import { can, DEMO_NOW } from '../core'
+import { Button, DownloadButton, go, Link, PageHeader, StatusBadge } from '../ui'
+import { dateInTimeZone } from '../../domain/dates'
+import { currentOperationsCatalog, eventsCsv, eventsIcs } from './events'
+import { calendarRange, checkInOpen, clockText, dayText, eventSpan, matchesSearch, shiftDay, shiftMonth, type CalendarView } from './event-calendar'
+
+export type CalendarFilters = { day: string; view: CalendarView; query: string; period: string; type: string }
+
+export function defaultCalendar(timezone: string): CalendarFilters {
+  return { day: dateInTimeZone(DEMO_NOW, timezone), view: 'week', query: '', period: 'all', type: 'all' }
+}
+
+function describeDay(day: string) {
+  return dayText(day, { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
+function rangeHeading({ day, view }: CalendarFilters) {
+  if (view === 'all') return 'All dates'
+  if (view === 'day') return describeDay(day) + ', ' + day.slice(0, 4)
+  if (view === 'month') return dayText(day, { month: 'long', year: 'numeric' })
+  const { start, end } = calendarRange(day, view)!
+  const format = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  return format.formatRange(new Date(start), new Date(end))
+}
+
+function CalendarStrip({ filters, entries, today, onPick }: {
+  filters: CalendarFilters; entries: { first: string; last: string; event: ChmsRow }[]; today: string; onPick: (day: string) => void
+}) {
+  const { day, view } = filters
+  if (view === 'all') return null
+  const month = view === 'month'
+  const range = calendarRange(day, month ? 'month' : 'week')!
+  const start = month ? calendarRange(range.start, 'week')!.start : range.start
+  const end = month ? calendarRange(range.end, 'week')!.end : range.end
+  const days = Array.from({ length: 1 + (Date.parse(end) - Date.parse(start)) / 86400000 }, (_, i) => shiftDay(start, i))
+  return <div className={month ? 'ev-days ev-month' : 'ev-days'} aria-label={month ? 'Month calendar' : 'Week calendar'} role="group">
+    {month && ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => <span className="ev-weekday" key={name}>{name}</span>)}
+    {days.map(date => {
+      const matches = entries.filter(e => e.first <= date && e.last >= date)
+      const weekday = dayText(date, { weekday: 'short' })
+      return <button key={date} type="button" onClick={() => onPick(date)}
+        data-adjacent={month && (date < range.start || date > range.end)}
+        aria-label={`${describeDay(date)}, ${matches.length} ${matches.length === 1 ? 'event' : 'events'}`}
+        aria-current={date === today ? 'date' : undefined} aria-pressed={day === date && view === 'day'}>
+        {!month && <span>{weekday}</span>}
+        <strong>{Number(date.slice(8))}</strong>
+        <span className="ev-dots" aria-hidden="true">{matches.slice(0, 3).map(({ event }) => <i key={event.id} data-kind={event.type} />)}</span>
+        {month && matches[0] && <span className="ev-cell-text">{matches[0].event.title}{matches.length > 1 && ` +${matches.length - 1}`}</span>}
+      </button>
+    })}
+  </div>
+}
+
+function AgendaRow({ event, location }: { event: ChmsRow; location: string }) {
+  const { state, context } = useChms()
+  const zone = state.settings.timezone
+  const manager = can(context, 'events.manage')
+  const ongoing = event.status === 'published' && Date.parse(event.start) <= Date.parse(DEMO_NOW) && Date.parse(event.end) > Date.parse(DEMO_NOW)
+  const sameDate = dateInTimeZone(event.start, zone) === dateInTimeZone(event.end, zone)
+  const self = !manager && state.collections.registrations.find(r => r.eventId === event.id && r.status !== 'cancelled')
+  return <article className="ev-row" data-live={ongoing} data-kind={event.type}>
+    <div className="ev-hours">
+      <time dateTime={event.start}>{clockText(event.start, zone)}</time>
+      <time dateTime={event.end}>{!sameDate && dayText(dateInTimeZone(event.end, zone), { month: 'short', day: 'numeric' }) + ' '}{clockText(event.end, zone)}</time>
+    </div>
+    <div className="ev-row-main">
+      <Link className="ev-title" href={`/events/${event.id}`}>{event.title}</Link>
+      <span>{location} · {event.type === 'liturgical' ? 'Liturgical' : 'Community'}{event.visibility === 'private' && ' · Private'}{event.recurrence?.frequency === 'weekly' && ' · Weekly'}</span>
+    </div>
+    <div className="ev-row-meta">
+      {event.status === 'draft' ? <StatusBadge value="draft" /> : self ? <StatusBadge value={self.status} /> : <span>{event.occupied} / {event.capacity} seats</span>}
+      {event.waitlisted > 0 && <span>{event.waitlisted} waiting</span>}
+      {ongoing && <strong>In progress</strong>}
+    </div>
+    {manager && checkInOpen(event) ? <Button className="ev-live-button" onClick={() => go(`/events/${event.id}/check-in`)}>Open check-in</Button> :
+      <Link className="ev-open" href={`/events/${event.id}`}><span className="omj-sr-only">Open {event.title}</span><span aria-hidden="true">›</span></Link>}
+  </article>
+}
+
+export default function EventCalendar({ filters, onChange }: { filters: CalendarFilters; onChange: (filters: CalendarFilters) => void }) {
+  const { state, context } = useChms()
+  const manager = can(context, 'events.manage')
+  const { day, view, query, period, type } = filters
+  const timezone = state.settings.timezone
+  const { facilities } = useMemo(() => currentOperationsCatalog({ settings: state.settings }), [state.settings])
+  const schedule = useMemo(() => {
+    const names = new Map(facilities.filter(f => f.tenantId === context.tenantId).map(f => [f.id, f.name]))
+    return state.collections.events.map(event => ({ event, location: names.get(event.facilityId) ?? 'Parish venue', ...eventSpan(event, timezone) }))
+      .sort((a, b) => Date.parse(a.event.start) - Date.parse(b.event.start))
+  }, [state.collections.events, facilities, context.tenantId, timezone])
+  const update = (updates: Partial<CalendarFilters>) => onChange({ ...filters, ...updates })
+  const changePage = (step: number) => update({ day: view === 'month' ? shiftMonth(day, step) : shiftDay(day, (view === 'week' ? 7 : 1) * step) })
+  const defaults = defaultCalendar(timezone)
+  const range = calendarRange(day, view)
+  const entries = schedule
+    .filter(({ event, location }) => matchesSearch(query, [event.title, event.type, event.visibility, event.status, location]) &&
+      (period === 'all' || (period === 'past') === (Date.parse(event.end) <= Date.parse(DEMO_NOW))) &&
+      (type === 'all' || type === event.type))
+  const results = entries.filter(({ first, last }) => !range || first <= range.end && last >= range.start)
+  const groups = new Map<string, typeof results>()
+  for (const entry of results) {
+    const key = entry.first
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(entry)
+  }
+  const filtered = Boolean(query || period !== 'all' || type !== 'all')
+  const outside = entries.length - results.length
+  return <>
+    <PageHeader title="Parish calendar" subtitle={`${describeDay(defaults.day)} · Demo clock · ${timezone.replaceAll('_', ' ')}`}
+      primaryAction={manager && <Button onClick={() => go('/events/new')}>Create event</Button>}
+      secondaryActions={<DownloadButton filename="parish-events.ics" content={() => eventsIcs(state.collections.events, facilities)} mime="text/calendar;charset=utf-8">Export calendar</DownloadButton>} />
+    <section className="chms-panel ev-calendar" aria-label="Parish events">
+      <div className="ev-calendar-head">
+        <h2 aria-live="polite">{rangeHeading(filters)}</h2>
+        <div className="ev-nav">
+          {range && <><button type="button" disabled={day <= '0002-01-31'} aria-label={`Previous ${view}`} onClick={() => changePage(-1)}>‹</button>
+            <button type="button" onClick={() => update({ day: defaults.day, view: 'day' })}>Today</button>
+            <button type="button" disabled={day >= '9998-12-01'} aria-label={`Next ${view}`} onClick={() => changePage(1)}>›</button></>}
+        </div>
+        {view === 'month' && <input type="month" aria-label="Jump to month" className="omj-field__control ev-month-jump"
+          value={day.slice(0, 7)} min="0002-01" max="9998-12" onChange={e => {
+            if (e.target.value && e.target.validity.valid) update({ day: e.target.value + '-01' })
+          }} />}
+        <div className="ev-switch" role="group" aria-label="Calendar view">
+          {(['day', 'week', 'month', 'all'] as const).map(mode => <button key={mode} type="button" aria-pressed={mode === view} onClick={() => update({ view: mode })}>{mode === 'all' ? 'All dates' : mode[0].toUpperCase() + mode.slice(1)}</button>)}
+        </div>
+      </div>
+      <CalendarStrip filters={filters} entries={entries} today={defaults.day} onPick={date => update({ day: date, view: 'day' })} />
+      <div className="ev-filters">
+        <input type="search" className="omj-field__control" placeholder="Search events or venues" aria-label="Search events" value={query} onChange={e => update({ query: e.target.value })} />
+        <select className="omj-field__control" aria-label="Event type" value={type} onChange={e => update({ type: e.target.value })}>
+          <option value="all">All types</option><option value="liturgical">Liturgical</option><option value="community">Community</option>
+        </select>
+        <select className="omj-field__control" aria-label="Event period" value={period} onChange={e => update({ period: e.target.value })}>
+          <option value="all">Any time</option><option value="upcoming">Upcoming & live</option><option value="past">Past</option>
+        </select>
+        {filtered && <Button tone="quiet" size="sm" onClick={() => update({ query: '', period: 'all', type: 'all' })}>Clear filters</Button>}
+      </div>
+      <div className="ev-results" aria-live="polite">
+        <span>{results.length} {results.length === 1 ? 'event' : 'events'} · {results.reduce((sum, { event }) => sum + event.occupied, 0)} seats booked</span>
+        {filtered && outside > 0 && <button type="button" className="chms-text-button" onClick={() => update({ view: 'all' })}>See all {entries.length} across dates</button>}
+        <div className="ev-legend"><i data-kind="liturgical" />Liturgical <i data-kind="community" />Community</div>
+      </div>
+      {[...groups].map(([date, rows]) => <section key={date} className="ev-group">
+        <h3><time dateTime={date}>{date === defaults.day && 'Today · '}{describeDay(date)}{view === 'all' && ', ' + date.slice(0, 4)}</time></h3>
+        {rows.map(({ event, location }) => <AgendaRow key={event.id} event={event} location={location} />)}
+      </section>)}
+      {!results.length && <div className="chms-empty-state">
+        <strong>{filtered ? 'No matching events here' : 'No events on this schedule'}</strong>
+        <p>{filtered ? 'Try another title, venue or event type.' : 'Choose another date or browse all parish events.'}</p>
+        <Button tone="secondary" onClick={() => onChange({ ...defaults, view: 'all' })}>Browse all events</Button>
+      </div>}
+      <footer className="ev-footer"><span>Calendar export includes all visible published events. CSV follows this view.</span>
+        <DownloadButton filename="parish-events.csv" content={() => eventsCsv(results.map(entry => entry.event))}>Export filtered list</DownloadButton>
+      </footer>
+    </section>
+  </>
+}

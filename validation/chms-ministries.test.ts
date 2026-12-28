@@ -296,3 +296,34 @@ test('real local service persists ministry commands through a restart using isol
     assert.ok(own.collections.volunteers.every(row => row.personId === 'p009'))
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+test('a declined duty can be covered once by a roster manager, with a fresh confirmation and the old duty retained', () => {
+  const state = fixture(), own = selfAssignment(state)
+  const cover = { id: own.id, response: 'cover_decline', substitutePersonId: 'p002' }
+  rejects(() => command(state, 'ministries.respond', cover, 'ministry_leader'), 409)
+  const declined = command(state, 'ministries.respond', { id: own.id, response: 'decline' }, 'parishioner')
+  rejects(() => command(declined.state, 'ministries.respond', cover, 'parishioner'), 403)
+  rejects(() => command(declined.state, 'ministries.respond', { ...cover, substitutePersonId: 'p004' }, 'ministry_leader'), 409)
+  const next = command(declined.state, 'ministries.respond', cover, 'ministry_leader')
+  const original = assignment(next.state, own.id)
+  const replacement = assignment(next.state, original.replacementAssignmentId)
+  assert.equal(original.status, 'substituted')
+  assert.equal(original.response, 'cover_decline')
+  assert.equal(replacement.personId, 'p002')
+  assert.equal(replacement.status, 'pending')
+  assert.equal(replacement.replacesAssignmentId, original.id)
+  rejects(() => command(next.state, 'ministries.respond', cover, 'ministry_leader'), 409)
+})
+
+test('a private event must invite a volunteer before a manager can assign them or approve cover', () => {
+  const state = fixture(), own = selfAssignment(state)
+  Object.assign(state.collections.events[0], { visibility: 'private', invitedPersonIds: ['p009'] })
+  rejects(() => command(state, 'ministries.assign', schedule), 409)
+  for (const [response, action] of [['decline', 'cover_decline'], ['substitute', 'approve_substitute']]) {
+    const request = command(state, 'ministries.respond', {id: own.id, response}, 'parishioner')
+    const cover = {id: own.id, response: action, substitutePersonId: 'p002'}
+    rejects(() => command(request.state, 'ministries.respond', cover), 409)
+    request.state.collections.events[0].invitedPersonIds.push('p002')
+    assert.equal(command(request.state, 'ministries.respond', cover).result.record!.status, 'substituted')
+  }
+})

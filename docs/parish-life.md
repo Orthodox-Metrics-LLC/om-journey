@@ -1,0 +1,35 @@
+# A week at the parish
+
+Run the [local demonstration](../RUN_LOCAL.md) with the API. The fictional parish clock starts on Wednesday, November 4, 2026. Choose a role from the header to try the same week from different perspectives. Keep real parish data out of the demo.
+
+## Welcome a family
+
+1. As the secretary, choose **Register a family** in People & Households. Use the matching profiles to find an existing family or start one. Add a child and a second adult before saving.
+2. Set a follow-up, owner and due date. The family appears in the office queue with a direct link to the profile. Open the task there to complete it or change the plan.
+3. Try this from an approved family registration in Forms & Requests as well. The intake can finish with the new family in one save. A duplicate warning or failed save leaves the request open.
+
+Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical name, a household, a ministry or an event. This search excludes private notes and contacts supplied solely for finance.
+
+## Prepare for Sunday
+
+Open **Parish home** and follow a volunteer duty to the exact assignment. A roster manager can record a decline, choose eligible cover and follow the replacement to a separate confirmation. A recurring duty appears on its scheduled Sunday even when the original event belongs to a previous week.
+
+The Sunday plan separates the service schedule, team coverage and unconfirmed requests. Use the staff print view after verifying the date. It omits pending services, private notes and contact information. The printed team list contains names and needs staff handling.
+
+From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible.
+
+## Prepare a memorial visit
+
+As a priest, open the fictional example at `/remembrance/p043` in the running app. Review the proposed OM Records funeral reference. Only clergy can authorize this link. Compare a case that has no matched grave. ChMS must never guess a burial site. Select a suggested remembrance date, check the calendar and submit a memorial request. Clergy decide the actual service date. Print the visit sheet only for staff who need the included grave locations.
+
+The Remembrance service reads a small fictional fixture in `server/heritage.ts`. Its mapping uses explicit parish-scoped identifiers. A proposed link still needs a consistent subject and date. An ambiguous or unavailable location stays out of the visit sheet. OM Records owns the register and OM Cemetery owns the interment and location. Journey stores its workflow and reference decisions. It does not edit either source.
+
+Live service access requires verified server identity, parish and product permissions, approved source connections and identity mappings, and a source-side audit path. The role selector and demonstration headers cannot establish those permissions. Never point the demo service at live sources.
+
+## Verify locally
+
+Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:deployment` and `pnpm validate:data`. For browser coverage run `pnpm test:parish`, `pnpm test:browser` and `pnpm test:operator-ui`. Set `CHMS_CHROMIUM_PATH` when using an existing Chromium executable. The browser runs use isolated fictional stores.
+
+## Design references
+
+The design exploration included [Planning Center follow-up workflows](https://help.planningcenter.com/en/139207-common-workflows.html), [Breeze person entry](https://support.breezechms.com/hc/en-us/articles/27415611080215-Add-People), [ChurchTrac task automation](https://www.churchtrac.com/support/settings/task-automations) and [Parish Data for Greek Orthodox ministries](https://www.acstechnologies.com/parish-data/ministries/greek-orthodox/). The [Orthodox Church in America on remembrance](https://www.oca.org/questions/deathfunerals/prayers-for-the-departed) provides background for suggested dates. Local practice and the priest's decision govern the service.

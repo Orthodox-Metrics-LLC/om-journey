@@ -34,6 +34,10 @@ export interface PortalSummary {
 export function portalSummary(state: ChmsState, context: ChmsContext, date = DEMO_DATE): PortalSummary {
   const today = businessDate(date, 'Portal business date'), { person, household } = portalIdentity(state, context)
   const family = rows(state, 'people', context).filter(row => row.householdId === household.id), familyIds = new Set(family.map(row => row.id))
+  // Moving a person into this home must not transfer a different household's requests.
+  // Older, unscoped requests may only appear for the signed-in person themselves.
+  const familyRequest = (row: ChmsRow) => familyIds.has(row.personId) &&
+    (row.householdId === household.id || (row.householdId === undefined && row.personId === person.id))
   // Sharing a household does not put another adult's giving on your personal statement.
   const contributions = rows(state, 'contributions', context).filter(row => row.personId === person.id)
   const annualGifts = contributions.filter(row => row.status === 'posted' && String(row.date ?? '').slice(0, 4) === today.slice(0, 4))
@@ -47,9 +51,10 @@ export function portalSummary(state: ChmsState, context: ChmsContext, date = DEM
     person, household, family, contributions, annualGifts, annualTotalCents: exactTotal(annualGifts), upcoming, registrations, volunteers, assignments,
     pendingAssignments: assignments.filter(row => row.status === 'pending' && assignmentStart(row, events).slice(0, 10) >= today),
     applications: rows(state, 'ministryApplications', context).filter(row => row.personId === person.id),
-    corrections: rows(state, 'corrections', context).filter(row => familyIds.has(row.personId) && row.requestedBy === context.actorId),
-    requests: rows(state, 'worshipRequests', context).filter(row => familyIds.has(row.personId)),
-    submissions: rows(state, 'submissions', context).filter(row => row.requesterPersonId === person.id || row.personId === person.id),
+    // The people service verifies the household before removing its ID from a member's correction.
+    corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && familyIds.has(row.personId) && (row.householdId === undefined || row.householdId === household.id)),
+    requests: rows(state, 'worshipRequests', context).filter(familyRequest),
+    submissions: rows(state, 'submissions', context).filter(row => familyRequest(row) && (row.requesterPersonId === person.id || row.personId === person.id)),
     notifications: rows(state, 'notifications', context).filter(row => row.personId === person.id),
   }
 }

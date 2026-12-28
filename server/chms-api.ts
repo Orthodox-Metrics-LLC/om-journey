@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Plugin } from 'vite'
 import { ChmsError, type ChmsState, type DomainModule, type ChmsContext, type ChmsRole, COLLECTION_NAMES, ROLE_IDS, applyCommand, can, createState, demoContext, projectState } from '../src/chms/core'
 import { CHMS_MODULES } from '../src/chms/registry'
+import { checkSampleBurialLink, readRemembrance } from './heritage'
 
 export interface ApiOptions { storagePath?: string; modules?: DomainModule[] }
 function validateStoredState(state: ChmsState): void {
@@ -59,6 +60,9 @@ export function createChmsService(options: ApiOptions = {}) {
   async function execute(context: ChmsContext, action: string, payload: Record<string, any>, commandId: string) {
     await initialize()
     const pending = queue.then(async () => {
+      if (action === 'orthodox.linkReference' && !state!.receipts[commandId]) {
+        checkSampleBurialLink(projectState(state!, modules, context), context, payload)
+      }
       const next = applyCommand(state!, modules, context, action, payload, commandId)
       if (next.state !== state) { validateStoredState(next.state); await atomicWrite(filename + '.backup', state!); await atomicWrite(filename, next.state); state = next.state }
       const projected = projectState(state!, modules, context)
@@ -78,6 +82,7 @@ export function createChmsService(options: ApiOptions = {}) {
       const context = contextFor(request)
       if (request.method === 'GET' && pathname === '/api/chms/health') return respond(response, 200, { status: 'ok', demo: true, authentication: 'FICTIONAL ROLE PREVIEW — NOT PRODUCTION AUTHENTICATION', storage: 'Local atomic JSON', tenant: context.tenantId })
       if (request.method === 'GET' && pathname === '/api/chms/state') return respond(response, 200, { context, state: await snapshot(context) })
+      if (request.method === 'GET' && pathname === '/api/chms/remembrance') return respond(response, 200, readRemembrance(await snapshot(context), context))
       if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => can(context, definition.capability) && (!['orthodox.reviewRequest', 'orthodox.linkReference'].includes(action) || context.role === 'priest')).map(([action, definition]) => ({ action, capability: definition.capability, domain: module.id, demo: true }))) })
       if (request.method === 'POST' && pathname === '/api/chms/command') {
         const value = await body(request)

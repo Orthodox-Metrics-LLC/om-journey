@@ -1,3 +1,5 @@
+import { addWelcomeTask, checkContact, checkFields, checkReview, retireWelcomeTask, updateWelcomeTask } from '../family/welcome'
+import { workflowsModule } from './workflows'
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text, updateRow } from '../core'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 
@@ -18,7 +20,14 @@ function own(state: ChmsState, context: ChmsContext, person: ChmsRow) {
 function boolean(value: unknown, label: string): boolean { if (typeof value !== 'boolean') fail(`${label} must be true or false.`); return value }
 function plain(value: unknown, label: string): Record<string, any> { if (!value || typeof value !== 'object' || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail(`${label} must be a plain object.`); return value as Record<string, any> }
 function normal(value: unknown) { return String(value ?? '').trim().toLocaleLowerCase('en-US') }
-function adult(person: Record<string, any>) { return !person.birthDate || person.birthDate <= '2008-11-04' }
+const adultCutoff = new Date(DEMO_DATE + 'T12:00:00Z')
+adultCutoff.setUTCFullYear(adultCutoff.getUTCFullYear() - 18)
+const adultBirthDate = adultCutoff.toISOString().slice(0, 10)
+// A missing or malformed birth date cannot authorize directory or prospective donor disclosure.
+function confirmedAdult(person: Record<string, any>) {
+  if (typeof person.birthDate !== 'string' || !person.birthDate) return false
+  try { return businessDate(person.birthDate) <= adultBirthDate } catch { return false }
+}
 function touch(row: ChmsRow) { row.updatedAt = DEMO_NOW }
 export function validatePhoto(value: unknown): string {
   const url = String(value ?? '')
@@ -87,6 +96,9 @@ function save(state: ChmsState, context: ChmsContext, id: unknown, fields: Recor
   validateStatus(next, person)
   if (/^p00[1-9]$/.test(person.id) && next.householdId !== person.householdId) fail('Demo-role family identities must stay in their assigned household.')
   if (normalized.householdId) reference(state, 'households', normalized.householdId, context)
+  if (next.householdId !== person.householdId || ['deceased', 'transferred', 'inactive'].includes(next.status)) {
+    retireWelcomeTask(state, context, reference(state, 'households', person.householdId, context)!, person.id)
+  }
   if (next.householdId !== person.householdId) {
     const oldHousehold = reference(state, 'households', person.householdId, context)!
     const newHousehold = reference(state, 'households', next.householdId, context)!
@@ -112,7 +124,8 @@ function relationship(state: ChmsState, context: ChmsContext, fromId: unknown, t
   const existing = rows(state, 'relationships', context)
   if (existing.some(row => row.fromPersonId === a && row.toPersonId === b && row.kind === kind)) fail('This relationship already exists.', 409)
   if (kind === 'spouse') {
-    if (!adult(from) || !adult(to) || [from.status, to.status].includes('deceased')) fail('New spouse relationships require two living adults.')
+    // Keep dates optional during family intake. A recorded minor cannot be assigned a spouse.
+    if ([from, to].some(person => person.status === 'deceased' || (person.birthDate && !confirmedAdult(person)))) fail('New spouse relationships require two living adults.')
     if (existing.some(row => row.kind === 'spouse' && row.status === 'active' && [a, b].some(id => [row.fromPersonId, row.toPersonId].includes(id)))) fail('An active spouse relationship already exists; review the family record first.', 409)
   }
   const older = a === from.id ? from : to, younger = b === to.id ? to : from
@@ -129,7 +142,7 @@ function seed(): Partial<Collections> {
     const family = n <= 120 ? n : n <= 240 ? n - 120 : n - 240
     const child = n > 240
     const status = n <= 9 || child ? 'active' : n % 43 === 0 ? 'deceased' : n % 37 === 0 ? 'transferred' : n % 17 === 0 ? 'catechumen' : n % 13 === 0 ? 'visitor' : n % 19 === 0 ? 'inactive' : 'active'
-    const person = makeRow(pid(n), defaults({ firstName: firstNames[(n - 1 + (n > 120 ? 3 : 0)) % 20], lastName: `${surnames[(family - 1) % 20]}${String(family).padStart(3, '0')}`, householdId: hid(family), email: child ? '' : `fictional.person${n}@example.invalid`, phone: child ? '' : `202-555-${String(100 + n).padStart(4, '0')}`, ecclesiasticalName: firstNames[(n + 3) % 20], baptismalName: firstNames[(n + 3) % 20], birthDate: `${child ? 2012 + n % 8 : 1968 + n % 25}-${String(n % 12 + 1).padStart(2, '0')}-10`, address: households[family - 1].address, status, directoryVisible: !child && status === 'active' && n % 4 !== 0, directoryContactVisible: n % 3 === 0, emailConsent: !child && n % 5 !== 0, smsConsent: !child && n % 4 === 0, tags: [child ? 'Sunday school' : n % 2 ? 'Parish family' : 'Volunteer'], customFields: { preferredLanguage: n % 3 ? 'English' : 'Greek' }, deceasedDate: status === 'deceased' ? '2026-08-12' : '', transferParish: status === 'transferred' ? 'Fictional Holy Wisdom Parish' : '', staffNotes: 'Fictional registration record; not pastoral-care data.', history: [{ at: '2025-11-01T15:00:00Z', from: '', to: status, reason: 'Demo registration' }] }))
+    const person = makeRow(pid(n), defaults({ firstName: firstNames[(n - 1 + (n > 120 ? 3 : 0)) % 20], lastName: `${surnames[(family - 1) % 20]}${String(family).padStart(3, '0')}`, householdId: hid(family), email: child ? '' : `fictional.person${n}@example.invalid`, phone: child ? '' : `202-555-${String(100 + n).padStart(4, '0')}`, ecclesiasticalName: firstNames[(n + 3) % 20], baptismalName: firstNames[(n + 3) % 20], birthDate: `${child ? 2012 + n % 8 : 1968 + n % 25}-${String(n % 12 + 1).padStart(2, '0')}-10`, address: households[family - 1].address, status, directoryVisible: !child && status === 'active' && n % 4 !== 0, directoryContactVisible: n % 3 === 0, emailConsent: !child && n % 5 !== 0, smsConsent: !child && n % 4 === 0, tags: [child ? 'Sunday school' : n % 2 ? 'Parish family' : 'Volunteer'], customFields: { preferredLanguage: n % 3 ? 'English' : 'Greek' }, deceasedDate: status === 'deceased' ? (n === 43 ? '2026-10-02' : n === 86 ? '2026-10-30' : '2026-08-12') : '', transferParish: status === 'transferred' ? 'Fictional Holy Wisdom Parish' : '', staffNotes: 'Fictional registration record; not pastoral-care data.', history: [{ at: '2025-11-01T15:00:00Z', from: '', to: status, reason: 'Demo registration' }] }))
     people.push(person)
     memberships.push(makeRow(`mem${String(n).padStart(3, '0')}`, { personId: person.id, householdId: person.householdId, status, previousStatus: '', effectiveDate: '2025-11-01', reason: 'Demo registration' }))
     if (status === 'transferred') transfers.push(makeRow(`tr${String(n).padStart(3, '0')}`, { personId: person.id, householdId: person.householdId, direction: 'out', parish: person.transferParish, effectiveDate: '2026-05-01', status: 'recorded', reason: 'Fictional transfer' }))
@@ -188,12 +201,12 @@ export function peopleProjection(state: ChmsState, context: ChmsContext): Partia
   if (context.role === 'treasurer') for (const name of ['contributions', 'pledges', 'recurringGifts'] as const) for (const row of rows(state, name, context)) if (row.personId) donors.add(row.personId)
   const people = rows(state, 'people', context).flatMap(person => {
     if (family.has(person.id)) return [{ ...pick(person, profileFields.filter(key => !['staffNotes'].includes(key))), projection: 'family' }]
-    if (donors.has(person.id) || context.role === 'treasurer' && adult(person) && ['active', 'visitor', 'catechumen'].includes(person.status)) return [{ ...pick(person, ['firstName', 'lastName', 'email', 'phone', 'householdId']), projection: 'donor_contact' }]
-    if (can(context, 'people.directory') && person.directoryVisible === true && adult(person) && person.status === 'active') return [{ ...pick(person, ['firstName', 'lastName', 'ecclesiasticalName', ...(person.directoryContactVisible === true ? ['email', 'phone'] : [])]), projection: 'directory' }]
+    if (donors.has(person.id) || context.role === 'treasurer' && confirmedAdult(person) && ['active', 'visitor', 'catechumen'].includes(person.status)) return [{ ...pick(person, ['firstName', 'lastName', 'email', 'phone', 'householdId']), projection: 'donor_contact' }]
+    if (can(context, 'people.directory') && person.directoryVisible === true && confirmedAdult(person) && person.status === 'active') return [{ ...pick(person, ['firstName', 'lastName', 'ecclesiasticalName', ...(person.directoryContactVisible === true ? ['email', 'phone'] : [])]), projection: 'directory' }]
     return []
   })
   const households = rows(state, 'households', context).filter(row => row.id === familyId || context.role === 'treasurer').map(row => row.id === familyId ? pick(row, ['name', 'anchorPersonId', 'memberIds', 'address', 'status', 'registrationDate']) : { ...pick(row, ['name']), projection: 'donor_household' })
-  return { people, households, relationships: rows(state, 'relationships', context).filter(row => family.has(row.fromPersonId) && family.has(row.toPersonId)).map(row => pick(row, ['fromPersonId', 'toPersonId', 'kind', 'status'])), memberships: rows(state, 'memberships', context).filter(row => family.has(row.personId)).map(row => pick(row, ['personId', 'householdId', 'status', 'previousStatus', 'effectiveDate'])), transfers: rows(state, 'transfers', context).filter(row => family.has(row.personId)).map(row => pick(row, ['personId', 'householdId', 'direction', 'parish', 'effectiveDate', 'status'])), corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && family.has(row.personId)).map(row => pick(row, ['personId', 'changes', 'reason', 'status', 'requestedBy', 'reviewReason', 'reviewedAt'])) }
+  return { people, households, relationships: rows(state, 'relationships', context).filter(row => family.has(row.fromPersonId) && family.has(row.toPersonId)).map(row => pick(row, ['fromPersonId', 'toPersonId', 'kind', 'status'])), memberships: rows(state, 'memberships', context).filter(row => family.has(row.personId)).map(row => pick(row, ['personId', 'householdId', 'status', 'previousStatus', 'effectiveDate'])), transfers: rows(state, 'transfers', context).filter(row => family.has(row.personId)).map(row => pick(row, ['personId', 'householdId', 'direction', 'parish', 'effectiveDate', 'status'])), corrections: rows(state, 'corrections', context).filter(row => row.requestedBy === context.actorId && row.householdId === familyId && family.has(row.personId)).map(row => pick(row, ['personId', 'changes', 'reason', 'status', 'requestedBy', 'reviewReason', 'reviewedAt'])) }
 }
 export function exportPeople(people: ChmsRow[]): string {
   const keys = ['id', 'firstName', 'lastName', 'ecclesiasticalName', 'email', 'phone', 'householdId', 'status', 'birthDate', 'address', 'tags', 'directoryVisible', 'emailConsent', 'smsConsent']
@@ -216,25 +229,61 @@ export function parsePeopleCsv(input: string): Record<string, string>[] {
   if (!headers.length || headers.some(value => !value) || new Set(headers).size !== headers.length) fail('CSV needs unique, nonempty column headers.')
   return matrix.map((values, index) => { if (values.length !== headers.length) fail(`CSV row ${index + 2} has the wrong number of columns.`); return Object.fromEntries(headers.map((header, i) => [header, values[i]])) })
 }
+function familyMembers(members: unknown) {
+  const additions = members === undefined ? [] : members
+  if (!Array.isArray(additions) || additions.length > 20) fail('Use at most 20 additional family members.')
+  const normalized = additions.map((value: unknown) => { const { kind, ...data } = plain(value, 'Family member'); if (!['spouse', 'child', 'extended_family'].includes(kind)) fail('Family registration members must be spouse, child or extended family.'); const member = sanitize(data); if (!member.firstName || !member.lastName) fail('Every family member needs first and last names.'); validateStatus(defaults(member)); if (member.householdId) fail('Registered members must join the new household.'); return { fields: member, kind } })
+  if (normalized.filter(member => member.kind === 'spouse').length > 1) fail('Register at most one spouse.')
+  return normalized
+}
+function insertMembers(state: ChmsState, context: ChmsContext, household: ChmsRow, person: ChmsRow, members: ReturnType<typeof familyMembers>) {
+  return members.map(member => {
+    const added = insertPerson(state, context, household, member.fields)
+    relationship(state, context, person.id, added.id, member.kind)
+    return added.id
+  })
+}
+
 export const peopleModule: DomainModule = {
   id: 'people', collections: owned, seed, project: peopleProjection,
   commands: {
     'people.createFamily': { capability: 'people.manage', run(state, context, payload) {
       scope(state, context, 'people.manage')
       const householdName = text(payload.householdName, 'Household name', true, 160)
-      const { householdName: _name, members, ...input } = payload
+      const { householdName: _name, members, welcomeTask, reviewedMatchIds, ...input } = payload
       const fields = sanitize(input); if (!fields.firstName || !fields.lastName) fail('First and last names are required.'); validateStatus(defaults(fields))
       if (fields.householdId) fail('New-family registration cannot use an existing household ID.')
-      const additions = members === undefined ? [] : members
-      if (!Array.isArray(additions) || additions.length > 20) fail('Use at most 20 additional family members.')
-      const normalized = additions.map((value: unknown) => { const { kind, ...data } = plain(value, 'Family member'); if (!['spouse', 'child', 'extended_family'].includes(kind)) fail('Family registration members must be spouse, child or extended family.'); const member = sanitize(data); if (!member.firstName || !member.lastName) fail('Every family member needs first and last names.'); validateStatus(defaults(member)); if (member.householdId) fail('Registered members must join the new household.'); return { fields: member, kind } })
-      if (normalized.filter(member => member.kind === 'spouse').length > 1) fail('Register at most one spouse.')
+      const normalized = familyMembers(members)
+      checkReview(state, context, [fields, ...normalized.map(member => member.fields)], reviewedMatchIds)
       const household = addRow(state, 'households', { name: householdName, anchorPersonId: '', memberIds: [], address: fields.address ?? '', status: 'active', registrationDate: DEMO_DATE }, 'h')
       const person = insertPerson(state, context, household, fields)
-      const ids = [household.id, person.id]
-      for (const member of normalized) { const added = insertPerson(state, context, household, member.fields); relationship(state, context, person.id, added.id, member.kind); ids.push(added.id) }
-      return { message: 'Family registered. No authentication account was created.', record: person, ids }
+      const ids = [household.id, person.id, ...insertMembers(state, context, household, person, normalized)]
+      if (welcomeTask !== undefined) addWelcomeTask(state, context, household, person, welcomeTask)
+      return { message: welcomeTask ? 'Family registered and welcome task scheduled.' : 'Family registered. No authentication account was created.', record: person, ids }
     } },
+    'people.welcomeHousehold': { capability: 'people.manage', run(state, context, payload) {
+      scope(state, context, 'people.manage')
+      checkFields(payload, ['personId', 'householdId', 'members', 'reviewedMatchIds', 'welcomeTask', 'submissionId', 'completionNotes'])
+      const person = reference(state, 'people', payload.personId, context)!
+      const household = reference(state, 'households', payload.householdId, context)!
+      checkContact(person, household)
+      const members = familyMembers(payload.members)
+      if (!members.length && payload.welcomeTask === undefined && !payload.submissionId) fail('Add a member or a welcome task first.')
+      checkReview(state, context, members.map(member => member.fields), payload.reviewedMatchIds)
+      const ids = [household.id, person.id, ...insertMembers(state, context, household, person, members)]
+      if (payload.welcomeTask !== undefined) addWelcomeTask(state, context, household, person, payload.welcomeTask)
+      if (payload.submissionId) {
+        const intake = reference(state, 'submissions', payload.submissionId, context)!
+        if (intake.formType !== 'new-member' || intake.personId !== person.id || intake.householdId !== household.id) fail('Choose the household and person named on the family request.', 409)
+        // Reuse all workflow guards, history and notification handling within this atomic command.
+        const closed = workflowsModule.commands['workflows.complete'].run(state, context, {
+          id: intake.id, relatedRecordId: person.id, notes: payload.completionNotes,
+        })
+        ids.push(...(closed.ids ?? []))
+      }
+      return { message: payload.submissionId ? 'Family linked and registration request completed.' : 'Household updated. Existing profiles and contact preferences are unchanged.', ids, record: person }
+    } },
+    'people.updateWelcomeTask': { capability: 'people.manage', run: updateWelcomeTask },
     'people.addPerson': { capability: 'people.manage', run(state, context, payload) {
       scope(state, context, 'people.manage')
       const { householdId, relatedPersonId, relationshipKind, ...input } = payload
@@ -288,9 +337,20 @@ export const peopleModule: DomainModule = {
       if (source.id === target.id) fail('Choose two different people.')
       if (/^p00[1-9]$/.test(source.id)) fail('A core demo-role person identity cannot be removed by merging.')
       if ((source.status === 'deceased') !== (target.status === 'deceased') || (source.status === 'transferred') !== (target.status === 'transferred')) fail('Reconcile deceased or transferred status before merging.')
+      if (source.status === 'deceased' && (!source.deceasedDate || source.deceasedDate !== target.deceasedDate))
+        fail('Reconcile the dates of repose before merging these profiles.', 409)
+      const affected = new Set([source.id, target.id])
+      if (rows(state, 'sacramentalReferences', context).some(row => row.status === 'linked' &&
+            (row.personId === source.id || row.type === 'burial' && row.personId === target.id)) ||
+          rows(state, 'worshipRequests', context).some(row => affected.has(row.departedPersonId) &&
+            !['rejected', 'cancelled', 'completed'].includes(row.status)))
+        fail('Ask the priest to reconcile the linked parish records before merging these profiles.', 409)
       const sourceHousehold = reference(state, 'households', source.householdId, context)!, targetHousehold = reference(state, 'households', target.householdId, context)!
       const spouses = new Set(rows(state, 'relationships', context).filter(row => row.kind === 'spouse' && row.status === 'active' && [row.fromPersonId, row.toPersonId].some(id => [source.id, target.id].includes(id))).flatMap(row => [row.fromPersonId, row.toPersonId]).filter(id => ![source.id, target.id].includes(id)))
       if (spouses.size > 1) fail('Merge would create conflicting active spouse relationships; reconcile family records first.', 409)
+      if (sourceHousehold.id !== targetHousehold.id || ['deceased', 'transferred', 'inactive'].includes(target.status)) {
+        retireWelcomeTask(state, context, sourceHousehold, source.id)
+      }
       let rewritten = 0
       for (const collection of Object.values(state.collections)) for (const row of collection) if (row.tenantId === context.tenantId) { const count = rewriteReferences(row, source.id, target.id); rewritten += count; if (count) touch(row) }
       for (const household of rows(state, 'households', context)) {

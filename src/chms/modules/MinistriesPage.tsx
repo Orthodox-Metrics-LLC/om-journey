@@ -1,3 +1,4 @@
+import ServiceAssignment from '../home/ServiceAssignment'
 import { useEffect, useState } from 'react'
 import { useChms } from '../api'
 import { can, DEMO_DATE } from '../core'
@@ -52,8 +53,11 @@ export default function MinistriesPage({ path = '' }: { path?: string }) {
   const submittedAlready = groupApplications.some(row => row.personId === context.personId && row.status === 'pending')
   const alreadyMember = roster.some(row => row.personId === context.personId && row.status === 'active')
 
-  useEffect(() => { setSelectedId(routeMinistry(path)); setVolunteerId(''); setAssignmentId('') }, [path])
-  useEffect(() => { setShowCreate(false); setVolunteerId(''); setAssignmentId(''); setLocalError(''); setLocalNotice(''); setSelectedId(routeMinistry(path)) }, [context.actorId, path])
+  useEffect(() => {
+    setShowCreate(false); setVolunteerId(''); setLocalError(''); setLocalNotice('')
+    setSelectedId(routeMinistry(path))
+    setAssignmentId(''); setScheduleStatus('all')
+  }, [context.actorId, path])
   async function run(action: string, payload: Record<string, any>) {
     setLocalError(''); setLocalNotice('')
     try { const result = await command(action, payload); setLocalNotice(result.message); return result }
@@ -72,6 +76,9 @@ export default function MinistriesPage({ path = '' }: { path?: string }) {
     { key: 'recurrence', label: 'Assignment recurrence', required: true, defaultValue: 'none', options: MINISTRY_RECURRENCES.map(value => ({ value, label: value === 'none' ? 'One assignment' : value.charAt(0).toUpperCase() + value.slice(1) })) },
     { key: 'endDate', label: 'Last possible occurrence', type: 'date', help: 'Required for recurring assignments, within one year. Monthly schedules keep the original day, clamped to the month end.' },
   ]
+
+  const linked = path.match(/^\/ministries\/([^/]+)\/assignments\/([^/]+)$/)
+  if (linked) return <ServiceAssignment key={path} ministryId={linked[1]} assignmentId={linked[2]}/>
 
   return <>
     <PageHeader title="Ministries & volunteers" subtitle="Coordinate parish teams, review applications and prepare service schedules. Changes save through the local parish API." context={scopeLabel}

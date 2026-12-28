@@ -1,0 +1,113 @@
+import { can, DEMO_DATE, DEMO_NOW, ROLE_LABELS, type ChmsContext, type ChmsRole, type ChmsRow, type ChmsState } from '../core'
+import { workflowCanManage } from '../modules/workflows'
+import { dayText, eventSpan, shiftDay } from '../modules/event-calendar'
+
+export type Category = 'Requests' | 'Team' | 'Welcome'
+export type ParishTask = {
+  key?: string
+  href: string
+  title: string
+  detail: string
+  action: string
+  date?: string
+  icon: string
+  category: Category
+  urgent?: boolean
+}
+export const shortDate = (date: string) => dayText(date, { month: 'short', day: 'numeric' })
+export const human = (label: string) => label.replace(/[_-]/g, ' ').replace(/^./, letter => letter.toUpperCase())
+export const isOffice = (context: ChmsContext) => ['administrator', 'priest', 'secretary'].includes(context.role)
+export const assignmentPath = (row: ChmsRow) => '/ministries/' + row.ministryId + '/assignments/' + row.id
+export function upcomingEvents(state: ChmsState) {
+  return state.collections.events.filter(event => event.status === 'published' && Date.parse(event.end) > Date.parse(DEMO_NOW))
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+}
+export function personLabel(row?: ChmsRow) {
+  return row ? [row.firstName, row.lastName].filter(Boolean).join(' ') : ''
+}
+
+// Only consume the server's current projection. A future scheduled service, a paid invoice
+// or a completed registration must never count as something to review.
+export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[] {
+  const c = state.collections
+  const people = new Map(c.people.map(row => [row.id, personLabel(row)]))
+  const events = new Map(c.events.map(row => [row.id, row]))
+  const ministries = new Map(c.ministries.map(row => [row.id, row.name]))
+  const tasks: ParishTask[] = []
+  if (isOffice(context)) {
+    for (const row of c.worshipRequests) {
+      const clergy = context.role === 'priest'
+      const action = row.status === 'submitted' ? 'Review'
+        : row.status === 'triaged' && clergy ? 'Decide'
+        : row.status === 'approved' && clergy ? 'Schedule'
+        : row.status === 'scheduled' && row.scheduleDate && row.scheduleDate <= DEMO_DATE && clergy ? 'Follow up' : ''
+      if (action) tasks.push({
+        href: '/orthodox/' + row.id, icon: 'cross', category: 'Requests', title: human(row.type), action,
+        date: row.scheduleDate || row.requestedDate, detail: people.get(row.personId) || 'Faith & worship',
+      })
+    }
+    for (const household of c.households) {
+      const task = household.welcomeTask
+      if (task?.status === 'open' && people.has(task.personId)) tasks.push({
+        category: 'Welcome', icon: 'family', title: task.title, detail: [people.get(task.personId), ROLE_LABELS[task.assigneeRole as ChmsRole]].filter(Boolean).join(' · '),
+        date: task.dueDate, href: '/people/' + task.personId, action: task.dueDate < DEMO_DATE ? 'Overdue' : 'Follow up', urgent: task.dueDate <= DEMO_DATE,
+      })
+    }
+  }
+  for (const row of c.submissions) {
+    if (!['submitted', 'assigned', 'in_review', 'approved'].includes(row.status) || !workflowCanManage(context, row)) continue
+    tasks.push({
+      href: '/forms/' + row.id, category: 'Requests', icon: 'forms', title: row.formTitle || 'Parish request',
+      detail: ROLE_LABELS[row.assigneeRole as ChmsRole] || 'Parish office',
+      action: row.status === 'approved' ? 'Finish intake' : row.status === 'in_review' ? 'Continue' : 'Review',
+    })
+  }
+  for (const row of c.financialRequests) {
+    const review = row.status === 'submitted' && can(context, 'finance.approve') && row.requestedBy !== context.actorId
+    const post = row.status === 'approved' && can(context, 'finance.manage')
+    if (review || post) tasks.push({
+      href: '/stewardship?tab=finance&request=' + encodeURIComponent(row.id), category: 'Requests', icon: 'giving',
+      title: human(row.type), detail: row.payee || 'Stewardship', action: review ? 'Review' : 'Record expense',
+    })
+  }
+  const manager = can(context, 'ministries.manage')
+  for (const row of c.ministryApplications) {
+    if (!manager || row.status !== 'pending' || !ministries.has(row.ministryId)) continue
+    tasks.push({
+      key: 'application-' + row.id, href: '/ministries/' + row.ministryId, category: 'Requests', icon: 'ministries', title: ministries.get(row.ministryId) + ' application',
+      detail: people.get(row.personId) || 'Volunteer', action: 'Review',
+    })
+  }
+  for (const row of c.assignments) {
+    const event = events.get(row.eventId)
+    if (row.date < DEMO_DATE || row.date > shiftDay(DEMO_DATE, 6) || !ministries.has(row.ministryId) || event && (event.status !== 'published' || row.date === DEMO_DATE && eventSpan(event, state.settings.timezone).last === row.date && Date.parse(event.end) <= Date.parse(DEMO_NOW))) continue
+    const own = row.personId === context.personId
+    const gap = ['declined', 'substitute_requested'].includes(row.status)
+    if ((!manager && !own) || (row.status !== 'pending' && !(manager && gap))) continue
+    tasks.push({
+      href: assignmentPath(row), category: 'Team', icon: 'ministries', title: row.roleLabel || ministries.get(row.ministryId),
+      detail: [people.get(row.personId), event?.title].filter(Boolean).join(' · ') || 'Service team',
+      date: row.date, action: gap ? 'Find cover' : own ? 'Respond' : 'Follow up', urgent: gap,
+    })
+  }
+  return tasks.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || (a.date || '9999').localeCompare(b.date || '9999'))
+}
+
+export function comingSunday(day = DEMO_DATE) {
+  return shiftDay(day, (7 - new Date(day + 'T12:00:00Z').getUTCDay()) % 7)
+}
+
+export function sundayPlan(state: ChmsState, context: ChmsContext, day: string) {
+  const c = state.collections
+  const events = c.events.filter(event => {
+    if (event.status !== 'published') return false
+    const range = eventSpan(event, state.settings.timezone)
+    return range.first <= day && day <= range.last
+  }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+  // A recurring duty keeps the original event ID. Each shift has its own service date.
+  const permittedEvents = new Set(c.events.filter(event => event.status === 'published').map(event => event.id))
+  const team = c.assignments.filter(row => row.date === day && permittedEvents.has(row.eventId) && !['cancelled', 'substituted'].includes(row.status))
+  const approved = isOffice(context) ? c.worshipRequests.filter(row => row.status === 'scheduled' && row.scheduleDate === day) : []
+  const requested = isOffice(context) ? c.worshipRequests.filter(row => ['submitted', 'triaged', 'approved', 'information_requested'].includes(row.status) && row.requestedDate === day) : []
+  return { events, team, approved, requested }
+}

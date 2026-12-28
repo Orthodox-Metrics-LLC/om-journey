@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type ComponentProps } from 'react'
+import { editableFields, ProfileFields, profileValues } from '../family/ProfileFields'
+import ProfileOverview from '../family/ProfileOverview'
+import FamilyWelcome, { Monogram } from '../family/FamilyWelcome'
+import Directory, { HouseholdDirectory } from '../family/Directory'
+import { FollowUp, FollowUpList } from '../family/FollowUps'
+import { PersonHeritage } from '../heritage/HeritagePage'
+import { go } from '../ui'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useChms } from '../api'
 import { can, DEMO_DATE, moneyCents, usd } from '../core'
 import type { ChmsRow } from '../core'
@@ -20,13 +27,13 @@ const identityFields: FieldSpec[] = [
   { key: 'ecclesiasticalName', label: 'Ecclesiastical name' }, { key: 'baptismalName', label: 'Baptismal name' },
   { key: 'birthDate', label: 'Birth date', type: 'date' }, { key: 'address', label: 'Postal address' },
 ]
-const memberFields: FieldSpec[] = [...identityFields, { key: 'status', label: 'Membership status', options: statusChoices, defaultValue: 'active' }, { key: 'deceasedDate', label: 'Deceased date — required only for deceased status', type: 'date' }, { key: 'transferParish', label: 'Transfer destination parish — required for transferred status' }]
+const memberFields: FieldSpec[] = [...identityFields, { key: 'status', label: 'Membership status', options: statusChoices, defaultValue: 'active' }, { key: 'deceasedDate', label: 'Date of repose', required: true, type: 'date' }, { key: 'transferParish', label: 'Transfer destination parish', required: true }]
 type PersonFieldGroup = { title: string; description?: string; fields: FieldSpec[] }
 const identityGroups: PersonFieldGroup[] = [
   { title: 'Personal identity', fields: identityFields.filter(field => ['firstName', 'lastName', 'ecclesiasticalName', 'baptismalName', 'birthDate'].includes(field.key)) },
   { title: 'Contact details', description: 'Contact details remain subject to the person’s directory and communication preferences.', fields: identityFields.filter(field => ['email', 'phone', 'address'].includes(field.key)) },
 ]
-const membershipGroup: PersonFieldGroup = { title: 'Parish membership', description: 'Record a deceased date or transfer destination only when the selected status requires it.', fields: memberFields.filter(field => !identityFields.some(identity => identity.key === field.key)) }
+const membershipGroup: PersonFieldGroup = { title: 'Parish membership', fields: memberFields.filter(field => !identityFields.some(identity => identity.key === field.key)) }
 // Page-local form layout; fields, payloads and command feedback follow ActionForm's contract.
 function GroupedPersonForm({ groups, title, action, initialValues = {}, submitLabel = 'Save', onSuccess, onSubmit }: Omit<ComponentProps<typeof ActionForm>, 'fields'> & { groups: PersonFieldGroup[] }) {
   const { state, command, busy } = useChms()
@@ -42,7 +49,11 @@ function GroupedPersonForm({ groups, title, action, initialValues = {}, submitLa
     {groups.map(group => <fieldset key={group.title} className="chms-panel">
       <legend>{group.title}</legend>
       {group.description && <p className="chms-inline-note">{group.description}</p>}
-      <div className="chms-form-grid">{group.fields.map(field => <Field key={field.key} label={field.label} kind={field.kind ?? (field.options || field.collection ? 'select' : 'text')} type={field.type as ComponentProps<typeof Field>['type']} value={values[field.key]} required={field.required} help={field.help} min={field.min} max={field.max} step={field.step} accept={field.accept} options={field.options ?? (field.collection ? [{ value: '', label: 'Choose a parish record' }, ...state.collections[field.collection].map(row => ({ value: row.id, label: nameOf(row) }))] : undefined)} onChange={event => setValues({ ...values, [field.key]: event.target.value })} />)}</div>
+      <div className="chms-form-grid">{group.fields.map(field => {
+        if (field.key === 'customFields') return <ProfileFields key={field.key} fields={values.customFields} update={next => setValues({ ...values, customFields: next })} />
+        if ((field.key === 'deceasedDate' && values.status !== 'deceased') || (field.key === 'transferParish' && values.status !== 'transferred')) return null
+        return <Field key={field.key} label={field.label} kind={field.kind ?? (field.options || field.collection ? 'select' : 'text')} type={field.type as ComponentProps<typeof Field>['type']} value={values[field.key]} required={field.required} help={field.help} min={field.min} max={field.max} step={field.step} accept={field.accept} options={field.options ?? (field.collection ? [{ value: '', label: 'Choose a parish record' }, ...state.collections[field.collection].map(row => ({ value: row.id, label: nameOf(row) }))] : undefined)} onChange={event => setValues({ ...values, [field.key]: event.target.value })} />
+      })}</div>
     </fieldset>)}
     {error && <Notice tone="danger">{error}</Notice>}{saved && <Notice tone="success">{saved}</Notice>}
     <div className="chms-form-actions"><Button type="submit" busy={busy}>{submitLabel}</Button></div>
@@ -111,7 +122,7 @@ function MergePanel() {
   if (!['administrator', 'priest'].includes(context.role)) return <Notice>Only an administrator or priest can approve a record merge. Other staff can perform CSV duplicate review.</Notice>
   const options = [{ value: '', label: 'Choose a person' }, ...state.collections.people.map(person => ({ value: person.id, label: `${nameOf(person)} (${person.id})` }))]
   return <Panel title="Approve a duplicate-person merge"><Notice tone="warning">The source person is removed, target identity/contact/consent are retained, and person references across all local ChMS collections are rewritten. Original operations and external OM Records are not modified. Review both profiles before approving.</Notice>
-    <p className="chms-intro">Use this only for two existing records. Choose the duplicate to remove first, then the profile whose identity, contact details and consent should remain.</p>
+    <p className="chms-intro">Choose the duplicate first, then the profile whose identity, contact details and consent should remain.</p>
     <form className="chms-form" onSubmit={async event => { event.preventDefault(); setError(''); setSaved(''); if (!approved) return; try { const result = await command('people.merge', { sourceId, targetId, reason }); setSaved(result.message); setSource(''); setTarget(''); setApproved(false); setReason('') } catch (error) { setError(error instanceof Error ? error.message : 'Merge failed.') } }}>
       <div className="chms-form-grid"><Field kind="select" label="Source duplicate — removed" required value={sourceId} options={options} onChange={event => { setSource(event.target.value); setApproved(false) }} /><Field kind="select" label="Target person — retained" required value={targetId} options={options} onChange={event => { setTarget(event.target.value); setApproved(false) }} /><Field kind="textarea" label="Approval reason" required value={reason} onChange={event => setReason(event.target.value)} /></div>
       {(sourceId || targetId) && <div className="chms-summary-strip" aria-label="Selected merge records">{[{ id: sourceId, label: 'Source · removed' }, { id: targetId, label: 'Target · retained' }].map(item => {
@@ -145,24 +156,31 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
   const members = state.collections.people.filter(row => household && row.householdId === household.id)
   const relationships = state.collections.relationships.filter(row => row.fromPersonId === person.id || row.toPersonId === person.id)
   const [section, setSection] = useState('details')
-  const detailGroups = [
-    { title: 'Identity and Orthodox names', entries: [['Ecclesiastical name', person.ecclesiasticalName], ['Baptismal name', person.baptismalName], ['Birth date', person.birthDate]] },
-    { title: 'Contact and parish details', entries: [['Email', person.email], ['Phone', person.phone], ['Postal address', person.address], ['Household', household?.name], ['Tags', person.tags?.join(', ')], ['Staff registration notes', staff ? person.staffNotes : undefined], ['Deceased date', person.deceasedDate], ['Transfer parish', person.transferParish]] },
-  ]
   return <>
     <nav className="chms-breadcrumb" aria-label="Profile breadcrumb"><button type="button" className="chms-text-button" onClick={onClose}>People & directory</button><span aria-hidden="true"> / </span><span aria-current="page">{nameOf(person)}</span></nav>
-    <Panel title={nameOf(person)} action={<Button tone="quiet" onClick={onClose}>Close profile</Button>}>
-      <div className="chms-identity"><p>{person.id} · {person.projection === 'directory' ? 'Opt-in directory summary' : person.projection === 'donor_contact' ? 'Donor contact summary' : 'Permitted parish profile'} {person.status && <StatusBadge value={person.status}>{person.status}</StatusBadge>}</p>{household && <p>{household.name}{family ? ` · ${members.length} permitted household members` : ''}</p>}</div>
+    <Panel className="family-profile">
+      <div className="welcome-row family-person-header">
+        <Monogram firstName={person.firstName} lastName={person.lastName} photo={person.photoDataUrl} />
+        <div>
+          <h1>{nameOf(person)}</h1>
+          <p>{person.status && <StatusBadge value={person.status} />} {household?.name || (person.projection === 'directory' ? 'Parish directory' : 'Donor contact')}</p>
+        </div>
+        <div className="welcome-buttons">
+          {staff && ['visitor', 'catechumen', 'active'].includes(person.status) && household && <Button tone="secondary" onClick={() => go(`/people/welcome/person/${person.id}`)}>{household.welcomeTask?.status === 'open' ? 'Add relatives' : 'Plan a welcome'}</Button>}
+          <Button tone="quiet" onClick={onClose}>Close profile</Button>
+        </div>
+      </div>
       <div className="chms-section-tabs" role="group" aria-label="Person profile sections"><Actions>{['details', ...(family ? ['family', 'preferences', 'correction'] : []), ...(staff ? ['edit'] : []), 'connected'].map(id => <Button key={id} tone={section === id ? 'primary' : 'quiet'} aria-pressed={section === id} onClick={() => setSection(id)}>{id.replace(/^./, ch => ch.toUpperCase())}</Button>)}</Actions></div>
       {section === 'details' && <>
-        <p className="chms-intro">{family ? 'Review identity and contact details here. Use Family for household members, Preferences for consent, or Correction to request an independently reviewed change.' : 'This summary shows only details permitted for your role. Private profile fields are not loaded.'}</p>
-        {person.photoDataUrl && <img src={person.photoDataUrl} alt={`Profile of ${nameOf(person)}`} width={112} height={112} className="rounded-xl object-cover" />}
-        <Grid>{detailGroups.map(group => <section key={group.title}>
-          <h3>{group.title}</h3>
-          {group.entries.some(([, value]) => value) ? <dl className="chms-detail-grid">{group.entries.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="chms-inline-note">No details available in this permitted profile.</p>}
-        </section>)}</Grid>
-        {person.customFields && Object.keys(person.customFields).length > 0 && <><h3>Custom registration fields</h3><dl className="chms-detail-grid">{Object.entries(person.customFields).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></>}
-        {family && <Grid><section><h3>Membership history</h3><DataTable rows={state.collections.memberships.filter(row => row.personId === person.id)} empty="No membership history is available for this person in your role projection." columns={[{ key: 'effectiveDate', label: 'Effective date' }, { key: 'previousStatus', label: 'From' }, { key: 'status', label: 'Status' }]} /></section><section><h3>Transfer history</h3><DataTable rows={state.collections.transfers.filter(row => row.personId === person.id)} empty="No transfer history is available for this person in your role projection." columns={[{ key: 'effectiveDate', label: 'Date' }, { key: 'direction', label: 'Direction' }, { key: 'parish', label: 'Parish' }, { key: 'status', label: 'Status' }]} /></section></Grid>}
+        {staff && household && <FollowUp household={household} />}
+        {family && members.length > 1 && <div className="family-links" role="group" aria-label="Other household members">
+          {members.filter(member => member.id !== person.id).map(member => <Link key={member.id} href={`/people/${member.id}`}>
+            <Monogram firstName={member.firstName} lastName={member.lastName} photo={member.photoDataUrl} />
+            <span>{nameOf(member)}</span>
+          </Link>)}
+        </div>}
+        <PersonHeritage person={person} />
+        <ProfileOverview person={person} />
       </>}
       {section === 'family' && family && <><p className="chms-intro">Review household members and relationship direction before adding or reconciling a family connection.</p><h3>{household?.name ?? 'Household unavailable'} <span className="chms-count">{members.length} members</span></h3><DataTable rows={members} empty="No household members are available in this role projection." columns={[{ key: 'firstName', label: 'First name' }, { key: 'lastName', label: 'Last name' }, { key: 'status', label: 'Status' }]} /><h3>Relationships <span className="chms-count">{relationships.length}</span></h3><DataTable rows={relationships} empty="No permitted relationships are recorded. Use the form below to add a family connection." columns={[{ key: 'kind', label: 'Relationship' }, { key: 'fromPersonId', label: 'From', render: row => nameOf(state.collections.people.find(p => p.id === row.fromPersonId)) }, { key: 'toPersonId', label: 'To', render: row => nameOf(state.collections.people.find(p => p.id === row.toPersonId)) }]} />
         <ActionForm title="Add a family relationship" action="people.addRelationship" initialValues={{ fromPersonId: person.id }} fields={[{ key: 'toPersonId', label: 'Related person', required: true, options: [{ value: '', label: 'Choose a permitted person' }, ...(staff ? state.collections.people : members).filter(row => row.id !== person.id).map(row => ({ value: row.id, label: `${nameOf(row)} (${row.id})` }))] }, { key: 'kind', label: 'Kind — from this person to related person', required: true, options: [{ value: '', label: 'Choose a relationship' }, ...choices(RELATIONSHIP_KINDS)] }]} submitLabel="Add relationship" />
@@ -176,9 +194,9 @@ function PersonDetail({ person, onClose }: { person: ChmsRow; onClose: () => voi
         return command('people.requestCorrection', { personId: person.id, changes, reason: values.reason })
       }} submitLabel="Submit correction request" />
         <h3>Correction request history</h3><DataTable rows={state.collections.corrections.filter(row => row.personId === person.id)} empty="No correction requests are visible for this person. Submit the form above when a profile detail needs staff review." columns={[{ key: 'id', label: 'Request' }, { key: 'status', label: 'Status' }, { key: 'reason', label: 'Reason' }, { key: 'reviewReason', label: 'Review outcome' }]} /></>}
-      {section === 'edit' && staff && <><p className="chms-intro">Staff changes save directly to this permitted profile. Check membership, household and consent carefully, then record the reason for your change.</p><GroupedPersonForm key={`edit-${person.id}`} title="Edit person" initialValues={{ ...person, tags: (person.tags ?? []).join(', '), customFields: JSON.stringify(person.customFields ?? {}), directoryVisible: String(person.directoryVisible ?? false), directoryContactVisible: String(person.directoryContactVisible ?? false), emailConsent: String(person.emailConsent ?? false), smsConsent: String(person.smsConsent ?? false) }} groups={[...identityGroups, { ...membershipGroup, fields: [...membershipGroup.fields, { key: 'householdId', label: 'Household', collection: 'households', required: true }] }, { title: 'Registration details', fields: [{ key: 'tags', label: 'Tags, comma separated' }, { key: 'customFields', label: 'Custom fields — JSON object', kind: 'textarea', help: 'At most 20 simple text, number or boolean values.' }, { key: 'staffNotes', label: 'Staff registration notes', kind: 'textarea' }] }, { title: 'Directory and communication consent', description: 'Directory name visibility, contact sharing and each communication channel are independent choices.', fields: [{ key: 'directoryVisible', label: 'Directory opt-in', options: yesNo }, { key: 'directoryContactVisible', label: 'Share email and phone in directory', options: yesNo }, { key: 'emailConsent', label: 'Email consent', options: yesNo }, { key: 'smsConsent', label: 'SMS consent', options: yesNo }] }, { title: 'Change context', fields: [{ key: 'reason', label: 'Change reason' }] }]} onSubmit={values => {
+      {section === 'edit' && staff && <><p className="chms-intro">Staff changes save directly to this permitted profile. Check membership, household and consent carefully, then record the reason for your change.</p><GroupedPersonForm key={`edit-${person.id}`} title="Edit person" initialValues={{ ...person, tags: (person.tags ?? []).join(', '), customFields: editableFields(person.customFields), directoryVisible: String(person.directoryVisible ?? false), directoryContactVisible: String(person.directoryContactVisible ?? false), emailConsent: String(person.emailConsent ?? false), smsConsent: String(person.smsConsent ?? false) }} groups={[...identityGroups, { ...membershipGroup, fields: [...membershipGroup.fields, { key: 'householdId', label: 'Household', collection: 'households', required: true }] }, { title: 'Registration details', fields: [{ key: 'tags', label: 'Tags, comma separated' }, { key: 'customFields', label: 'Additional details' }, { key: 'staffNotes', label: 'Staff registration notes', kind: 'textarea' }] }, { title: 'Directory and communication consent', description: 'Directory name visibility, contact sharing and each communication channel are independent choices.', fields: [{ key: 'directoryVisible', label: 'Directory opt-in', options: yesNo }, { key: 'directoryContactVisible', label: 'Share email and phone in directory', options: yesNo }, { key: 'emailConsent', label: 'Email consent', options: yesNo }, { key: 'smsConsent', label: 'SMS consent', options: yesNo }] }, { title: 'Change context', fields: [{ key: 'reason', label: 'Change reason' }] }]} onSubmit={values => {
         const payload = Object.fromEntries([...memberFields.map(field => field.key), 'householdId', 'deceasedDate', 'transferParish', 'tags', 'staffNotes', 'reason'].map(key => [key, values[key]]))
-        return command('people.savePerson', { id: person.id, ...payload, customFields: JSON.parse(values.customFields || '{}'), directoryVisible: values.directoryVisible === 'true', directoryContactVisible: values.directoryContactVisible === 'true', emailConsent: values.emailConsent === 'true', smsConsent: values.smsConsent === 'true' })
+        return command('people.savePerson', { id: person.id, ...payload, customFields: profileValues(values.customFields), directoryVisible: values.directoryVisible === 'true', directoryContactVisible: values.directoryContactVisible === 'true', emailConsent: values.emailConsent === 'true', smsConsent: values.smsConsent === 'true' })
       }} submitLabel="Save person profile" /><PhotoForm key={`photo-${person.id}`} person={person} /></>}
     </Panel>
     {section === 'connected' && <RelatedRecords person={person} />}
@@ -190,7 +208,7 @@ function CorrectionReview() {
   const correction = state.collections.corrections.find(row => row.id === selected)
   return <Panel title="Correction requests and independent review" action={<span className="chms-count">{state.collections.corrections.filter(row => row.status === 'pending').length} pending</span>}>
     <p className="chms-intro">Select a request ID to compare the submitted changes and record a decision. A different staff reviewer must decide each request; approval applies the changes, while rejection leaves the profile unchanged.</p>
-    <DataTable rows={state.collections.corrections} empty="No correction requests are visible. Requests submitted from a family profile will appear here for independent staff review." onSelect={row => setSelected(row.id)} columns={[{ key: 'id', label: 'Request' }, { key: 'personId', label: 'Person', render: row => nameOf(state.collections.people.find(person => person.id === row.personId)) }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status}>{row.status}</StatusBadge> }, { key: 'reason', label: 'Requested reason' }]} />
+    <DataTable rows={state.collections.corrections} empty="No correction requests yet. Requests from family profiles will appear here." onSelect={row => setSelected(row.id)} columns={[{ key: 'id', label: 'Request' }, { key: 'personId', label: 'Person', render: row => nameOf(state.collections.people.find(person => person.id === row.personId)) }, { key: 'status', label: 'Status', render: row => <StatusBadge value={row.status}>{row.status}</StatusBadge> }, { key: 'reason', label: 'Requested reason' }]} />
     {correction ? <>
       <div className="chms-identity"><h3>Requested changes — {correction.id}</h3><p>{nameOf(state.collections.people.find(person => person.id === correction.personId))} · <StatusBadge value={correction.status}>{correction.status}</StatusBadge></p></div>
       <dl className="chms-detail-grid">{Object.entries(correction.changes).map(([key, value]) => <div key={key}><dt>{identityFields.find(field => field.key === key)?.label ?? key}</dt><dd>{key === 'photoDataUrl' ? 'Uploaded profile photo' : <><span className="chms-muted">Before request: {String(correction.before?.[key] ?? '—')}</span><br /><strong>Requested: {String(value) || 'Clear this field'}</strong></>}</dd></div>)}</dl>
@@ -201,52 +219,61 @@ function CorrectionReview() {
 export default function PeoplePage({ path = '' }: { path?: string }) {
   const { state, context } = useChms()
   const staff = can(context, 'people.manage')
-  const initialView = path.includes('import') ? 'import' : path.includes('correction') ? 'corrections' : path.includes('household') ? 'households' : 'people'
-  const [view, setView] = useState(initialView), [selectedId, setSelected] = useState(path.match(/\b(p\d{3,})\b/)?.[1] ?? ''), [search, setSearch] = useState(''), [status, setStatus] = useState(''), [householdId, setHousehold] = useState(''), [tag, setTag] = useState(''), [directory, setDirectory] = useState('')
-  useEffect(() => { setSelected(path.match(/\b(p\d{3,})\b/)?.[1] ?? ''); setView(path.includes('import') ? 'import' : path.includes('correction') ? 'corrections' : path.includes('household') ? 'households' : 'people'); setStatus(''); setHousehold(''); setTag(''); setSearch(''); setDirectory('') }, [context.role, path])
-  const people = state.collections.people
-  const filtered = useMemo(() => people.filter(person => {
-    const query = search.trim().toLowerCase(); const haystack = [person.id, person.firstName, person.lastName, person.email, person.phone, person.ecclesiasticalName, person.baptismalName, ...(person.tags ?? []), ...Object.values(person.customFields ?? {})].join(' ').toLowerCase()
-    return (!query || haystack.includes(query)) && (!status || person.status === status) && (!householdId || person.householdId === householdId) && (!tag || (person.tags ?? []).includes(tag)) && (!directory || String(person.directoryVisible ?? person.projection === 'directory') === directory)
-  }), [people, search, status, householdId, tag, directory])
+  const initialView = path.includes('import') ? 'import' : path.includes('correction') ? 'corrections' : path.includes('household') ? 'households' : path.includes('follow-ups') ? 'follow-ups' : 'people'
+  const requestedId = path.match(/^\/people\/(p\d{3,})$/)?.[1] ?? ''
+  const [view, setView] = useState(initialView), [selectedId, setSelected] = useState(requestedId)
+  const oldScroll = useRef(0)
+  useEffect(() => { setSelected(requestedId); setView(initialView) }, [context.role, path, initialView, requestedId])
+  if (path === '/people/new' || path === '/people/welcome' || path.startsWith('/people/welcome/')) {
+    return <FamilyWelcome key={path + context.actorId} path={path} />
+  }
+  const { people, households, corrections } = state.collections
   const selected = people.find(person => person.id === selectedId)
-  const tags: string[] = [...new Set<string>(people.flatMap(person => person.tags ?? []))].sort()
-  const ownFamily = people.filter(person => person.householdId === context.householdId && (staff || person.projection === 'family'))
-  const pendingCorrections = state.collections.corrections.filter(row => row.status === 'pending').length
-  const hasFilters = Boolean(search || status || householdId || tag || directory)
-  const clearFilters = () => { setSearch(''); setStatus(''); setHousehold(''); setTag(''); setDirectory('') }
-  const sections = [{ id: 'people', label: 'People & directory' }, { id: 'households', label: 'Households' }, ...(staff ? [{ id: 'register', label: 'Family registration' }, { id: 'import', label: 'CSV / Excel import & merge' }, { id: 'corrections', label: 'Correction review' }] : [])]
-  return <div>
-    <PageHeader title="People & Households" breadcrumb={<nav className="chms-breadcrumb" aria-label="People workspace breadcrumb"><Link href="/parish">Parish workspace</Link><span aria-hidden="true"> / </span><span aria-current="page">People & Households</span></nav>} subtitle="Find parish people, care for family records, and keep contact preferences current. All names and records in this local demonstration are fictional." context={staff ? 'Staff projection · private registration data' : context.role === 'treasurer' ? 'Own-family, donor contact and opt-in directory projections' : 'Own-family profiles and permitted opt-in directory summaries'} primaryAction={staff ? <Button onClick={() => { setSelected(''); setView('register') }}>Register a family</Button> : <Button onClick={() => { setView('people'); setSelected(context.personId) }}>My family profile</Button>} secondaryActions={<Actions><DownloadButton filename={`people-${DEMO_DATE}.csv`} content={() => exportPeople(filtered)}>Export filtered CSV</DownloadButton><ExcelExportButton people={filtered} /></Actions>} />
-    <div className="chms-summary-strip" aria-label="Permitted directory summary">
-      <div className="chms-summary-item"><span>Permitted people</span><strong>{people.length}</strong><span>Current role projection, not a parish-wide total for non-staff</span></div>
-      <div className="chms-summary-item"><span>Permitted households</span><strong>{state.collections.households.length}</strong><span>Households returned by the service</span></div>
-      <div className="chms-summary-item"><span>{staff ? 'Visitors & catechumens' : 'My family members'}</span><strong>{staff ? people.filter(person => ['visitor', 'catechumen'].includes(person.status)).length : ownFamily.length}</strong><span>{staff ? 'Based on persisted membership status' : 'Authoritative own-household scope'}</span></div>
-      <div className="chms-summary-item"><span>Pending corrections</span><strong>{pendingCorrections}</strong><span>Only corrections visible to this role</span></div>
-    </div>
-    <div className="chms-section-tabs" role="group" aria-label="People workspace sections"><Actions>{sections.map(item => <Button key={item.id} tone={view === item.id ? 'primary' : 'quiet'} aria-pressed={view === item.id} onClick={() => { setSelected(''); setView(item.id) }}>{item.label}</Button>)}</Actions></div>
-    {selectedId && !selected && <Notice tone="warning">This person is unavailable in your role projection. Private profiles are not loaded.</Notice>}
-    {selected ? <PersonDetail key={`${selected.id}-${context.role}`} person={selected} onClose={() => setSelected('')} /> : <>
-      {view === 'people' && <Panel title={staff ? 'Parish people' : 'Permitted directory and family'} action={<span className="chms-count">{filtered.length} matching people</span>}>
-        <p className="chms-intro">Search for a person, narrow the permitted directory, then select a name to open the profile. Your filters are kept when you close a profile.</p>
-        {!staff && <Notice>Only opted-in active adults have directory summaries. Children and private profiles are limited to your family. Treasurer donor summaries contain only identity and contact details.</Notice>}
-        <div className="chms-toolbar chms-directory-toolbar">
-          <Field label="Search name, contact, ecclesiastical name or permitted custom field" type="search" placeholder="Name, email, phone, tag or record ID" value={search} onChange={event => setSearch(event.target.value)} />
-          <div className="chms-form-grid"><Field kind="select" label="Membership status" value={status} options={[{ value: '', label: 'All permitted statuses' }, ...statusChoices]} onChange={event => setStatus(event.target.value)} /><Field kind="select" label="Household" value={householdId} options={[{ value: '', label: 'All permitted households' }, ...state.collections.households.map(row => ({ value: row.id, label: nameOf(row) }))]} onChange={event => setHousehold(event.target.value)} /><Field kind="select" label="Tag" value={tag} options={[{ value: '', label: 'All permitted tags' }, ...tags.map(value => ({ value, label: value }))]} onChange={event => setTag(event.target.value)} /><Field kind="select" label="Directory preference" value={directory} options={[{ value: '', label: 'All permitted records' }, { value: 'true', label: 'Opted in' }, { value: 'false', label: 'Not opted in / donor summary' }]} onChange={event => setDirectory(event.target.value)} /></div>
-          <Actions><Button tone="quiet" onClick={clearFilters} disabled={!hasFilters}>Clear filters</Button><span className="chms-inline-note" role="status">{filtered.length} matching people · Exports include this filtered, permitted list only.</span></Actions>
-        </div>
-        <DataTable rows={filtered} empty={people.length ? 'No people match these filters. Clear filters above or try a shorter name, contact detail or record ID.' : staff ? 'No permitted people are available. Register a family above to create its household and first person.' : 'No people are available in this role projection. Private profiles are not loaded.'} columns={[
-          { key: 'firstName', label: 'Person', render: row => <div className="chms-identity"><button type="button" className="chms-text-button" aria-label={String(row.firstName ?? '—')} onClick={() => setSelected(row.id)}>{nameOf(row)}</button><span className="chms-muted">{row.ecclesiasticalName ? `${row.ecclesiasticalName} · ` : ''}{row.id}</span></div> },
-          { key: 'email', label: 'Permitted email', render: row => <div className="chms-identity"><span>{row.email || '—'}</span>{row.phone && <span className="chms-muted">{row.phone}</span>}</div> },
-          { key: 'status', label: 'Permitted status', render: row => row.status ? <StatusBadge value={row.status}>{row.status}</StatusBadge> : <span className="chms-muted">—</span> },
-          { key: 'householdId', label: 'Permitted household', render: row => nameOf(state.collections.households.find(household => household.id === row.householdId)) },
-        ]} />
-      </Panel>}
-      {view === 'households' && <Panel title="Permitted households" action={<span className="chms-count">{state.collections.households.length} households</span>}><p className="chms-intro">Open an available anchor profile to review the family. Member counts include only people returned to your current role, not hidden household members.</p><DataTable rows={state.collections.households} empty={staff ? 'No households are available. Register a family above to create a household and its first person together.' : 'No households are available in this role projection. This does not imply there are no private households.'} columns={[{ key: 'name', label: 'Household', render: row => <div className="chms-identity"><strong>{row.name}</strong><span className="chms-muted">{row.id}</span></div> }, { key: 'memberIds', label: 'Permitted members', render: row => <span className="chms-count">{people.filter(person => person.householdId === row.id).length}</span> }, { key: 'address', label: 'Postal address' }, { key: 'anchorPersonId', label: 'Anchor profile', render: row => <Button tone="quiet" onClick={() => setSelected(row.anchorPersonId)} disabled={!people.some(person => person.id === row.anchorPersonId)}>{nameOf(people.find(person => person.id === row.anchorPersonId))}</Button> }]} /></Panel>}
-      {view === 'register' && staff && <Panel title="Register a family without an authentication account"><p className="chms-intro">Start with the household and its first person. After registration, use the Family section to add members and record their relationships.</p><Notice>Registration creates the household and its first person together. Add spouses, children or other members in the family profile, then record their relationships. Personal data and directory/communication consent default to private and off.</Notice><GroupedPersonForm action="people.createFamily" groups={[{ title: 'Household', fields: [{ key: 'householdName', label: 'Household name', required: true }] }, ...identityGroups, membershipGroup]} submitLabel="Register family" onSuccess={result => { setView('people'); setSelected(result.record.id) }} /></Panel>}
+  const pending = corrections.filter(row => row.status === 'pending').length
+  const open = households.filter(row => row.welcomeTask?.status === 'open').length
+  const sections = [
+    { id: 'people', label: 'People' }, { id: 'households', label: 'Households' },
+    ...(staff ? [
+      { id: 'follow-ups', label: 'Follow-ups', count: open },
+      { id: 'corrections', label: 'Corrections', count: pending },
+      { id: 'import', label: 'Import & merge' },
+    ] : []),
+  ]
+  function openPerson(id: string) {
+    oldScroll.current = window.scrollY
+    setSelected(id)
+    window.scrollTo(0, 0)
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.family-profile .family-person-header button')?.focus({ preventScroll: true }))
+  }
+  function closePerson() {
+    if (requestedId) { go('/people'); return }
+    setSelected('')
+    requestAnimationFrame(() => window.scrollTo(0, oldScroll.current))
+  }
+  const summary = staff ? `${people.length} people in ${households.length} households` : context.role === 'treasurer'
+    ? 'Your family, donor contacts and members who opted into the directory.'
+    : 'Your household and adults who chose to appear in the directory.'
+  return <div className="family-workspace">
+    {selected && <PersonDetail key={selected.id + context.role} person={selected} onClose={closePerson} />}
+    <div hidden={Boolean(selected)}>
+      <PageHeader title="People & Households" subtitle={summary}
+        primaryAction={staff ? <Button onClick={() => go('/people/welcome')}>Register a family</Button> : <Button onClick={() => openPerson(context.personId)}>My family profile</Button>} />
+      <div className="chms-section-tabs" role="group" aria-label="People workspace sections">
+        {sections.map(item => <Button key={item.id} tone="quiet" aria-pressed={view === item.id}
+          onClick={() => { setSelected(''); setView(item.id) }}>
+          {item.label}{'count' in item && item.count ? <span className="chms-count">{item.count}</span> : null}
+        </Button>)}
+      </div>
+      {selectedId && !selected && <Notice tone="warning">This profile is unavailable. Check your parish role or search again.</Notice>}
+      {view === 'people' && (!requestedId || !selected) && <Directory select={openPerson} exports={filtered => <>
+        <DownloadButton filename={`people-${DEMO_DATE}.csv`} content={() => exportPeople(filtered)}>Export filtered CSV</DownloadButton>
+        <ExcelExportButton people={filtered} />
+      </>} />}
+      {view === 'households' && <HouseholdDirectory select={openPerson} />}
+      {view === 'follow-ups' && staff && <FollowUpList />}
       {view === 'import' && staff && <><ImportPanel /><MergePanel /></>}
       {view === 'corrections' && staff && <CorrectionReview />}
-      {!staff && ['register', 'import', 'corrections'].includes(view) && <Notice tone="warning">This workspace requires parish staff permissions. The command service also rejects unauthorized actions.</Notice>}
-    </>}
+      {!staff && !['people', 'households'].includes(view) && <Notice tone="warning">This workspace requires parish staff permissions.</Notice>}
+    </div>
   </div>
 }

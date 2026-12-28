@@ -64,6 +64,7 @@ function RequestDetail({ record, onBack }: { record: ChmsRow; onBack: () => void
   const manager = workflowCanManage(context, record), requester = record.requesterPersonId === context.personId
   const run = state.collections.workflowRuns.find(row => row.id === record.workflowRunId)
   const handoff = WORKFLOW_HANDOFFS[record.formType as WorkflowType]
+  const familyRequest = record.formType === 'new-member'
   const staff = workflowStaffAccess(context, record.formType) || manager
   const canAssign = manager && !(record.assigneeRole === context.role && ['ministry_leader', 'maintenance'].includes(context.role))
   const linked = handoff.collection ? state.collections[handoff.collection].filter(row => {
@@ -86,9 +87,9 @@ function RequestDetail({ record, onBack }: { record: ChmsRow; onBack: () => void
         <div className="chms-summary-item"><span>Request for</span><strong><PersonName id={record.personId} /></strong></div>
         <div className="chms-summary-item"><span>Assigned staff role</span><strong>{ROLE_LABELS[record.assigneeRole as keyof typeof ROLE_LABELS] ?? 'Unassigned'}</strong></div>
       </div>
-      <p className="chms-inline-note"><strong>Next step: </strong>{isOpen(record) ? manager ? 'Review the submitted answers, coordinate the staff assignment where permitted and record an intake decision below.' : 'Authorized parish staff will review this intake. You can follow progress and add a note below where permitted.' : record.status === 'approved' ? 'Intake review is approved. Any domain authorization remains separate; staff can document follow-up or an intake-only closure below.' : record.status === 'completed' ? 'This intake is closed. Review its completion history and any linked authoritative record below.' : 'This request is closed. The review and follow-up history remains available below.'}</p>
+      <p className="chms-inline-note"><strong>Next step: </strong>{isOpen(record) ? manager ? 'Review the submitted answers, coordinate the staff assignment where permitted and record an intake decision below.' : 'Authorized parish staff will review this intake. You can follow progress and add a note below where permitted.' : record.status === 'approved' && familyRequest ? 'Parish staff can now confirm the household, add relatives and plan a welcome.' : record.status === 'approved' ? 'Intake review is approved. Any domain authorization remains separate; staff can document follow-up or an intake-only closure below.' : record.status === 'completed' ? 'This intake is closed. Review its completion history and any linked authoritative record below.' : 'This request is closed. The review and follow-up history remains available below.'}</p>
       {record.reviewDecision && <Notice title={record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'} tone={record.reviewDecision === 'approve' ? 'success' : 'warning'}>{record.reviewReason}</Notice>}
-      {record.relatedRecordId && <p className="chms-inline-note">Related {record.relatedCollection}: <strong>{record.relatedRecordId}</strong>. <Link href={handoff.href}>Open the authoritative domain</Link></p>}
+      {record.relatedRecordId && <p className="chms-inline-note">Related {record.relatedCollection}: <strong>{record.relatedRecordId}</strong>. {familyRequest ? <Link href={`/people/${record.relatedRecordId}`}>Open family profile</Link> : <Link href={handoff.href}>Open the authoritative domain</Link>}</p>}
       {actionError && <Notice tone="danger">{actionError}</Notice>}
     </Panel>
     <Panel title="Submitted answers" action={<span className="chms-count">{record.schemaSnapshot.length} questions</span>}>
@@ -102,7 +103,12 @@ function RequestDetail({ record, onBack }: { record: ChmsRow; onBack: () => void
         <p className="chms-inline-note">This is a form review outcome only. Domain approvals, conflicts, capacity and financial controls still apply.</p>
       </Panel>
     </Grid>}
-    {record.status === 'approved' && <Panel title="Next action and completion">
+    {record.status === 'approved' && familyRequest && <Panel title="Welcome the household">
+      {manager && can(context, 'people.manage')
+        ? <><p>Compare these answers with the existing family profile, add new members and choose a follow-up.</p><Link href={`/people/welcome/request/${record.id}`}>Review this household →</Link></>
+        : <p>The parish office can now review the household and complete registration.</p>}
+    </Panel>}
+    {record.status === 'approved' && !familyRequest && <Panel title="Next action and completion">
       <Notice tone="warning" title="Domain authority remains separate">{handoff.authority}</Notice>
       {can(context, handoff.capability) ? <p><Link href={handoff.href}>{handoff.label}</Link></p> : <p>The next domain action requires {handoff.capability}. Assigned staff must perform that action in its domain; this form does not grant additional authority.</p>}
       {manager && record.formType === 'volunteer' && can(context, 'ministries.manage') && !linked.length && !relatedId && <Button tone="secondary" busy={busy} onClick={() => { void createDomainRecord('ministries.apply', { ministryId: record.data.ministryId, personId: record.personId, availability: record.data.availability }) }}>Create ministry application from this intake</Button>}

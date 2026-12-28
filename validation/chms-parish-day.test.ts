@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createState, demoContext, projectState, type ChmsRole } from '../src/chms/core'
+import { CHMS_MODULES } from '../src/chms/registry'
+import { comingSunday, parishTasks, sundayPlan, upcomingEvents } from '../src/chms/home/day'
+import { searchParish } from '../src/chms/home/search'
+
+function view(role: ChmsRole = 'administrator') {
+  const context = demoContext(role)
+  const state = projectState(createState(CHMS_MODULES), CHMS_MODULES, context)
+  return { context, state }
+}
+
+test('attention excludes paid invoices, scheduled services, closed requests, old and distant shifts', () => {
+  const { state, context } = view()
+  const tasks = parishTasks(state, context)
+  assert.ok(tasks.some(task => task.href === '/orthodox/wr-demo-001'))
+  assert.ok(!tasks.some(task => task.href === '/orthodox/wr-demo-002'))
+  assert.ok(!tasks.some(task => task.href.includes('/stewardship')))
+  assert.ok(tasks.filter(task => task.category === 'Team').every(task => task.date! >= '2026-11-04' && task.date! <= '2026-11-10'))
+  assert.ok(tasks.some(task => task.href === '/ministries/m001/assignments/as001'))
+  state.collections.worshipRequests[0].status = 'triaged'
+  assert.ok(!parishTasks(state, context).some(task => task.href === '/orthodox/wr-demo-001'))
+  assert.ok(parishTasks(state, demoContext('priest')).some(task => task.href === '/orthodox/wr-demo-001' && task.action === 'Decide'))
+  state.collections.submissions[0].status = 'completed'
+  assert.ok(!parishTasks(state, context).some(task => task.href === '/forms/' + state.collections.submissions[0].id))
+})
+
+test('only open household follow-ups appear, including assigned role and due date', () => {
+  const { state, context } = view('secretary')
+  const family = state.collections.households[0]
+  family.welcomeTask = { status: 'open', title: 'Arrange a parish tour', assigneeRole: 'priest', dueDate: '2026-11-04', personId: family.anchorPersonId }
+  const task = parishTasks(state, context)[0]
+  assert.equal(task.category, 'Welcome')
+  assert.match(task.detail, /Priest/)
+  assert.equal(task.href, '/people/' + family.anchorPersonId)
+  family.welcomeTask.status = 'completed'
+  assert.equal(parishTasks(state, context).filter(task => task.category === 'Welcome').length, 0)
+})
+
+test('Sunday separates requests from confirmed services, respects parish time and excludes cancelled events', () => {
+  const { state, context } = view('priest')
+  const day = comingSunday()
+  assert.equal(day, '2026-11-08')
+  assert.equal(comingSunday(day), day)
+  assert.equal(comingSunday('2026-12-31'), '2027-01-03')
+  const plan = sundayPlan(state, context, day)
+  assert.ok(plan.events.some(row => row.id === 'e001'))
+  assert.ok(plan.team.some(row => row.id === 'as001'))
+  assert.ok(plan.requested.some(row => row.id === 'wr-demo-001'))
+  assert.equal(plan.approved.length, 0)
+  const event = state.collections.events[0]
+  event.start = '2026-11-09T01:00:00.000Z'
+  event.end = '2026-11-09T02:00:00.000Z'
+  assert.ok(sundayPlan(state, context, day).events.includes(event))
+  event.status = 'cancelled'
+  assert.ok(!upcomingEvents(state).includes(event))
+  assert.ok(!sundayPlan(state, context, day).team.some(row => row.eventId === event.id))
+  assert.ok(!parishTasks(state, context).some(row => row.href.endsWith('/as001')))
+  const request = plan.requested[0]
+  Object.assign(request, {status: 'scheduled', scheduleDate: day})
+  const final = sundayPlan(state, context, day)
+  assert.ok(final.approved.includes(request))
+  assert.ok(!final.requested.includes(request))
+})
+
+test('self-service never sees a staff task queue or the office service requests', () => {
+  const { state, context } = view('parishioner')
+  assert.ok(parishTasks(state, context).every(row => row.category === 'Team'))
+  const plan = sundayPlan(state, context, comingSunday())
+  assert.equal(plan.requested.length + plan.approved.length, 0)
+  assert.ok(plan.team.every(row => row.personId === context.personId))
+})
+
+test('search matches civil and ecclesiastical names without searching staff notes or donor contacts', () => {
+  const { state, context } = view()
+  const person = state.collections.people[0]
+  person.ecclesiasticalName = 'Ελένη'
+  person.staffNotes = 'HighlyRestrictedNote'
+  assert.equal(searchParish(state, context, 'ελενη')[0].path, '/people/p001')
+  assert.ok(searchParish(state, context, 'Alder001 Alexis').some(item => item.path === '/people/p001'))
+  assert.deepEqual(searchParish(state, context, 'HighlyRestrictedNote'), [])
+  assert.deepEqual(searchParish(state, {...context, tenantId:'999'}, 'Alexis'), [])
+  const finance = view('treasurer')
+  const donor = finance.state.collections.people.find(row => row.projection === 'donor_contact')!
+  assert.ok(donor)
+  assert.ok(!searchParish(finance.state, finance.context, donor.lastName).some(row => row.path === '/people/' + donor.id))
+  const member = view('parishioner')
+  assert.deepEqual(searchParish(member.state, member.context, 'Cemetery'), [])
+})
+
+test('recurring Sunday duty appears on the assigned date without fabricating a second event', () => {
+  const {state, context} = view('administrator')
+  const duty = state.collections.assignments.find(row => row.id === 'as001')!
+  state.collections.assignments.push({...duty, id:'following-week', date:'2026-11-15', seriesId:duty.id, recurrence:'weekly'})
+  const sunday = sundayPlan(state, context, '2026-11-15')
+  assert.ok(sunday.team.some(row => row.id === 'following-week'))
+  assert.ok(!sunday.events.some(row => row.id === duty.eventId))
+  state.collections.events.find(event => event.id === duty.eventId)!.status = 'cancelled'
+  assert.ok(!sundayPlan(state, context, '2026-11-15').team.some(row => row.id === 'following-week'))
+})

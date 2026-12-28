@@ -1,5 +1,5 @@
 import { addRow, assertOwn, businessDate, can, ChmsError, DEMO_DATE, DEMO_NOW, findRow, makeRow, reference, requireCapability, rows, safeCsv, text } from '../core'
-import { eventVisible } from './events'
+import { eventVisible, eventInvitesPerson } from './events'
 import type { ChmsContext, ChmsRow, ChmsState, Collections, DomainModule } from '../core'
 
 const owned: DomainModule['collections'] = ['ministries', 'volunteers', 'assignments', 'ministryApplications']
@@ -247,6 +247,7 @@ const commands: DomainModule['commands'] = {
       const invited = event.ministryId === group.id || (event.ministryIds ?? []).includes(group.id) || (event.invitedPersonIds ?? []).includes(context.personId) || actor.householdId === context.householdId && (event.invitedHouseholdIds ?? []).includes(context.householdId) || (event.allowedRoles ?? []).includes(context.role)
       if (!invited) fail('This private event is outside your ministry invitation scope.', 403)
     }
+    if (!eventInvitesPerson(state, context, event, person.id)) fail('Choose a volunteer invited to this private event.', 409)
     const dates = assignmentDates(payload.date, payload.recurrence, payload.endDate)
     if (dates[0] < DEMO_DATE) fail('New assignments cannot begin before the demo business date.')
     const eventDate = ministryEventDate(event, state.settings.timezone)
@@ -265,22 +266,25 @@ const commands: DomainModule['commands'] = {
     const event = reference(state, 'events', row.eventId, context)!
     if (!eventVisible(state, context, event)) fail('This assignment is outside your permitted event scope.', 403)
     const response = text(payload.response, 'Response', true, 30)
-    if (!['accept', 'decline', 'substitute', 'approve_substitute', 'reject_substitute', 'cancel'].includes(response)) fail('Choose a supported assignment response.')
+    if (!['accept', 'decline', 'substitute', 'cover_decline', 'approve_substitute', 'reject_substitute', 'cancel'].includes(response)) fail('Choose a supported assignment response.')
     if (['substituted', 'cancelled', 'completed'].includes(row.status) || row.present !== null && row.present !== undefined) fail('This assignment is final and cannot be changed.', 409)
-    if (['accept', 'substitute', 'approve_substitute'].includes(response) && !['published', 'scheduled'].includes(event.status)) fail('This event is no longer available for service assignments.', 409)
-    if (['substitute', 'approve_substitute'].includes(response) && row.date < DEMO_DATE) fail('Past assignments cannot create substitute assignments.', 409)
+    if (['accept', 'substitute', 'approve_substitute', 'cover_decline'].includes(response) && !['published', 'scheduled'].includes(event.status)) fail('This event is no longer available for service assignments.', 409)
+    if (['substitute', 'approve_substitute', 'cover_decline'].includes(response) && row.date < DEMO_DATE) fail('Past assignments cannot create substitute assignments.', 409)
     if (response === 'cancel') {
       ministry(state, context, row.ministryId, true)
       row.status = 'cancelled'; row.response = 'cancel'; row.substitutePersonId = ''; touch(row)
       return { message: 'Assignment cancelled; its history is retained.', record: pick(row, assignmentFields) }
     }
-    if (['approve_substitute', 'reject_substitute'].includes(response)) {
+    if (['cover_decline', 'approve_substitute', 'reject_substitute'].includes(response)) {
       ministry(state, context, row.ministryId, true)
-      if (row.status !== 'substitute_requested') fail('There is no pending substitute request for this assignment.', 409)
+      if (response === 'cover_decline') {
+        if (row.status !== 'declined') fail('This assignment is no longer declined. Refresh the service plan.', 409)
+      } else if (row.status !== 'substitute_requested') fail('There is no pending substitute request for this assignment.', 409)
       if (response === 'reject_substitute') { row.status = row.priorStatus === 'accepted' ? 'accepted' : 'pending'; row.response = 'reject_substitute'; row.substitutePersonId = ''; touch(row); return { message: 'Substitute request declined; original assignment retained.', record: pick(row, assignmentFields) } }
       const nomineeId = text(payload.substitutePersonId || row.substitutePersonId, 'Substitute parishioner', true)
       if (nomineeId === row.personId) fail('Choose a different volunteer as substitute.')
       const volunteer = activeVolunteer(state, context, group.id, nomineeId)
+      if (!eventInvitesPerson(state, context, event, volunteer.personId)) fail('Choose a volunteer invited to this private event.', 409)
       conflict(state, context, volunteer.personId, row.date)
       const replacement = addRow(state, 'assignments', { ministryId: group.id, personId: volunteer.personId, volunteerId: volunteer.id, eventId: row.eventId, date: row.date, roleLabel: row.roleLabel, recurrence: 'none', endDate: row.date, seriesId: row.seriesId, status: 'pending', response: '', substitutePersonId: '', replacesAssignmentId: row.id, present: null, assignedBy: context.actorId }, 'as')
       row.status = 'substituted'; row.response = response; row.substitutePersonId = nomineeId; row.replacementAssignmentId = replacement.id; touch(row)
@@ -293,7 +297,9 @@ const commands: DomainModule['commands'] = {
       if (nominee) {
         if (nominee === row.personId) fail('Choose a different volunteer as substitute.')
         // Ordinary self-service may nominate only an identifier; no other roster is exposed.
-        activeVolunteer(state, context, group.id, nominee); conflict(state, context, nominee, row.date)
+        activeVolunteer(state, context, group.id, nominee)
+        if (!eventInvitesPerson(state, context, event, nominee)) fail('Choose a volunteer invited to this private event.', 409)
+        conflict(state, context, nominee, row.date)
       }
       row.priorStatus = row.status; row.status = 'substitute_requested'; row.substitutePersonId = nominee
     } else {
