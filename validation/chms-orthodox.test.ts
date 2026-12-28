@@ -78,7 +78,8 @@ test('secretary and administrator administer queue but cannot set dates or appro
   for (const role of ['secretary', 'administrator'] as const) {
     let state = review(fixture(), 'triage', role).state
     assert.equal(state.collections.worshipRequests[0].status, 'triaged')
-    state = review(state, 'request_information', role).state
+    rejects(() => review(state, 'request_information', role), 400)
+    state = review(state, 'request_information', role, {question:'Please confirm the spelling of the names.'}).state
     assert.equal(state.collections.worshipRequests[0].status, 'information_requested')
     assert.ok(state.collections.worshipRequests[0].notifications.some((notice: any) => notice.recipient === 'priest'))
     rejects(() => review(state, 'approve', role), 403)
@@ -257,4 +258,40 @@ test('active council eligibility requires a known valid adult birth date', () =>
   rejects(() => command(state, 'orthodox.saveCouncilMember', councilInput, 'secretary'), 400)
   person.birthDate = '1980-02-30'
   rejects(() => command(state, 'orthodox.saveCouncilMember', councilInput, 'secretary'), 400)
+})
+
+test('a family sees the question without triage notes and its answer returns to the office queue', () => {
+  const state = fixture(), role = 'secretary'
+  const message = 'Please confirm the spelling for the memorial list.'
+  const asked = review(state,'request_information',role,{question:message,notes:'Internal scheduling note'}).state
+  const personal = (s:ChmsState) => orthodoxProjection(s, demoContext('parishioner')).worshipRequests!.find(r => r.id === 'wr-demo-001')
+  const memberRequest = personal(asked)!
+  assert.equal(memberRequest.canReply,true)
+  assert.equal(memberRequest.correspondence[0].message,message)
+  assert.ok(!JSON.stringify(memberRequest).includes('Internal scheduling note'))
+  const payload = {id:memberRequest.id, questionId:memberRequest.correspondence[0].id, message:'The names are correct.'}
+  rejects(() => command(asked,'orthodox.replyRequest',payload,'administrator'),403)
+  rejects(() => command(asked,'orthodox.replyRequest',{...payload,message:' '}),400)
+  rejects(() => command(asked,'orthodox.replyRequest',{...payload,message:'a'.repeat(1501)}),400)
+  rejects(() => command(asked,'orthodox.replyRequest',{...payload,notes:'Private'}),400)
+  const answered = command(asked,'orthodox.replyRequest',payload,'parishioner','retry-family')
+  assert.equal(personal(answered.state)!.status,'submitted')
+  assert.equal(personal(answered.state)!.canReply,false)
+  assert.equal(orthodoxProjection(answered.state,demoContext(role)).worshipRequests![0].correspondence[1].message,payload.message)
+  assert.equal(command(answered.state,'orthodox.replyRequest',payload,'parishioner','retry-family').state.revision,answered.state.revision)
+  rejects(() => command(answered.state,'orthodox.replyRequest',payload),409)
+  const second = review(answered.state,'request_information',role,{question:'Can the family attend next week?'}).state
+  rejects(() => command(second,'orthodox.replyRequest',payload),409)
+  assert.doesNotMatch(exportRequests(asked.collections.worshipRequests),/Internal scheduling|confirm the spelling/)
+  for (const change of ['move','inactive','removed','departed']) {
+    const changed = structuredClone(asked)
+    const actor = changed.collections.people.find(r => r.id === 'p009')!
+    const family = changed.collections.households.find(r => r.id === 'h009')!
+    if (change === 'move') actor.householdId = 'h008'
+    if (change === 'inactive') family.status = 'inactive'
+    if (change === 'removed') family.memberIds = ['p129']
+    if (change === 'departed') actor.status = 'deceased'
+    assert.equal(personal(changed),undefined)
+    rejects(() => command(changed,'orthodox.replyRequest',payload),403)
+  }
 })

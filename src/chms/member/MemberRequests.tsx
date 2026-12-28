@@ -8,6 +8,7 @@ import { portalContactPayload, portalFormPayload, portalRequestPayload, portalSu
 import { dayText } from '../modules/event-calendar'
 import { human } from '../home/day'
 import { ChmsIcon } from '../ChmsApp'
+import FamilyReply from './FamilyReply'
 
 const yesNo = [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]
 const options = (records: ChmsRow[], label = 'Choose an option') => [{ value: '', label }, ...records.map(row => ({ value: row.id, label: nameOf(row) }))]
@@ -139,11 +140,13 @@ export default function MemberRequests({path}:{path:string}) {
     </div>
     <Grid>
       <Panel title="Family requests">
-        {summary.requests.slice().reverse().map(row => <details key={row.id} className="member-history">
-          <summary><strong>{human(row.type)}</strong><StatusBadge value={row.status}/></summary>
+        {summary.requests.slice().reverse().sort((a,b) => Number(!!b.canReply) - Number(!!a.canReply)).map(row => <details key={row.id} className="member-history">
+          <summary><strong>{human(row.type)}</strong><StatusBadge value={row.status}/>{row.canReply && <span className="member-question">Reply needed</span>}</summary>
           <p>{nameOf(summary.family.find(person => person.id === row.personId))} · {row.scheduleDate ? 'Scheduled for '+date(row.scheduleDate) : 'Requested for '+date(row.requestedDate)}</p>
           {row.names?.length > 0 && <p>{row.names.join(', ')}</p>}
-          {row.notifications?.filter((n:ChmsRow) => !n.recipient || n.recipient === 'family').map((n:ChmsRow) => <p key={n.id}>{n.message}</p>)}
+          <FamilyReply request={row}/>
+          {row.notifications?.filter((n:ChmsRow) => (!n.recipient || n.recipient === 'family') &&
+            !(row.correspondence?.length && n.message === 'The parish has a question. Open this request to reply.')).map((n:ChmsRow) => <p key={n.id}>{n.message}</p>)}
         </details>)}
         {!summary.requests.length && <p>Your service requests will appear here.</p>}
       </Panel>

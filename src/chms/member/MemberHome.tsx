@@ -103,6 +103,7 @@ export function MemberHome() {
   const invitations = duties.filter(({row}) => row.status === 'pending')
   const showing = (invitations.length ? invitations : duties).slice(0, 2)
   const updates = inbox.filter(item => !item.personal)
+  const questions = summary.requests.filter(request => request.canReply).length
   const privateCount = inbox.filter(item => item.personal && !item.read).length
   const [updated, setUpdated] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -115,6 +116,11 @@ export function MemberHome() {
   return <>
     <div className="member-columns">
       <div>
+        {questions > 0 && <Link className="member-summary member-help member-question-callout" href="/my-parish/requests">
+          <span className="member-emblem"><ChmsIcon name="forms"/></span>
+          <div><strong>{questions === 1 ? 'The parish has a question' : questions + ' questions from the parish'}</strong>
+            <small>Open your family requests to reply.</small></div><ChmsIcon name="next"/>
+        </Link>}
         {showing.length > 0 && <Panel className="member-feature" title={invitations.length ? 'Can you serve?' : 'Your next service'}
           action={<Link href="/my-parish/serve">All duties</Link>}>
           {showing.map(({row,event}) => <Invitation key={row.id} row={row} event={event}/>)}

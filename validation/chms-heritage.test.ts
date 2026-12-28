@@ -187,3 +187,28 @@ test('merging cannot move an open memorial or reconcile conflicting dates of rep
   assert.throws(() => merge(request.state, 'p043', 'p086'), rejected(409))
   assert.throws(() => merge(request.state, 'p129', 'p172'), /priest to reconcile/)
 })
+
+test('staff can connect an existing family memorial exactly once without rewriting names or exposing the grave', () => {
+  const original = fixture(), staff = demoContext('secretary'), member = demoContext('parishioner')
+  const row = original.collections.worshipRequests.find(row => row.id === 'wr-demo-001')!
+  const payload = {id:row.id,departedPersonId:'p129',expectedDate:row.requestedDate}
+  const connect = (state:ChmsState, input:object = payload, context = staff) => applyCommand(state,modules,context,'orthodox.connectMemorial',input,'link-'+ ++sequence)
+  assert.throws(() => connect(original,payload,member),/Only parish staff/)
+  assert.throws(() => connect(original,{...payload,departedPersonId:'p043'}),/household/)
+  assert.throws(() => connect(original,{...payload,expectedDate:'2026-12-12'}),/date changed/)
+  const changed = structuredClone(original)
+  changed.collections.households.find(h => h.id === 'h009')!.memberIds = ['p009']
+  assert.throws(() => connect(changed),/household/)
+  const linked = connect(original).state
+  assert.equal(linked.collections.worshipRequests.length,original.collections.worshipRequests.length)
+  const result = linked.collections.worshipRequests.find(item => item.id === row.id)!
+  assert.equal(result.departedPersonId,'p129')
+  assert.deepEqual(result.names,row.names)
+  assert.equal(result.status,row.status)
+  assert.equal(result.requestedDate,row.requestedDate)
+  assert.throws(() => connect(linked),/already has a linked profile/)
+  assert.throws(() => connect(submit(original,sample).state),/already exists/)
+  const visible = projectState(linked,modules,member).collections.worshipRequests.find(item => item.id === row.id)!
+  assert.ok(!visible.departedPersonId)
+  assert.doesNotMatch(JSON.stringify(visible),/p129|St. George|Plot 9/)
+})

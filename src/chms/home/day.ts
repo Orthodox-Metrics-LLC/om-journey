@@ -37,12 +37,12 @@ export function parishTasks(state: ChmsState, context: ChmsContext): ParishTask[
   if (isOffice(context)) {
     for (const row of c.worshipRequests) {
       const clergy = context.role === 'priest'
-      const action = row.status === 'submitted' ? 'Review'
+      const action = row.status === 'submitted' ? (row.correspondence?.at(-1)?.kind === 'answer' ? 'Review reply' : 'Review')
         : row.status === 'triaged' && clergy ? 'Decide'
         : row.status === 'approved' && clergy ? 'Schedule'
         : row.status === 'scheduled' && row.scheduleDate && row.scheduleDate <= DEMO_DATE && clergy ? 'Follow up' : ''
       if (action) tasks.push({
-        href: '/orthodox/' + row.id, icon: 'cross', category: 'Requests', title: human(row.type), action,
+        href: '/orthodox/' + row.id, icon: 'cross', category: 'Requests', title: human(row.type), action, urgent:action === 'Review reply',
         date: row.scheduleDate || row.requestedDate, detail: people.get(row.personId) || 'Faith & worship',
       })
     }

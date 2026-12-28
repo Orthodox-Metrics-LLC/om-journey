@@ -36,7 +36,7 @@ function Candle() {
   </svg>
 }
 
-function useSources() {
+export function useSources() {
   const { context, role, state, refresh } = useChms()
   const [attempt, retry] = useState(0)
   const [response, setResponse] = useState<{ key: string; data?: RemembranceSources; error?: string }>()

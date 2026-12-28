@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
+import FamilyReply from '../member/FamilyReply'
+import ConnectMemorial from '../heritage/ConnectMemorial'
 import { can, DEMO_DATE } from '../core'
 import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, Field, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
@@ -24,6 +26,8 @@ function ReviewRequest({ request }: { request: ChmsRow }) {
   const allowed = pending ? ['triage', 'request_information', ...(clergy ? ['approve', 'reject'] : [])] : clergy && request.status === 'approved' ? ['schedule'] : clergy && request.status === 'scheduled' ? ['complete'] : []
   const [decision, setDecision] = useState(allowed[0] ?? '')
   const fields: FieldSpec[] = [
+    ...(decision === 'request_information' ? [{key:'question', label:'Question for the family', required:true, kind:'textarea' as const,
+      help:'The household will see this question and can reply from My Parish. Keep private review notes below.'}] : []),
     { key: 'notes', label: clergy ? 'Review reason — clergy decision notes remain priest-only' : 'Administrative triage notes — visible to queue staff, not the household', required: true, kind: 'textarea' },
     ...(['approve', 'schedule'].includes(decision) ? [{ key: 'scheduleDate', label: decision === 'schedule' ? 'Confirmed date — required' : 'Confirmed date — optional; leave empty for approval only', type: 'date', required: decision === 'schedule' }] : []),
   ]
@@ -31,7 +35,7 @@ function ReviewRequest({ request }: { request: ChmsRow }) {
   return <>
     <p className="chms-intro">{clergy ? 'Choose the next permitted decision. Approval without a confirmed date leaves the request approved, not scheduled.' : 'Record administrative triage or ask for information. Ecclesiastical decisions remain with the priest.'}</p>
     <Field label="Processing decision" kind="select" value={decision} options={choices(allowed)} onChange={event => setDecision(event.target.value)} />
-    <ActionForm key={`${request.id}-${request.status}-${decision}`} title={clergy ? 'Commit a priest review decision' : 'Administer the queue without ecclesiastical approval'} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={clergy ? 'Save priest decision' : 'Save administrative triage'} />
+    <ActionForm key={`${request.id}-${request.status}-${decision}`} title={clergy ? 'Commit a priest review decision' : 'Administer the queue without ecclesiastical approval'} fields={fields} onSubmit={values => command('orthodox.reviewRequest', { id: request.id, decision, notes: values.notes, ...(decision === 'request_information' ? {question:values.question} : {}), ...(['approve', 'schedule'].includes(decision) ? { scheduleDate: values.scheduleDate } : {}) })} submitLabel={clergy ? 'Save priest decision' : 'Save administrative triage'} />
   </>
 }
 
@@ -165,8 +169,6 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
           <div className="chms-identity"><strong><PersonName id={selected.personId} /></strong><span className="chms-muted">{label(selected.type)} request</span></div>
           <Actions>
             <Link href={`/people/${selected.personId}`}>Open applicant profile</Link>
-            {queue && selected.type === 'memorial' && selected.departedPersonId &&
-              <Link href={'/remembrance/' + selected.departedPersonId}>Remembrance for <PersonName id={selected.departedPersonId}/></Link>}
             <Button tone="quiet" onClick={() => setSelected('')}>Close request detail</Button>
           </Actions>
           <div className="chms-summary-strip" aria-label="Request dates">
@@ -178,6 +180,10 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
             <dt>Applicant notes</dt><dd>{selected.notes || 'None supplied'}</dd>
           </dl>
         </Panel>
+        {selected.correspondence?.length > 0 && <Panel title="Family conversation">
+          <FamilyReply key={selected.id} request={selected}/>
+        </Panel>}
+        {queue && selected.type === 'memorial' && <ConnectMemorial key={selected.id} request={selected}/>}
         <div className={queue ? 'chms-grid' : undefined}>
           {queue && <Panel title={clergy ? 'Priest review' : 'Administrative triage'}><ReviewRequest key={`${selected.id}-${selected.status}-${context.role}`} request={selected} /></Panel>}
           <Panel title="Persisted workflow history">

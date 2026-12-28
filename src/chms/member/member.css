@@ -110,3 +110,6 @@ a.member-summary:hover strong, .member-duty-link:hover strong { color:var(--pari
 .member-area .member-columns details > summary { padding-block:12px; cursor:pointer; font-weight:550; }
 .member-columns .member-plans .member-export { margin-block:18px 0; padding-top:4px; border-top:1px solid var(--member-line); }
 .member-export p { font-size:14px; margin:0 0 10px; }
+
+.member-question-callout { margin-bottom:16px; border-color:var(--parish-gold); }
+.member-question { display:inline-flex; margin-inline:10px; font-size:13px; color:var(--parish-gold); font-weight:600; }
