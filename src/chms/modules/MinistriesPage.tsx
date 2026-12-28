@@ -19,6 +19,7 @@ function MinistryWorkspace({ path }: { path: string }) {
   const segments = path.split(/[?#]/)[0].split('/').filter(Boolean).slice(1)
   const groupId = segments[0]?.startsWith('m') ? segments.shift()! : ''
   const group = desk.teams.get(groupId)
+  const [choice, choose] = useState(groupId)
   const [tab = 'schedule', id] = segments
   if (groupId && tab === 'assignments' && id) {
     const duty = desk.duties.find(item => item.row.id === id && item.group.id === groupId)
@@ -45,6 +46,18 @@ function MinistryWorkspace({ path }: { path: string }) {
   const current = welcome ? 'applications' : sections.some(([value]) => value === tab) ? tab : 'schedule'
   const scope = leader ? 'Your led ministry' : manager ? 'Parish teams' : 'Your own volunteer records'
   const planner = group && manager ? <Planner key={group.id} desk={desk} group={group} person={assigned ? id : ''}/> : null
+  const destination = desk.teams.has(choice) ? choice : groupId
+  const picker = <form className={group ? 'md-picker' : 'md-picker md-jump'} onSubmit={event => {
+    event.preventDefault()
+    if (destination && destination !== groupId) go(ministryTab(destination, current))
+  }}>
+    <select className="omj-field__control" aria-label={group ? 'Switch ministry' : 'Open a ministry'} value={destination}
+      onChange={event => choose(event.target.value)}>
+      {!group && <option value="">Open a ministry…</option>}
+      {groups.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+    </select>
+    <Button type="submit" size="sm" tone="secondary" aria-label="Go to selected ministry" disabled={!destination || destination === groupId}>Go</Button>
+  </form>
   return <>
     <PageHeader title={group?.name ?? 'Ministries & volunteers'}
       breadcrumb={<nav className="chms-breadcrumb" aria-label="Breadcrumb">
@@ -80,14 +93,9 @@ function MinistryWorkspace({ path }: { path: string }) {
           {title}{value === 'applications' && pending.length > 0 && <span className="md-count">{pending.length}</span>}
         </a>)}
       </nav>
-      {group && groups.length > 1 && <select className="omj-field__control" aria-label="Switch ministry" value={group.id}
-        onChange={e => go(ministryTab(e.target.value, current))}>{groups.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select>}
+      {group && groups.length > 1 && picker}
     </div>
-    {!group && groups.length > 0 && <select className="md-jump omj-field__control" aria-label="Open a ministry" value=""
-      onChange={e => { if (e.target.value) go(ministryTab(e.target.value, current)) }}>
-      <option value="">Open a ministry…</option>
-      {groups.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
-    </select>}
+    {!group && groups.length > 0 && picker}
     {group && group.status === 'active' && manager && current === 'schedule' && !assigned && desk.events.length > 0 &&
       desk.volunteers.some(row => row.ministryId === group.id && row.status === 'active') && <Button className="md-jump" tone="secondary"
       onClick={() => document.querySelector<HTMLSelectElement>('.md-planner select')?.focus()}>Schedule service ↓</Button>}

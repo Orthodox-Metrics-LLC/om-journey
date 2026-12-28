@@ -68,13 +68,13 @@ function Review({ changes, reason }: { changes: ReturnType<typeof changesFor>; r
   return <>
     <p>Only these details will go to the parish office. The profile stays the same until the office approves your request.</p>
     {changes.map(change => <div key={change.key} className="mf-compare">
-      <h4>{change.label}</h4>
+      <h3>{change.label}</h3>
       <dl>
         <div><dt>On file</dt><dd>{detailLabel(change.key, change.before) || 'Not provided'}</dd></div>
         <div><dt>Requested</dt><dd>{detailLabel(change.key, change.after) || 'Remove value'}</dd></div>
       </dl>
     </div>)}
-    <div className="mf-compare"><h4>Your reason</h4><p>{reason.trim()}</p></div>
+    <div className="mf-compare"><h3>Your reason</h3><p>{reason.trim()}</p></div>
   </>
 }
 

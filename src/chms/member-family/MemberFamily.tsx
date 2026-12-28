@@ -27,7 +27,7 @@ function History({ people, requests }: { people: ChmsRow[]; requests: ChmsRow[] 
   const pending = requests.filter(row => row.status === 'pending').length
   const ordered = [...requests].reverse().sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.createdAt.localeCompare(a.createdAt))
   return <section className="mf-panel mf-history" aria-label="Family correction requests">
-    <div className="mf-heading"><h3>Correction requests</h3>{!!pending && <span className="mf-pending">{pending} pending</span>}</div>
+    <div className="mf-heading"><h2>Correction requests</h2>{!!pending && <span className="mf-pending">{pending} pending</span>}</div>
     {!requests.length && <p>You haven’t requested any changes for your family yet.</p>}
     {ordered.map(row => {
       const member = people.find(person => person.id === row.personId)
@@ -42,7 +42,7 @@ function History({ people, requests }: { people: ChmsRow[]; requests: ChmsRow[] 
           <ChmsIcon name="next" />
         </summary>
         <div className="mf-ticket">
-          <h4>Requested changes</h4>
+          <h3>Requested changes</h3>
           <dl className="mf-facts">
             {proposed.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{detailLabel(field.key, row.changes[field.key]) || 'Remove value'}</dd></div>)}
             {Object.hasOwn(row.changes || {}, 'photoDataUrl') && <div><dt>Photo</dt><dd>{row.changes.photoDataUrl ? 'Update photo' : 'Remove photo'}</dd></div>}
@@ -90,7 +90,7 @@ export default function MemberFamily() {
   return <div className="member-family">
     <div className="mf-layout">
       <section className="mf-panel mf-roster">
-        <div className="mf-house"><ChmsIcon name="family"/><h3>{nameOf(household)}</h3></div>
+        <div className="mf-house"><ChmsIcon name="family"/><h2>{nameOf(household)}</h2></div>
         <div role="group" aria-label="Choose a family member">
           {people.map(row => {
             const waiting = corrections.some(request => request.personId === row.id && request.status === 'pending')
@@ -107,7 +107,7 @@ export default function MemberFamily() {
       </section>
       <section className="mf-panel mf-profile" tabIndex={-1} ref={profile} id={profileId} aria-label={'Profile for ' + nameOf(person)}>
         <div className="mf-heading" aria-live="polite">
-          <div><small>{note}</small><h3>{nameOf(person)}</h3></div>
+          <div><small>{note}</small><h2>{nameOf(person)}</h2></div>
           {person.status && <StatusBadge value={person.status}/>}
         </div>
         <div className="mf-actions">

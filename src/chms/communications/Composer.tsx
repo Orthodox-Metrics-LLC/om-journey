@@ -26,13 +26,11 @@ function CalendarInsert({ body, append }: { body: string; append: (text: string)
   </details>
 }
 
-function Target({ draft, update }: { draft: Draft; update: (next: Draft) => void }) {
-  const { context, state } = useChms()
+type TargetProps = { draft: Draft; update: (next: Draft) => void }
+
+function Target({ draft, update }: TargetProps) {
+  const { context } = useChms()
   const leader = context.role === 'ministry_leader'
-  const [search, setSearch] = useState('')
-  const list = references(state, context, draft.audienceKind)
-  const matches = list.filter(option => option.label.toLowerCase().includes(search.trim().toLowerCase()))
-  const missing = !!draft.audienceId && !list.some(row => row.value === draft.audienceId)
   return <>
     {leader && <p>Choose your ministry or one person on its active roster.</p>}
     <div className="cd-pair">
@@ -41,17 +39,29 @@ function Target({ draft, update }: { draft: Draft; update: (next: Draft) => void
           const audienceKind = event.target.value
           if (audienceKind !== draft.audienceKind) update({ ...draft, audienceKind, audienceId: leader && audienceKind === 'ministry' ? context.ministryId : '' })
         }}/>
-      {list.length > 15 && <Field label="Find by name" type="search" placeholder="Filter the choices" value={search} onChange={event => {
-        // A fresh search must never leave the former recipient silently selected.
-        setSearch(event.target.value)
-        if (draft.audienceId) update({ ...draft, audienceId: '' })
-      }}/>}
-      {draft.audienceKind !== 'all' && <Field label="Audience reference" kind="select" value={missing ? '' : draft.audienceId} required
-        options={[{ value: '', label: matches.length ? 'Choose a recipient or group' : 'No matching choices' }, ...matches]}
-        onChange={event => { update({ ...draft, audienceId: event.target.value }); setSearch('') }}
-        error={missing ? 'This selection is no longer available. Choose a new audience.' : undefined}
-        className={list.length > 15 ? 'cd-wide' : ''}/>}
+      {draft.audienceKind !== 'all' && <Recipient key={draft.audienceKind} draft={draft} update={update}/>}
     </div>
+  </>
+}
+
+// Only the dependent search resets. Keep the audience selector mounted for arrow keys.
+function Recipient({ draft, update }: TargetProps) {
+  const { context, state } = useChms()
+  const [search, setSearch] = useState('')
+  const list = references(state, context, draft.audienceKind)
+  const matches = list.filter(option => option.label.toLowerCase().includes(search.trim().toLowerCase()))
+  const missing = !!draft.audienceId && !list.some(row => row.value === draft.audienceId)
+  return <>
+    {list.length > 15 && <Field label="Find by name" type="search" placeholder="Filter the choices" value={search} onChange={event => {
+      // A fresh search must never leave the former recipient silently selected.
+      setSearch(event.target.value)
+      if (draft.audienceId) update({ ...draft, audienceId: '' })
+    }}/>}
+    <Field label="Audience reference" kind="select" value={missing ? '' : draft.audienceId} required
+      options={[{ value: '', label: matches.length ? 'Choose a recipient or group' : 'No matching choices' }, ...matches]}
+      onChange={event => { update({ ...draft, audienceId: event.target.value }); setSearch('') }}
+      error={missing ? 'This selection is no longer available. Choose a new audience.' : undefined}
+      className={list.length > 15 ? 'cd-wide' : ''}/>
   </>
 }
 
@@ -68,6 +78,8 @@ export default function Composer({ start, history }: { start?: Start; history: (
   const { timezone } = state.settings
   const saved = state.collections.messages.find(row => row.id === savedId)
   const heading = useRef<HTMLHeadingElement>(null)
+  const lastEdited = useRef<HTMLElement | null>(null)
+  const template = state.collections.templates.find(row => row.id === templateId)
   useUnsaved(dirty && !saved, busy)
   useEffect(() => { if (!savedId && source) heading.current?.focus() }, [savedId, source])
 
@@ -78,6 +90,7 @@ export default function Composer({ start, history }: { start?: Start; history: (
   }
   function begin(from?: Start) {
     check.reset()
+    lastEdited.current = null
     setSaved('')
     setSource(from)
     setTemplate(from?.type === 'template' ? from.row.id : '')
@@ -86,15 +99,22 @@ export default function Composer({ start, history }: { start?: Start; history: (
     setError('')
     setDirty(false)
   }
-  function loadTemplate(row?: ChmsRow) {
-    if (!row) { setTemplate(''); return }
+  function loadTemplate(row: ChmsRow) {
     if (dirty && !window.confirm('Replace this unsaved message with the selected template?')) return
-    const template = startDraft(context, { type: 'template', row })
+    const prepared = startDraft(context, { type: 'template', row })
     // A general template must never broaden a previously chosen audience.
-    const next = row.ministryId ? template : { ...changeChannel(draft, row.channel, context), title: row.title, body: row.body }
+    const next = row.ministryId ? prepared : { ...changeChannel(draft, row.channel, context), title: row.title, body: row.body }
     edit({ ...next, sendAt: '' })
     setTemplate(row.id)
     setSource({ type: 'template', row })
+  }
+  function resumeWriting() {
+    toggle(false)
+    requestAnimationFrame(() => {
+      const field = lastEdited.current
+      if (field?.getClientRects().length && !field.matches(':disabled')) field.focus()
+      else heading.current?.focus()
+    })
   }
   async function save() {
     if (busy || savedId) return
@@ -116,7 +136,9 @@ export default function Composer({ start, history }: { start?: Start; history: (
       <Button tone={show ? 'primary' : 'quiet'} aria-pressed={show} onClick={() => toggle(true)}>Phone preview</Button>
     </div>
     <div className="cd-layout" data-preview={show}>
-      <form className="cd-form" onKeyDown={event => {
+      <form className="cd-form" onChangeCapture={event => {
+        if (event.target instanceof HTMLElement && event.target.matches('input, textarea, select')) lastEdited.current = event.target
+      }} onKeyDown={event => {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.type === 'search') event.preventDefault()
       }} onSubmit={event => { event.preventDefault(); void save() }}>
         <fieldset disabled={busy}>
@@ -127,10 +149,17 @@ export default function Composer({ start, history }: { start?: Start; history: (
             </div>
             {source?.type === 'copy' && <p>This creates a separate draft. The original message and its schedule stay unchanged.</p>}
             <div className="cd-pair">
-              <Field label="Channel" kind="select" options={channelOptions} value={draft.channel} onChange={event => edit(changeChannel(draft, event.target.value, context))}/>
-              <Field label="Start from a saved template" kind="select" value={templateId}
-                options={[{ value: '', label: 'No template' }, ...state.collections.templates.map(row => ({ value: row.id, label: row.name }))]}
-                onChange={event => loadTemplate(state.collections.templates.find(row => row.id === event.target.value))}/>
+              <div>
+                <Field label="Channel" kind="select" options={channelOptions} value={draft.channel}
+                  onChange={event => edit(changeChannel(draft, event.target.value, context))}/>
+              </div>
+              <div>
+                <Field label="Start from a saved template" kind="select" value={templateId}
+                  options={[{ value: '', label: 'No template' }, ...state.collections.templates.map(row => ({ value: row.id, label: row.name }))]}
+                  onChange={event => setTemplate(event.target.value)}/>
+                {template && <div className="cd-buttons"><Button type="button" tone="secondary"
+                  onClick={() => loadTemplate(template)}>Apply template</Button></div>}
+              </div>
             </div>
             <Field label="Title" required value={draft.title} maxLength={180} placeholder="Give your message a clear title" onChange={event => edit({ ...draft, title: event.target.value })}/>
             <Field label="Message body" required value={draft.body} kind="textarea" rows={7} maxLength={12000}
@@ -139,7 +168,7 @@ export default function Composer({ start, history }: { start?: Start; history: (
             {['announcement', 'bulletin', 'newsletter', 'email'].includes(draft.channel) && <CalendarInsert body={draft.body} append={body => edit({ ...draft, body })}/>}
           </Panel>
           <Panel title="Who should receive it?">
-            <Target key={draft.audienceKind} draft={draft} update={edit}/>
+            <Target draft={draft} update={edit}/>
             <Reach audience={audienceOf(draft)} check={check}/>
           </Panel>
           <Panel title="Save for review">
@@ -152,11 +181,11 @@ export default function Composer({ start, history }: { start?: Start; history: (
           </Panel>
         </fieldset>
       </form>
-      <aside className="cd-phone">
+      <aside className="cd-phone" aria-label="Phone preview">
         <h2>Phone preview</h2>
         <Letter source={draft} live/>
         <small>Layout preview only. The saved message contains plain text.</small>
-        <Button tone="secondary" className="cd-back" onClick={() => toggle(false)}>Back to writing</Button>
+        <Button tone="secondary" className="cd-back" onClick={resumeWriting}>Back to writing</Button>
       </aside>
     </div>
   </div>

@@ -78,7 +78,7 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
         </details>
       </div>
       <div className="mg-summary-detail">
-        <div className="mg-total"><h3>Annual statement</h3><strong>{usd(profile.acknowledged)}</strong></div>
+        <div className="mg-total"><h2>Annual statement</h2><strong>{usd(profile.acknowledged)}</strong></div>
         <p className="mg-muted">{profile.recordedCount
           ? 'Includes ' + usd(profile.recorded) + ' in ' + countGifts(profile.recordedCount) + ' awaiting posting.'
           : profile.postedCount ? 'All gifts for ' + currentYear + ' have been posted.' : 'No personal gifts for ' + currentYear + '.'}</p>
@@ -91,7 +91,7 @@ function GivingView({ profile }: { profile: PersonalGiving }) {
     </section>
     <section className="mg-history" aria-label="Personal giving history">
       <div className="mg-title">
-        <h3 tabIndex={-1} ref={history}>My giving history</h3>
+        <h2 tabIndex={-1} ref={history}>My giving history</h2>
         <Button tone="quiet" size="sm" onClick={save} disabled={busy || !profile.history.length}
           icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8l4 4 4-4M3 13v4h14v-4"/></svg>}>Download history</Button>
       </div>

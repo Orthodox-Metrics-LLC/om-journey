@@ -58,7 +58,9 @@
 }
 .md-nav nav a.md-selected { border-color: var(--md-gold); color: var(--md-ink); font-weight: 700; }
 .md-nav nav a:hover { color: var(--md-accent); }
-.md-nav select { width: auto; min-height: 34px; padding: 4px 30px 4px 11px; max-width: 230px; }
+.md-picker { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.md-picker select { width: 100%; min-width: 0; min-height: 38px; padding: 4px 30px 4px 11px; max-width: 230px; }
+.md-picker .omj-button { min-width: 48px; min-height: 38px; }
 .md-count { background: var(--md-soft); color: var(--md-accent); border-radius: 6px; padding: 3px 7px; font-size: 12px; }
 .md-announcement, .md-callout {
   font-size: 13px; line-height: 1.6; border-inline-start: 3px solid var(--md-gold); padding: 11px 14px;
@@ -179,7 +181,8 @@
   .md-desk .md-planner select { scroll-margin-top: 180px; }
   .md-catalog .md-team { padding: 10px 0; }
   .md-desk .md-nav { justify-content: flex-start; }
-  .md-desk .md-nav select { order: -1; width: 100%; max-width: none; }
+  .md-desk .md-picker { display: grid; width: 100%; margin-bottom: 14px; }
+  .md-desk .md-picker :is(select,.omj-button) { max-width: none; min-height: 44px; }
   .md-search { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @container desk (max-width: 560px) {
