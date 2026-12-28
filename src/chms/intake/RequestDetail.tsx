@@ -1,0 +1,241 @@
+import { useEffect, useRef, useState } from 'react'
+import { formatParishDate } from '../../domain/dates'
+import { useChms } from '../api'
+import { can, type ChmsRow } from '../core'
+import { Button, Field, Link, nameOf, Notice, Panel, PersonName, StatusBadge } from '../ui'
+import { workflowAnswer, workflowAssigneeRoles, workflowCanManage, workflowStaffAccess, type WorkflowField } from '../modules/workflows'
+import { useIntake } from './actions'
+import { handoffFor, independentReview, label, nextAction, open, ownRequest, relatedRecords, roleLabel, terminal } from './requests'
+
+function Answers({ record }: { record: ChmsRow }) {
+  const { state, context } = useChms()
+  const schema: WorkflowField[] = record.schemaSnapshot
+  function answer(field: WorkflowField) {
+    const value = record.data?.[field.key]
+    if (field.type === 'reference' && field.collection) {
+      const row = state.collections[field.collection].find(row => row.id === value && row.tenantId === context.tenantId)
+      if (row && nameOf(row) !== value) return nameOf(row) + ' · ' + row.id
+    }
+    if (field.type === 'date' && value) return formatParishDate(value, state.settings.timezone, 'date')
+    if (field.type === 'facility' || field.type === 'asset') {
+      const items = state.settings.operationsCatalog?.[field.type === 'facility' ? 'facilities' : 'assets'] || []
+      const row = items.find((item: { id: string; tenant_id: string }) => item.id === value && item.tenant_id === context.tenantId)
+      if (row) return row.name + ' · ' + row.id
+    }
+    return workflowAnswer(field, value)
+  }
+  return <Panel title="Submitted answers" action={<span className="chms-count">Form version {record.formVersion}</span>}>
+    <dl className="iq-answers">{schema.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{answer(field)}</dd></div>)}</dl>
+    {!schema.length && <p>No questions are available for this version.</p>}
+  </Panel>
+}
+
+function History({ record, staff }: { record: ChmsRow; staff: boolean }) {
+  const { state } = useChms()
+  const run = state.collections.workflowRuns.find(row => row.id === record.workflowRunId && row.submissionId === record.id)
+  const history = (run?.history || []).filter((row: ChmsRow) => staff || row.visibility === 'requester').slice().reverse()
+  const notices: ChmsRow[] = run?.notifications || []
+  const { busy, save, error } = useIntake(false)
+  return <>
+    <Panel title="Completion and review history">
+      <ol className="iq-history">
+        {history.map((event: ChmsRow) => <li key={event.sequence} data-visibility={event.visibility}>
+          <div className="iq-row">
+            <strong>{label(event.event)}</strong>
+            {staff && <span className="iq-visibility">{event.visibility === 'staff' ? 'Private staff note' : 'Requester can see this'}</span>}
+          </div>
+          <small>{formatParishDate(event.at, state.settings.timezone)}{staff && event.actorRole ? ' · ' + roleLabel(event.actorRole) : ''} · {label(event.to)}</small>
+          <p>{event.notes}</p>
+        </li>)}
+      </ol>
+      {!history.length && <p>No history is available for this request.</p>}
+    </Panel>
+    {!!notices.length && <Panel title="Local request notifications" action={<span className="chms-count">{notices.filter(note => !note.read).length} unread</span>}>
+      {notices.map(note => <div key={note.id} className="iq-row iq-notice">
+        <span>{note.message}<small>{formatParishDate(note.at, state.settings.timezone)}</small></span>
+        {note.read ? <StatusBadge label="Read"/> :
+          <Button tone="secondary" disabled={busy} onClick={() => void save('workflows.acknowledge', { id: record.id, notificationId: note.id })}>Mark notification read</Button>}
+      </div>)}
+      {error && <Notice tone="danger">{error}</Notice>}
+    </Panel>}
+  </>
+}
+
+export default function RequestDetail({ record }: { record: ChmsRow }) {
+  const { state, context } = useChms()
+  const { id } = record
+  const manager = workflowCanManage(context, record)
+  const requester = ownRequest(context, record)
+  const staff = manager || workflowStaffAccess(context, record.formType)
+  const family = record.formType === 'new-member'
+  const approved = record.status === 'approved'
+  const review = open(record)
+  const independent = independentReview(context, record)
+  const handoff = handoffFor(record)
+  const access = can(context, handoff.capability)
+  const assign = manager && !['ministry_leader','maintenance'].includes(context.role)
+  const matches = approved ? relatedRecords(state, context, record) : []
+  const [assignment, setAssignment] = useState(record.assigneeRole)
+  const [decision, setDecision] = useState('approve')
+  const [reason, setReason] = useState('')
+  const [notes, setNotes] = useState({ requester: '', staff: '' })
+  const [visibility, setVisibility] = useState<'requester' | 'staff'>(manager ? 'staff' : 'requester')
+  const [withdrawal, setWithdrawal] = useState('')
+  const [completion, setCompletion] = useState('')
+  const [related, link] = useState('')
+  const [created, setCreated] = useState('')
+  const heading = useRef<HTMLElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
+  const activity = useRef<HTMLDivElement>(null)
+  const assignmentSection = useRef<HTMLDivElement>(null)
+  function jumpToStep() {
+    const target = terminal(record) || !manager ? activity.current :
+      independent && review && assign ? assignmentSection.current : actions.current
+    target?.focus({ preventScroll:true })
+    target?.scrollIntoView({ block:'start' })
+  }
+  const hasNote = !!(notes.staff || notes.requester)
+  const changedAssignment = assignment !== record.assigneeRole
+  const dirty = !terminal(record) && (hasNote || !!(reason || withdrawal || completion || related) || changedAssignment || decision !== 'approve')
+  const { busy, error, save } = useIntake(dirty)
+  const [initialStatus] = useState(record.status)
+  useEffect(() => { if (record.status !== initialStatus) heading.current?.focus() }, [record.status, initialStatus])
+
+  function otherDraft(present: boolean) {
+    return !present || window.confirm('This will discard other unsaved changes on this request. Continue?')
+  }
+  async function decide() {
+    if (!otherDraft(changedAssignment || !!withdrawal || (decision === 'reject' && hasNote))) return
+    if (await save('workflows.review', { id, decision, reason })) {
+      setAssignment(record.assigneeRole)
+      setReason('')
+      setDecision('approve')
+      setWithdrawal('')
+    }
+  }
+  async function addNote() {
+    if (await save('workflows.note', { id, notes: notes[visibility], visibility })) {
+      setNotes(current => ({ ...current, [visibility]: '' }))
+      setVisibility(manager ? 'staff' : 'requester')
+    }
+  }
+  async function createRelated() {
+    const result = record.formType === 'volunteer'
+      ? await save('ministries.apply', { ministryId: record.data.ministryId, personId: record.personId, availability: record.data.availability })
+      : await save('events.register', { eventId: record.data.eventId, personId: record.personId, householdId: record.data.attendees > 1 ? record.householdId : '', count: record.data.attendees })
+    if (result?.record) { link(result.record.id); setCreated(result.record.id) }
+  }
+
+  const ready = record.formType === 'volunteer' ? record.data.ministryId && record.data.availability :
+    record.formType === 'event-registration' && record.data.eventId && Number.isSafeInteger(record.data.attendees)
+  return <>
+    <section className="iq-overview" tabIndex={-1} ref={heading} aria-label="Request overview">
+      <div className="iq-row">
+        <div><small>{id} · {formatParishDate(record.createdAt, state.settings.timezone)}</small><h2>{record.formTitle}</h2></div>
+        <StatusBadge value={record.status}/>
+      </div>
+      <div className="iq-person">
+        <div><small>Request for</small><strong><PersonName id={record.personId}/></strong></div>
+        {record.personId !== record.requesterPersonId && <div><small>Submitted by</small><strong><PersonName id={record.requesterPersonId}/></strong></div>}
+        <div><small>Assigned staff role</small><strong>{roleLabel(record.assigneeRole)}</strong></div>
+        <div><small>{terminal(record) ? 'Outcome' : 'Next step'}</small>{manager || terminal(record)
+          ? <button type="button" className="iq-jump" onClick={jumpToStep}>{nextAction(context,record)} <span aria-hidden="true">↓</span></button>
+          : <strong>{nextAction(context,record)}</strong>}</div>
+      </div>
+      {record.reviewDecision && <div className="iq-result"><strong>{record.reviewDecision === 'approve' ? 'Intake review approved' : 'Intake review rejected'}</strong>
+        <p>{record.reviewReason}</p></div>}
+      {record.relatedRecordId && <div className="iq-row iq-linked">
+        <span>Linked record · <strong>{record.relatedRecordId}</strong></span>
+        {family && can(context, 'people.directory') ? <Link href={'/people/' + encodeURIComponent(record.relatedRecordId)}>Open family profile</Link> :
+          access && <Link href={handoff.href}>{handoff.label}</Link>}
+      </div>}
+    </section>
+    {error && <Notice tone="danger">{error}</Notice>}
+    <div className="iq-details" data-closed={terminal(record)} data-approved={approved}>
+      <div className="iq-answers-column">
+        <Answers record={record}/>
+        {manager && review && assign && <Panel title="Staff assignment">
+          <div ref={assignmentSection} className="iq-target" tabIndex={-1}><form onSubmit={async event => {
+            event.preventDefault()
+            await save('workflows.assign', { id, assigneeRole: assignment })
+          }}>
+            <Field label="Assign staff role" kind="select" required value={assignment} options={workflowAssigneeRoles(record.formType).map(value => ({ value, label: roleLabel(value) }))}
+              onChange={event => setAssignment(event.target.value)} disabled={busy}/>
+            {record.status === 'in_review' && <small>Saving changes the status from In review to Assigned.</small>}
+            <Button type="submit" tone="secondary" busy={busy}>Save assignment</Button>
+          </form></div>
+        </Panel>}
+      </div>
+      <div className="iq-action-column iq-target" ref={actions} tabIndex={-1}>
+        {manager && review && <Panel title="Review outcome">
+          {independent ? <p>Another authorized staff member must review this sensitive request. Assign it to a different reviewer.</p> :
+          <form onSubmit={event => { event.preventDefault(); void decide() }}>
+            <fieldset disabled={busy}>
+              {record.status !== 'in_review' && <div className="iq-start">
+                <p>Let the requester know their review has started, or record a decision now.</p>
+                <Button tone="secondary" onClick={() => void save('workflows.startReview', { id })}>Start review</Button>
+              </div>}
+              <Field label="Intake decision" kind="select" value={decision} required onChange={event => setDecision(event.target.value)}
+                options={[{ value:'approve', label:'Approve intake review' }, { value:'reject', label:'Reject request' }]}/>
+              <Field label="Reason visible to requester" kind="textarea" rows={3} required maxLength={2000} value={reason}
+                onChange={event => setReason(event.target.value)} help={decision === 'approve' ? 'Explain the next step. Any registration, payment or clergy approval happens separately.' : 'Rejection closes this request. Explain the decision to the requester.'}/>
+              <Button tone={decision === 'reject' ? 'danger' : 'primary'} type="submit" busy={busy}>Record review decision</Button>
+            </fieldset>
+          </form>}
+        </Panel>}
+        {!manager && review && <Panel title="Awaiting review"><p>The parish will review the submitted answers. Follow the timeline for updates{requester ? ' or add a note below.' : '.'}</p></Panel>}
+        {approved && family && <Panel title="Welcome the household">
+          {manager && access ? <><p>Check the family profile, add any relatives and choose a first follow-up.</p>
+            <Link href={handoff.href} className="iq-primary">Review this household →</Link></> :
+            <p>The office can now review the household and complete registration.</p>}
+        </Panel>}
+        {approved && !family && <Panel title="Next action and completion">
+          <p>{handoff.authority}</p>
+          {!created && !!matches.length && <p className="iq-success">{matches.length === 1 ? 'One matching record is available.' : matches.length + ' matching records are available.'} Check the record before linking it below.</p>}
+          {manager && access && ready && !matches.length && !related &&
+            <Button busy={busy} onClick={() => void createRelated()}>{record.formType === 'volunteer' ? 'Create ministry application from this intake' : 'Register the requested family through Events'}</Button>}
+          {access && <p><Link href={handoff.href}>{handoff.label} →</Link></p>}
+          {manager && !access && <p>Coordinate this action with the responsible staff. You can close the intake once follow-up is documented.</p>}
+          {created && <p role="status" className="iq-success">Created {created}. Add completion notes to finish the intake.</p>}
+          {manager && <form onSubmit={event => {
+            event.preventDefault()
+            if (otherDraft(hasNote)) void save('workflows.complete', { id, notes: completion, relatedRecordId: related })
+          }}>
+            <fieldset disabled={busy}>
+              {handoff.collection && access && <Field label={'Related ' + handoff.collection + ' record (optional)'} kind="select" value={related} onChange={event => link(event.target.value)}
+                options={[{ value:'', label:'Close intake only · no linked record' }, ...matches.map(row => ({ value: row.id, label: [row.id, row.status].filter(Boolean).join(' · ') })),
+                  ...(created && !matches.some(item => item.id === created) ? [{ value: created, label: created }] : [])]}
+                help="The requester can see the linked record ID."/>}
+              <Field label="Completion notes" name="notes" kind="textarea" rows={3} required maxLength={2000} value={completion}
+                onChange={event => setCompletion(event.target.value)} help={record.formType === 'maintenance' ? 'Visible to the requester. Include an existing task ID if appropriate.' : 'Visible to the requester. Explain what was done and any remaining steps.'}/>
+              <Button type="submit" busy={busy}>Complete intake workflow</Button>
+            </fieldset>
+          </form>}
+        </Panel>}
+        {!terminal(record) && (manager || requester) && <Panel title="Notes and follow-up">
+          <form onSubmit={event => { event.preventDefault(); void addNote() }}>
+            <fieldset disabled={busy}>
+              <Field label="Note visibility" kind="select" required value={visibility} onChange={event => setVisibility(event.target.value as 'staff' | 'requester')}
+                options={[...(manager ? [{ value:'staff', label:'Private — authorized staff only' }] : []), { value:'requester', label:'Visible to requester and authorized staff' }]}/>
+              <Field label="Follow-up note" kind="textarea" rows={3} required maxLength={2000} value={notes[visibility]}
+                onChange={event => setNotes({ ...notes, [visibility]: event.target.value })} help={visibility === 'staff' ? 'Only authorized staff can see this note.' : 'The requester and authorized staff can see this note.'}/>
+              {!!notes[visibility === 'staff' ? 'requester' : 'staff'] && <p className="iq-other">A separate {visibility === 'staff' ? 'requester' : 'private staff'} draft is waiting. Switch visibility to return to it.</p>}
+              <Button type="submit" tone="secondary" busy={busy}>Add persistent note</Button>
+            </fieldset>
+          </form>
+        </Panel>}
+        {requester && review && <details className="iq-withdraw">
+          <summary>Withdraw your request</summary>
+          <form onSubmit={event => {
+            event.preventDefault()
+            if (otherDraft(hasNote || !!reason || changedAssignment)) void save('workflows.cancel', { id, reason: withdrawal })
+          }}>
+            <Field label="Withdrawal reason" kind="textarea" value={withdrawal} required maxLength={2000} disabled={busy} onChange={event => setWithdrawal(event.target.value)} help="Withdrawal closes this request."/>
+            <Button type="submit" tone="danger" busy={busy}>Withdraw request</Button>
+          </form>
+        </details>}
+      </div>
+      <div className="iq-activity iq-target" ref={activity} tabIndex={-1}><History record={record} staff={staff}/></div>
+    </div>
+  </>
+}
