@@ -187,6 +187,20 @@ try {
       } else {
         assert.match(output,/householdId/)
         assert.equal(output.trim().split('\r\n').length,301)
+        // Simulate an API restart with another store at the same revision.
+        // Same role, same selection, one corrected email in the fresh copy.
+        const snapshot = await page.request.get(base+'/api/chms/state', {headers:{'X-OM-Demo-Role':role}})
+        const replacement = await snapshot.json()
+        replacement.state.collections.people.find(person => person.id === 'p006').email = 'corrected@example.invalid'
+        await page.route(stateUrl,route => route.fulfill({status:200,json:replacement,headers:{etag:'W/"replacement"'}}))
+        const before = downloads.length
+        await button('Export filtered CSV').click()
+        await page.getByText(/The directory changed/).waitFor()
+        assert.equal(downloads.length,before)
+        const current = await readFile(await download('CSV'),'utf8')
+        assert.match(current,/corrected@example\.invalid/)
+        assert.doesNotMatch(current,/fictional\.person6@example/)
+        await page.unroute(stateUrl)
       }
     }
   }

@@ -134,6 +134,25 @@ try {
   assert.match(await choices.last().innerText(),/Revised/)
   assert.equal(await page.locator('.prayer-person input:checked').count(),0)
   assert.equal(await textareas.last().inputValue(),'Γεώργιος')
+  // A second change while the card is open must hide obsolete selected
+  // household names before a print attempt. Typed names stay in memory.
+  await choices.last().locator('input[type=checkbox]').check()
+  const move = await page.request.post(base+'/api/chms/command',{
+    headers:{'X-OM-Demo-Role':'secretary'},
+    data:{commandId:'prayer-move',action:'people.savePerson',payload:{id:'p249',householdId:'h002'}}
+  })
+  assert.ok(move.ok(),(await move.json()).error)
+  await page.evaluate(() => {
+    const changes = new BroadcastChannel('om-journey:reference-changed')
+    changes.postMessage('refresh')
+    changes.close()
+  })
+  await button('Review household').waitFor()
+  assert.ok(await render.isDisabled())
+  assert.doesNotMatch(await page.locator('.prayer-preview').innerText(),/Revised/)
+  await button('Review household').click()
+  assert.equal(await textareas.last().inputValue(),'Γεώργιος')
+  assert.doesNotMatch((await choices.allInnerTexts()).join(' '),/Revised/)
   page.once('dialog',d=>d.dismiss())
   await page.locator('.prayer-tools a').click()
   assert.equal(page.url(),base+address)

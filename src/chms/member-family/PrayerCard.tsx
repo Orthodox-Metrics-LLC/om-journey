@@ -4,6 +4,7 @@ import { useChms } from '../api'
 import { Button, Link } from '../ui'
 import { ChmsIcon } from '../ChmsApp'
 import { useProtectDraft } from '../useProtectDraft'
+import { useAccessRefresh } from '../useAccessRefresh'
 import { useVerifiedPrint } from '../useVerifiedPrint'
 import { chosenNames, extraNames, prayerHousehold, prayerSheets, sides, type Names, type Side } from './prayer-card'
 import './prayer-card.css'
@@ -71,6 +72,7 @@ export default function PrayerCard() {
     changed:'The family view changed. Check both lists before printing again.',
     unavailable:'We couldn’t verify your household. Reconnect and try printing again.',
   })
+  useAccessRefresh('person',true,checking)
   const leaves = prayerSheets(names)
   const printable = count > 0 && !changed && !errors.living && !errors.departed && !busy
   useProtectDraft(!!(extra.living.trim() || extra.departed.trim()),checking,

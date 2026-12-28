@@ -70,7 +70,7 @@ function RoleProvider({ role, updateRole, children }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const revision = useRef(-1)
+  const latest = useRef<Projection | undefined>(undefined)
   const viewTag = useRef('')
   const firstRead = useRef<{ path:string; at:number } | null>(null)
   const sequence = useRef(0)
@@ -79,17 +79,24 @@ function RoleProvider({ role, updateRole, children }: {
 
   // A later arrival need not be newer. Both reads and command responses carry
   // a server revision, and the context must always travel with that revision.
-  const publish = useCallback(({ state, context }: Projection) => {
+  const publish = useCallback(({ state, context }: Projection, quiet = false) => {
     const expected = demoContext(role)
     if (context?.role !== role || context.tenantId !== expected.tenantId || context.actorId !== expected.actorId ||
         context.personId !== expected.personId || context.householdId !== expected.householdId ||
         state?.tenantId !== expected.tenantId || !Number.isSafeInteger(state.revision) || state.revision < 0) {
       throw new Error('Unable to verify this parish view. Please try again.')
     }
-    if (state.revision < revision.current) return false
+    const previous = latest.current
+    if (previous && state.revision < previous.state.revision) return false
     viewTag.current = ''
-    revision.current = state.revision
-    show({ state, context })
+    const next = { state, context }
+    // A restart can replace a demo store at the same revision. Keep object
+    // identity only for identical background checks. Commands and manual
+    // refreshes must publish a fresh snapshot for calendar and bulletin reviews.
+    if (quiet && previous && state.revision === previous.state.revision &&
+        JSON.stringify(previous) === JSON.stringify(next)) return true
+    latest.current = next
+    show(next)
     return true
   }, [role])
 
@@ -103,7 +110,7 @@ function RoleProvider({ role, updateRole, children }: {
       const data = await response.json()
       if (signal?.aborted) return
       if (!response.ok) throw new Error(data.error ?? 'Local ChMS API could not be loaded.')
-      const initial = revision.current < 0
+      const initial = !latest.current
       if (publish(data)) {
         if (initial) firstRead.current = {path:window.location.pathname === '/' ? '/parish' : window.location.pathname,at:performance.now()}
         viewTag.current = response.headers.get('ETag') ?? ''
@@ -133,20 +140,22 @@ function RoleProvider({ role, updateRole, children }: {
     const active = () => !signal.aborted && !lifetime.current?.signal.aborted &&
       !pending.current && version === sequence.current
     if (!active()) return 'superseded'
+    const before = latest.current
     const tag = viewTag.current
     const response = await fetch('/api/chms/state', {
       headers:{'X-OM-Demo-Role':role, 'X-OM-Tenant':DEMO_TENANT, ...(tag && {'If-None-Match':tag})},
       cache:'no-store', signal,
     })
     if (!active()) return 'superseded'
+    if (latest.current !== before) return 'changed'
     if (response.status === 304 && tag && response.headers.get('ETag') === tag) return 'current'
     if (!response.ok) throw new Error('Queue check unavailable.')
     const data = await response.json()
     if (!active()) return 'superseded'
-    const before = revision.current
-    if (!publish(data)) throw new Error('The parish returned an older view.')
+    if (latest.current !== before) return 'changed'
+    if (!publish(data,true)) throw new Error('The parish returned an older view.')
     viewTag.current = response.headers.get('ETag') ?? ''
-    return before === revision.current ? 'current' : 'changed'
+    return before === latest.current ? 'current' : 'changed'
   }, [publish,role])
 
   const command: ChmsApi['command'] = async (action, payload, commandId = requestId()) => {

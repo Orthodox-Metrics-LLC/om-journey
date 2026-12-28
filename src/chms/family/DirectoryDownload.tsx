@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useChms } from '../api'
-import { can, DEMO_DATE, type ChmsRow } from '../core'
+import { can, DEMO_DATE, type ChmsRow, type ChmsState } from '../core'
 import { Button, download } from '../ui'
 import { exportPeople } from '../modules/people'
 import { exportDirectoryWorkbook } from '../people-excel'
 import { contactColumns, directoryFile, sharedColumns, type Listing } from './member-directory'
 
 type Format = 'csv' | 'xlsx'
-type Prepared = { content: Blob | string; format: Format; signature: string; revision: number }
+type Prepared = { content: Blob | string; format: Format; signature: string; state: ChmsState }
 type DownloadProps = {
   count: number
   signature: string
@@ -90,7 +90,7 @@ function VerifiedFile({ count, signature, filename, description, create, member 
       if (pending.current !== controller) return
       if (controller.signal.aborted) throw new Error()
       if (result === 'current') {
-        confirm({content,format,signature,revision:state.revision})
+        confirm({content,format,signature,state})
         return
       }
       explain(changed)
@@ -109,7 +109,7 @@ function VerifiedFile({ count, signature, filename, description, create, member 
     prepare(undefined)
     confirm(undefined)
     if (document.hidden || location.pathname !== path || document.querySelector('dialog[open]')) return
-    if (busy || role !== context.role || ready.revision !== state.revision || ready.signature !== signature) {
+    if (busy || role !== context.role || ready.state !== state || ready.signature !== signature) {
       explain(changed)
       return
     }

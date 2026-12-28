@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useChms } from './api'
+import { type ChmsApi, useChms } from './api'
 
-type Sheet = { revision:number; privateCopy:boolean }
+type Sheet = { state:ChmsApi['state']; privateCopy:boolean }
 
 // A checkbox is a preference for the next print, never permission to print
 // the live workspace. Only the app action can open this single-use sheet.
@@ -54,7 +54,7 @@ export function useVerifiedPrint(path:string, { changed, unavailable }: { change
       if (result !== 'current') { explain(changed); return }
       // Native print can start before a queued React update paints. Commit
       // only the reviewed revision, without enabling a second print later.
-      flushSync(() => prepare({revision:state.revision, privateCopy:details}))
+      flushSync(() => prepare({state, privateCopy:details}))
       if (!current() || !paper.current?.hasAttribute('data-verified')) { explain(changed); return }
       window.print()
     } catch {
@@ -68,5 +68,5 @@ export function useVerifiedPrint(path:string, { changed, unavailable }: { change
     }
   }
   return { details, includeDetails, message, checking, print, paper,
-    sheet: sheet?.revision === state.revision && !busy ? sheet : null }
+    sheet: sheet?.state === state && !busy ? sheet : null }
 }
