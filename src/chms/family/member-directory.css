@@ -38,14 +38,21 @@
 .mdr > .record-pages { border-top:1px solid var(--family-border); padding:8px 0; }
 .mdr .record-page-count { flex:0 1 auto; }
 .mdr > ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:32px; }
-.mdr li { display:flex; border-top:1px solid var(--family-border); min-width:0; }
 .mdr li:only-child { grid-column:1/-1; }
-.mdr li button {
+.mdr li {
+  position:relative; border-top:1px solid var(--family-border); min-width:0;
   width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; text-align:left; gap:12px;
   padding:14px 8px; min-height:78px; color:var(--family-ink); border-radius:10px; scroll-margin-block:96px 24px;
 }
-.mdr li button:is(:hover,:focus-visible) { background:var(--family-subtle); }
-.mdr li button > svg { color:var(--family-muted); }
+.mdr li:has(button:is(:hover,:focus-visible)) { background:var(--family-subtle); }
+.mdr li .mdr-identity {
+  text-align:left; color:inherit; cursor:pointer; min-height:24px; scroll-margin-block:96px 24px;
+}
+/* Only the name and household hint label the control. Retain the larger touch area. */
+.mdr li .mdr-identity::after { content:""; position:absolute; inset:0; border-radius:10px; }
+.mdr li .mdr-identity:focus-visible { outline:none; }
+.mdr li .mdr-identity:focus-visible::after { outline:2px solid var(--omj-color-semantic-focus-ring); outline-offset:2px; }
+.mdr li > svg { color:var(--family-muted); pointer-events:none; }
 .mdr-person { display:grid; min-width:0; }
 .mdr-identity { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-size:15px; line-height:1.4; }
 .mdr-identity strong { font-weight:600; }
@@ -68,8 +75,8 @@
   .mdr .mdr-download > div { width:100%; }
   .mdr .mdr-download .omj-button { flex:1 1 auto; }
   .mdr-options .omj-field__control { font-size:16px; }
-  .mdr li button { position:relative; grid-template-columns:auto minmax(0,1fr); padding-inline:0; gap:8px; align-items:start; }
-  .mdr li button > svg { position:absolute; right:0; top:15px; }
+  .mdr li { grid-template-columns:auto minmax(0,1fr); padding-inline:0; gap:8px; align-items:start; }
+  .mdr li > svg { position:absolute; right:0; top:15px; }
   .mdr li .mdr-identity { padding-right:22px; }
   .mdr-summary { gap:4px 10px; }
   .mdr-summary .record-page-steps button, .mdr-summary .mdr-intro small { display:none; }

@@ -22,23 +22,23 @@ function DirectoryRow({entry,select}:{entry:Listing;select:Select}) {
   const at = entry.email.indexOf('@')
   const church = entry.church && entry.church !== entry.first
   return <li>
-    <button type="button" aria-label={[entry.name,entry.hint].filter(Boolean).join(' · ')} aria-describedby={details}
-      onClick={event => select(entry.id,event.currentTarget)}>
-      <Monogram firstName={entry.first} lastName={entry.last}/>
-      <span className="mdr-person">
-        <span className="mdr-identity"><strong>{entry.name}</strong>{entry.hint && <span>{entry.hint}</span>}</span>
-        <span id={details} className="mdr-details">
-          {church && <span>Church name · {entry.church}</span>}
-          {!church && !entry.email && !entry.phone && !entry.household && <span>Name only</span>}
-          {(entry.email || entry.phone) && <span className="mdr-contact">
-            {entry.email && <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
-              <span>{at > 0 ? <>{entry.email.slice(0,at)}<wbr/>{entry.email.slice(at)}</> : entry.email}</span></span>}
-            {entry.phone && <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2c0 8 8 16 16 16a2 2 0 0 0 2-2v-3l-5-2-2 2q-4-2-6-6l2-2z"/></svg>{entry.phone}</span>}
-          </span>}
-        </span>
+    <Monogram firstName={entry.first} lastName={entry.last}/>
+    <span className="mdr-person">
+      <button type="button" className="mdr-identity" aria-describedby={details}
+        onClick={event => select(entry.id,event.currentTarget)}>
+        <strong>{entry.name}</strong>{entry.hint && <span>{entry.hint}</span>}
+      </button>
+      <span id={details} className="mdr-details">
+        {church && <span>Church name · {entry.church}</span>}
+        {!church && !entry.email && !entry.phone && !entry.household && <span>Name only</span>}
+        {(entry.email || entry.phone) && <span className="mdr-contact">
+          {entry.email && <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+            <span>{at > 0 ? <>{entry.email.slice(0,at)}<wbr/>{entry.email.slice(at)}</> : entry.email}</span></span>}
+          {entry.phone && <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2c0 8 8 16 16 16a2 2 0 0 0 2-2v-3l-5-2-2 2q-4-2-6-6l2-2z"/></svg>{entry.phone}</span>}
+        </span>}
       </span>
-      <ChmsIcon name="next"/>
-    </button>
+    </span>
+    <ChmsIcon name="next"/>
   </li>
 }
 
