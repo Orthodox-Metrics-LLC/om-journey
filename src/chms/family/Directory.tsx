@@ -4,7 +4,8 @@ import { can, type ChmsRow } from '../core'
 import { Button, DataTable, Field, nameOf, Panel, StatusBadge } from '../ui'
 import { PERSON_STATUSES } from '../modules/people'
 import { Monogram } from './FamilyWelcome'
-import { familySearch } from './welcome'
+import { familyIndex, familyQuery } from './welcome'
+import { useDirectoryPages } from './DirectoryPages'
 import './family.css'
 
 type SelectPerson = (id: string, source: HTMLButtonElement) => void
@@ -18,10 +19,6 @@ function profile(row: ChmsRow, select: SelectPerson) {
   </button>
 }
 
-function matches(query: string, fields: unknown[]) {
-  const haystack = familySearch(fields.join(' '))
-  return query.split(' ').every(word => haystack.includes(word) || (/^\d{3,}$/.test(word) && fields.some(field => String(field).replace(/\D/g, '').includes(word))))
-}
 const statusName = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 const options = (values: readonly string[]) => values.map(value => ({ value, label: statusName(value) }))
 
@@ -32,16 +29,18 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
   const [search, setSearch] = useState(''), [status, setStatus] = useState(''), [householdId, setHousehold] = useState('')
   const [tag, setTag] = useState(''), [directory, setDirectory] = useState(''), [more, setMore] = useState(false)
   const home = useMemo(() => new Map(households.map(row => [row.id, row.name])), [households])
+  const index = useMemo(() => people.map(person => familyIndex([
+    person.id, person.firstName, person.lastName, person.email, person.phone, person.ecclesiasticalName,
+    person.baptismalName, home.get(person.householdId), ...(person.tags ?? []), ...Object.values(person.customFields ?? {}),
+  ])), [people, home])
   const filtered = useMemo(() => {
-    const query = familySearch(search)
-    return people.filter(person => {
-      const fields = [person.id, person.firstName, person.lastName, person.email, person.phone, person.ecclesiasticalName, person.baptismalName,
-        home.get(person.householdId), ...(person.tags ?? []), ...Object.values(person.customFields ?? {})]
-      return (!query || matches(query, fields)) && (!status || person.status === status) && (!householdId || person.householdId === householdId)
-        && (!tag || (person.tags ?? []).includes(tag)) && (!directory || String(person.directoryVisible ?? (person.projection === 'directory')) === directory)
-    })
-  }, [people, home, search, status, householdId, tag, directory])
-  const tags = [...new Set<string>(people.flatMap(person => person.tags ?? []))].sort()
+    const match = familyQuery(search)
+    return people.filter((person, i) => (!search || match(index[i])) && (!status || person.status === status)
+      && (!householdId || person.householdId === householdId) && (!tag || (person.tags ?? []).includes(tag))
+      && (!directory || String(person.directoryVisible ?? (person.projection === 'directory')) === directory))
+  }, [people, index, search, status, householdId, tag, directory])
+  const page = useDirectoryPages('People', filtered.length, JSON.stringify([search, status, householdId, tag, directory]))
+  const tags = useMemo(() => [...new Set<string>(people.flatMap(person => person.tags ?? []))].sort(), [people])
   const active = [status, householdId, tag, directory].filter(Boolean).length
   const clear = () => { setSearch(''); setStatus(''); setHousehold(''); setTag(''); setDirectory('') }
   return <Panel className="family-directory">
@@ -63,23 +62,24 @@ export default function Directory({ select, exports }: { select: SelectPerson; e
         {[['', 'All'], ['active', 'Active'], ['visitor', 'Visitors'], ['catechumen', 'Catechumens']].map(([value, label]) =>
           <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>{label}</button>)}
       </div>}
-      <span className="omj-sr-only" role="status">{filtered.length} {filtered.length === 1 ? 'person' : 'people'}</span>
+      {!filtered.length && <span className="omj-sr-only" role="status">No matching people</span>}
       {(active > 0 || search) && <Button tone="quiet" size="sm" onClick={clear}>Clear filters</Button>}
     </div>
-    <DataTable rows={filtered} label="People" empty="No matches. Try part of a name or clear your filters." columns={[
+    <DataTable rows={filtered} label="People" pageView={page} empty="No matches. Try part of a name or clear your filters." columns={[
       { key: 'firstName', label: 'Person', sortValue: nameOf, render: row => profile(row, select) },
       { key: 'email', label: 'Contact', render: row => <div className="chms-identity"><span>{row.email || row.phone || '—'}</span>{row.phone && row.email && <span>{row.phone}</span>}</div> },
       { key: 'status', label: 'Status', render: row => row.status ? <StatusBadge value={row.status} /> : <span className="chms-muted">—</span> },
       { key: 'householdId', label: 'Household', sortValue: row => home.get(row.householdId), render: row => home.has(row.householdId)
         ? <button type="button" title="Show this household" className="chms-text-button" onClick={() => { clear(); setHousehold(row.householdId); setMore(true) }}>{home.get(row.householdId)}</button> : '—' },
     ]} />
+    {page.footer}
   </Panel>
 }
 export function HouseholdDirectory({ select }: { select: SelectPerson }) {
   const { state } = useChms()
   const { households, people } = state.collections
   const [search, setSearch] = useState('')
-  const query = familySearch(search)
+  const match = familyQuery(search)
   const byFamily = useMemo(() => {
     const result = new Map<string, ChmsRow[]>()
     for (const person of people) {
@@ -89,16 +89,22 @@ export function HouseholdDirectory({ select }: { select: SelectPerson }) {
     }
     return result
   }, [people])
-  const filtered = households.filter(h => matches(query, [h.name, h.address, ...(byFamily.get(h.id) ?? []).map(nameOf)]))
+  const index = useMemo(() => households.map(h => familyIndex([
+    h.name, h.address, ...(byFamily.get(h.id) ?? []).flatMap(person => [nameOf(person), person.phone, person.email]),
+  ])), [households, byFamily])
+  const filtered = households.filter((_, i) => !search || match(index[i]))
+  const page = useDirectoryPages('Households', filtered.length, search)
   return <Panel className="family-households">
-    <Field type="search" label="Find a household" placeholder="Household, address or family member" value={search} onChange={e => setSearch(e.target.value)} />
-    <p className="chms-intro" role="status">{filtered.length} households · Only members visible to you appear here.</p>
+    <Field type="search" label="Find a household" placeholder="Household, address, family member or phone" value={search} onChange={e => setSearch(e.target.value)} />
+    <p className="chms-intro">Only members visible to you appear here.</p>
+    {filtered.length ? page.controls : <p role="status">No matching households. Try another name, address or phone.</p>}
     <div className="family-homes">
-      {filtered.map(h => <section key={h.id}>
-        <h3>{h.name}</h3>
+      {filtered.slice(page.start, page.end).map(h => <section key={h.id}>
+        <h2>{h.name}</h2>
         {h.address && <p>{h.address}</p>}
         {(byFamily.get(h.id) ?? []).map(person => <div key={person.id}>{profile(person, select)}</div>)}
       </section>)}
     </div>
+    {page.footer}
   </Panel>
 }

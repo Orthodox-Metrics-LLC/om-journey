@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ConfirmDialog } from '../../components/omj'
 import { requestId, useChms } from '../api'
 import { can, DEMO_DATE, type ChmsRow } from '../core'
 import { Button, Field, go, Link, nameOf, Notice, PageHeader, Panel, StatusBadge } from '../ui'
-import { daysAfter, familySearch, possibleMatches, WELCOME_TASKS, type WelcomePlan } from './welcome'
+import { daysAfter, familyIndex, familyQuery, familySearch, possibleMatches, WELCOME_TASKS, type WelcomePlan } from './welcome'
+import { useDirectoryPages } from './DirectoryPages'
 import { displayDay, PlanFields } from './FollowUps'
 import './family.css'
 
@@ -83,7 +85,9 @@ export default function FamilyWelcome({ path }: { path: string }) {
   const fixedId = request?.personId ?? (route[3] === 'person' ? route[4] : '')
   const [selectedId, select] = useState<string>(fixedId)
   const [search, setSearch] = useState('')
-  const [mode, setMode] = useState<'new' | 'existing'>(fixedId ? 'existing' : 'new')
+  const [finding, setFinding] = useState(false)
+  const [proposedId, propose] = useState<string | null>(null)
+  const editor = useRef<HTMLDivElement>(null)
   const [primary, setPrimary] = useState(newPerson)
   const [householdName, setName] = useState<string | null>(null)
   const [address, setAddress] = useState('')
@@ -94,19 +98,30 @@ export default function FamilyWelcome({ path }: { path: string }) {
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const draft = useRef({ dirty: false, submitting: false, key: '', signature: '' })
-  const current = mode === 'existing' ? people.find(p => p.id === selectedId) : undefined
+  const current = selectedId ? people.find(p => p.id === selectedId) : undefined
   const household = current && households.find(h => h.id === current.householdId)
   const existingMembers = current ? people.filter(p => p.householdId === current.householdId) : []
   const name = householdName ?? (primary.lastName.trim() ? primary.lastName.trim() + ' household' : '')
   const contact = current || primary
-  const newFamily = mode === 'new'
-  const canAdd = newFamily || Boolean(current)
+  const newFamily = !selectedId
+  const canAdd = !finding && (newFamily || Boolean(current))
   const scheduled = schedule && household?.welcomeTask?.status !== 'open'
-  const results = familySearch(search).length >= 2
-    ? people.filter(person => familySearch([nameOf(person), person.email, person.phone, households.find(h => h.id === person.householdId)?.name].join(' ')).includes(familySearch(search))) : []
+  const lookup = useMemo(() => {
+    if (!finding || !can(context, 'people.manage')) return []
+    const homes = new Map(households.map(h => [h.id, h.name]))
+    return people.map(person => ({ person, index: familyIndex([
+      nameOf(person), person.email, person.phone, homes.get(person.householdId),
+    ]) }))
+  }, [context, finding, households, people])
+  const match = familyQuery(search)
+  const ready = familySearch(search).length >= 2
+  const results = ready ? lookup.filter(entry => match(entry.index)) : []
+  const page = useDirectoryPages('Matches', results.length, search)
+  const proposed = proposedId ? people.find(person => person.id === proposedId) : undefined
+  const proposedHousehold = proposed && households.find(home => home.id === proposed.householdId)
   const spouse = members.some(m => m.kind === 'spouse') || current && relationships.some(row => row.status === 'active' && row.kind === 'spouse' && [row.fromPersonId, row.toPersonId].includes(current.id))
-  const matches = (newFamily ? [primary, ...members] : members).flatMap(entry =>
-    possibleMatches(people, entry).map(match => ({ ...match, entry })))
+  const matches = useMemo(() => (newFamily ? [primary, ...members] : members).flatMap(entry =>
+    possibleMatches(people, entry).map(match => ({ ...match, entry }))), [people, newFamily, primary, members])
   const matchIds = [...new Set(matches.map(m => m.person.id))]
   useEffect(() => {
     const leave = (event: Event) => {
@@ -129,11 +144,25 @@ export default function FamilyWelcome({ path }: { path: string }) {
     setError('')
     setReviewed(false)
   }
-  function choose(person: ChmsRow) {
-    changed()
-    setMode('existing')
-    select(person.id)
+  // Looking up another contact does not change the current draft. In particular,
+  // never silently attach the relatives already entered to a different person.
+  function showLookup() {
+    setFinding(true)
+    requestAnimationFrame(() => editor.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus())
+  }
+  function setContact(id: string) {
+    if (id !== selectedId) {
+      changed()
+      select(id)
+    }
+    propose(null)
+    setFinding(false)
     setSearch('')
+    requestAnimationFrame(() => editor.current?.querySelector<HTMLElement>('.welcome-contact + button, input')?.focus())
+  }
+  function choose(id: string) {
+    if (members.length && id !== selectedId) propose(id)
+    else setContact(id)
   }
   function add(kind: Member['kind']) {
     changed()
@@ -174,12 +203,18 @@ export default function FamilyWelcome({ path }: { path: string }) {
       subtitle={request ? 'Confirm the family on this approved request before closing it.' : 'Start with one person. You can add relatives and plan a first visit in the same step.'} />
     <form autoComplete="off" onSubmit={e => { e.preventDefault(); void submit() }}>
       <fieldset disabled={busy} className="welcome-layout">
-        <div>
+        <div ref={editor}>
           <Panel title="Household contact" action={!fixedId && <div className="welcome-days" role="group" aria-label="Registration type">
-            {(['new', 'existing'] as const).map(value => <button type="button" key={value} aria-pressed={mode === value}
-              onClick={() => { setMode(value); setError(''); setReviewed(false) }}>{value === 'new' ? 'New household' : 'Find existing'}</button>)}
+            <button type="button" aria-pressed={newFamily && !finding} onClick={() => choose('')}>New household</button>
+            <button type="button" aria-pressed={!newFamily || finding} onClick={showLookup}>Find existing</button>
           </div>}>
-            {newFamily ? <>
+            {finding ? <>
+              <Field label="Find a person or household" type="search" placeholder="Name, email, phone or household" value={search} onChange={e => setSearch(e.target.value)} />
+              {(current || members.length > 0 || fullName(primary)) && <Button tone="quiet" size="sm" onClick={() => setContact(selectedId)}>Return to draft</Button>}
+              {results.length ? page.controls : <p role="status">{ready ? 'No matches. Try another name, email or phone.' : 'Type two characters to start.'}</p>}
+              {results.slice(page.start, page.end).map(({ person }) => <ExistingContact key={person.id} person={person} pick={() => choose(person.id)} />)}
+              {page.footer}
+            </> : newFamily ? <>
               <PersonFields entry={primary} update={fields => { changed(); setPrimary({ ...primary, ...fields }) }} primary />
               <div className="welcome-grid">
                 <Field label="Household name" required value={name} onChange={e => { changed(); setName(e.target.value) }} />
@@ -187,13 +222,9 @@ export default function FamilyWelcome({ path }: { path: string }) {
               </div>
             </> : current ? <>
               <ExistingContact person={current} />
-              {!fixedId && <Button tone="quiet" size="sm" onClick={() => { changed(); select('') }}>Choose someone else</Button>}
+              {!fixedId && <Button tone="quiet" size="sm" onClick={showLookup}>Choose someone else</Button>}
               {request && <RequestComparison request={request} person={current} />}
-            </> : <>
-              <Field label="Find a person or household" type="search" placeholder="Name, email, phone or household" value={search} onChange={e => setSearch(e.target.value)} />
-              {results.slice(0, 8).map(person => <ExistingContact key={person.id} person={person} pick={() => choose(person)} />)}
-              <p role="status">{familySearch(search).length < 2 ? 'Type two characters to start.' : results.length > 8 ? 'Showing the first eight matches. Add more detail to narrow the list.' : !results.length ? 'No matches. Try another name or start a new household.' : ''}</p>
-            </>}
+            </> : <Notice tone="warning">This contact is no longer available. Choose another household.</Notice>}
           </Panel>
           {canAdd && <Panel title="Family members" action={<span className="chms-count">{members.length} to add</span>}>
             {existingMembers.length > 1 && <p>Already in this household · {existingMembers.filter(m => m.id !== selectedId).map(nameOf).join(', ')}</p>}
@@ -225,8 +256,8 @@ export default function FamilyWelcome({ path }: { path: string }) {
             </div>
             {matches.length > 0 && !reviewed && <button type="button" className="welcome-find-matches" onClick={() => {
               const panel = document.querySelector<HTMLElement>('.welcome-matches')
-              panel?.scrollIntoView({ block: 'center' })
-              panel?.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true })
+              panel?.scrollIntoView({ block: 'start' })
+              panel?.querySelector<HTMLElement>('button, input')?.focus()
             }}>Review {matchIds.length} possible {matchIds.length === 1 ? 'match' : 'matches'} ↓</button>}
             <p className="welcome-private">New profiles are visible to parish staff and hidden from the parish directory. The treasurer can see contact details for adults with a recorded birth date and for linked donors. No account is created or message sent.</p>
           </Panel>
@@ -240,10 +271,10 @@ export default function FamilyWelcome({ path }: { path: string }) {
           </Panel>
         </div>}
       </fieldset>
-      {matches.length > 0 && <Panel title="Possible matches" className="welcome-matches">
+      {!finding && matches.length > 0 && <Panel title="Possible matches" className="welcome-matches">
         <p>Check the directory before creating another record. Using a household keeps the existing contact details.</p>
         {matches.map(({ person, by, entry }, index) => <ExistingContact key={index} person={person} reason={`Shared ${by.join(', ')} with ${fullName(entry) || 'the new contact'}`}
-          pick={entry === primary ? () => choose(person) : undefined} />)}
+          pick={entry === primary ? () => choose(person.id) : undefined} />)}
         <label className="welcome-check"><input type="checkbox" checked={reviewed} disabled={busy} onChange={event => setReviewed(event.target.checked)} />I reviewed the matches. These are different people.</label>
       </Panel>}
       {error && <Notice tone="danger">{error}</Notice>}
@@ -253,5 +284,14 @@ export default function FamilyWelcome({ path }: { path: string }) {
         <Button type="submit" busy={busy} disabled={!canSave}>{request ? 'Link household & complete' : newFamily ? 'Register family' : 'Update household'}</Button>
       </div>}
     </form>
+    {proposedId !== null && <ConfirmDialog open title="Review family relationships"
+      description="Check the contact and each relationship before changing this draft. Nothing will be saved yet."
+      className="welcome-change" intent="primary" confirmLabel="Use this contact" cancelLabel="Keep current draft"
+      confirmDisabled={Boolean(proposedId) && (!proposed || !canWelcome(proposed) || proposedHousehold?.status !== 'active')}
+      onCancel={() => setContact(selectedId)} onConfirm={() => setContact(proposedId)}>
+      <strong>{proposedId ? (proposed && nameOf(proposed)) || 'Contact unavailable' : fullName(primary) || 'New household contact'}</strong>
+      <p>{proposedId ? proposedHousehold?.name : name || 'New household'}</p>
+      <ul>{members.map(member => <li key={member.key}>{relations[member.kind]} · {fullName(member) || 'Name pending'}</li>)}</ul>
+    </ConfirmDialog>}
   </div>
 }

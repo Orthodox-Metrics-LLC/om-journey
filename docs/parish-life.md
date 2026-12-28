@@ -16,7 +16,7 @@ In My Parish, **This weekend** shows public Saturday and Sunday events in parish
 
 Use Ctrl+K or Command+K to find an accessible profile by civil or ecclesiastical name, a household, a ministry or an event. This search excludes private notes and contacts supplied solely for finance.
 
-Open a person in the directory and expand their connections. Registrations belong to named participants, and contributions belong to the actual donor. A household booking or gift alone does not establish that a particular family member took part. For departed parishioners, the office can open the verified location and begin memorial preparation. Close the profile to return to the same row. Escape from search returns to the field and cursor position where you began.
+Search by name or phone, then choose how many people to see per page. Sorting and export apply to all matching rows. Open a person in the directory and expand their connections. Registrations belong to named participants, and contributions belong to the actual donor. A household booking or gift alone does not establish that a particular family member took part. For departed parishioners, the office can open the verified location and begin memorial preparation. Close the profile to return to the same row. Escape from search returns to the field and cursor position where you began.
 
 Sunday school requests are restricted to the parish office, an eligible submitter or a specifically assigned school leader with a current assignment. Emergency and access-needs fields require a deliberate reveal. General exports exclude that private text, including on older forms. This demonstration relies on the household roster and consent declaration. It does not verify legal guardianship or detect care information typed into unrelated text fields.
 
@@ -38,7 +38,7 @@ Open a volunteer application from Parish home to review just that applicant. Aft
 
 The Sunday plan separates the service schedule, team coverage and unconfirmed requests. The Sunday printout defaults to public events. Review the date and choose **Include private details** only when preparing an authorized internal copy. Pending services, private notes and contact information stay off the page. The printed team list contains names and needs staff handling.
 
-From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible.
+From Events & Calendar, check a day, week or month. Prepare a service in parish time, reserve space and review the next occurrence before publishing. Try registering a family by choosing named attendees, then check in a party from the roster. Undo a mistaken check-in while it is still eligible. If a party member has moved households or lost eligibility, the desk hides the names and shows a booking reference so the office can review the party before admitting anyone.
 
 ## Fill a vacancy and prepare the bulletin
 

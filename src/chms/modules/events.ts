@@ -85,14 +85,17 @@ function ownRegistration(state: ChmsState, context: ChmsContext, registration: C
   if (!registrationAccess(state, context)(registration)) fail('This record is outside your permitted family scope.', 403)
 }
 
+function listed(entries: unknown, id: string) {
+  return Array.isArray(entries) && entries.includes(id)
+}
 function inScope(state: ChmsState, event: ChmsRow, person: ChmsRow, role?: string, householdId = person.householdId): boolean {
   if (event.visibility === 'public') return true
   if (event.visibility !== 'private') return false
-  if (event.invitedPersonIds?.includes(person.id) || role && event.allowedRoles?.includes(role)) return true
-  if (householdId && event.invitedHouseholdIds?.includes(householdId) &&
+  if (listed(event.invitedPersonIds, person.id) || role && listed(event.allowedRoles, role)) return true
+  if (householdId && listed(event.invitedHouseholdIds, householdId) &&
     isHouseholdMember(person, rows(state, 'households').find(h => h.id === householdId))) return true
   return rows(state, 'volunteers').some(v => v.personId === person.id && v.status === 'active' &&
-    event.ministryIds?.includes(v.ministryId) && rows(state, 'ministries').some(m => m.id === v.ministryId && m.status === 'active'))
+    listed(event.ministryIds, v.ministryId) && rows(state, 'ministries').some(m => m.id === v.ministryId && m.status === 'active'))
 }
 
 /** Check the nominee's actual invitation, independent of the scheduler's management rights. */
@@ -133,20 +136,40 @@ function bookEvent(state: ChmsState, context: ChmsContext, event: ChmsRow) {
   reserve(state, context, event, event.facilityId, '', event.start, event.end)
   for (const id of event.assetIds) reserve(state, context, event, '', id, event.start, event.end)
 }
+export const ARRIVAL_REVIEW_MESSAGE = 'This booking is no longer eligible for check-in. Review participants with the parish office.'
+
+// Check the actual party against parish records. A desk role must never act
+// as a private invitation for the people attending. Legacy role receipts
+// refer only to the primary attendee when no separate role holder was saved.
+function currentParty(state: ChmsState, context: ChmsContext) {
+  const people = new Map(rows(state, 'people', context).map(person => [person.id, person]))
+  const households = new Map(rows(state, 'households', context).map(group => [group.id, group]))
+  return (registration: ChmsRow, event: ChmsRow): boolean => {
+    const { personId, householdId, count, participantIds = [personId] } = registration
+    if (registration.eventId !== event.id || !Number.isSafeInteger(count) || count < 1 || count > 300 ||
+      !Array.isArray(participantIds) || participantIds.length !== count || participantIds[0] !== personId ||
+      new Set(participantIds).size !== count) return false
+    const household = householdId ? households.get(householdId) : undefined
+    if (householdId ? !household : count !== 1) return false
+    const roleHolder = registration.audiencePersonId ?? personId
+    for (const id of participantIds) {
+      if (typeof id !== 'string' || !id) return false
+      const person = people.get(id)
+      if (!person || !['active','visitor','catechumen'].includes(person.status) ||
+        (household && !isHouseholdMember(person, household))) return false
+      const role = id === roleHolder && ROLE_IDS.includes(registration.audienceRole) ? registration.audienceRole : undefined
+      if (!inScope(state, event, person, role)) return false
+    }
+    return true
+  }
+}
+
 function promote(state: ChmsState, context: ChmsContext, event: ChmsRow): string[] {
   let available = event.capacity - eventTotals(state, event.id).occupied; const promoted: string[] = []
+  const eligible = currentParty(state, context)
   // Strict FIFO, whole-family promotion: never split or bypass the first waiting family.
   for (const waiting of rows(state, 'registrations', context).filter(r => r.eventId === event.id && r.status === 'waitlisted').sort((a, b) => a.queueOrder - b.queueOrder)) {
-    // Older registrations captured a role only when the actor was the primary attendee.
-    const roleHolder = waiting.audiencePersonId ?? waiting.personId
-    const household = waiting.householdId ? rows(state, 'households', context).find(h => h.id === waiting.householdId) : undefined
-    const eligible = (waiting.participantIds ?? [waiting.personId]).every((id: string) => {
-      const person = rows(state, 'people', context).find(p => p.id === id)
-      return person && ['active', 'visitor', 'catechumen'].includes(person.status) &&
-        (!waiting.householdId || isHouseholdMember(person, household)) &&
-        inScope(state, event, person, person.id === roleHolder ? waiting.audienceRole : undefined)
-    })
-    if (!eligible) { waiting.status = 'cancelled'; waiting.paymentStatus = 'void'; waiting.cancelledAt = DEMO_NOW; waiting.cancellationReason = 'Participant eligibility or private invitation changed before promotion.'; touch(waiting); continue }
+    if (!eligible(waiting, event)) { waiting.status = 'cancelled'; waiting.paymentStatus = 'void'; waiting.cancelledAt = DEMO_NOW; waiting.cancellationReason = 'Participant eligibility or private invitation changed before promotion.'; touch(waiting); continue }
     if (waiting.count > available) break
     waiting.status = 'confirmed'; waiting.paymentStatus = waiting.feeCents ? 'due' : 'no_fee'; waiting.promotedAt = DEMO_NOW; touch(waiting); available -= waiting.count; promoted.push(waiting.id)
   }
@@ -157,13 +180,25 @@ export function eventsProjection(state: ChmsState, context: ChmsContext): Partia
   scope(state, context, 'events.read')
   const manager = can(context, 'events.manage'), eventRows = rows(state, 'events', context).filter(e => eventVisible(state, context, e)), eventIds = new Set(eventRows.map(e => e.id))
   const allowed = registrationAccess(state, context)
+  const calendar = new Map(eventRows.map(event => [event.id, event]))
+  const eligible = currentParty(state, context)
   const registrations = rows(state, 'registrations', context).filter(r => eventIds.has(r.eventId) && allowed(r))
   const registrationIds = new Set(registrations.map(r => r.id))
+  // A registration reference and seat count let the office locate a booking
+  // without presenting former family members as today's party. Keep the
+  // stored booking and any past attendance intact for review and undo.
+  const review = new Set(manager ? registrations.filter(row => !eligible(row, calendar.get(row.eventId)!)).map(row => row.id) : [])
   return {
     events: eventRows.map(e => ({ ...pick(e, ['title', 'description', 'start', 'end', 'facilityId', 'assetIds', 'capacity', 'visibility', 'type', 'recurrence', 'seriesId', 'status', 'feeCents', ...(manager ? ['vendorId', 'invitedPersonIds', 'invitedHouseholdIds', 'allowedRoles', 'ministryIds', 'deliveryHistory', 'websiteAdapter', 'createdBy'] : [])]), ...{ ...(e.visibility === 'private' ? { personallyInvited: eventInvitesPerson(state, context, e, context.personId) } : {}), occupied: eventTotals(state, e.id).occupied, waitlisted: eventTotals(state, e.id).waitlisted, checkedIn: eventTotals(state, e.id).checkedIn }, ...(manager ? { finances: eventTotals(state, e.id) } : {}) })),
-    registrations: registrations.map(r => pick(r, ['eventId', 'personId', 'householdId', 'participantIds', 'count', 'status', 'queueOrder', 'feeCents', 'paymentStatus', 'paymentReference', 'paymentAt', 'promotedAt', 'cancelledAt', 'refundReference'])),
+    registrations: registrations.map(row => ({
+      ...pick(row, ['eventId', 'count', 'status', 'queueOrder', 'feeCents', 'paymentStatus', 'paymentReference', 'paymentAt',
+        'promotedAt', 'cancelledAt', 'refundReference', ...(review.has(row.id) ? [] : ['personId', 'householdId', 'participantIds'])]),
+      ...(review.has(row.id) ? { requiresParticipantReview: true } : {}),
+    })),
     reservations: manager ? rows(state, 'reservations', context).filter(r => eventIds.has(r.eventId)).map(r => pick(r, ['eventId', 'facilityId', 'assetId', 'start', 'end', 'status', 'source'])) : [],
-    attendance: rows(state, 'attendance', context).filter(r => eventIds.has(r.eventId) && (manager || registrationIds.has(r.registrationId))).map(r => pick(r, ['eventId', 'registrationId', 'personId', 'householdId', 'count', 'status', 'checkedInAt', ...(manager ? ['checkedInBy'] : [])])),
+    attendance: rows(state, 'attendance', context).filter(row => eventIds.has(row.eventId) && (manager || registrationIds.has(row.registrationId)))
+      .map(row => pick(row, ['eventId', 'registrationId', 'count', 'status', 'checkedInAt', ...(manager ? ['checkedInBy'] : []),
+        ...(review.has(row.registrationId) ? [] : ['personId', 'householdId'])])),
   }
 }
 const eventDefinitions: Array<[string, string, string, string, string, number, string?]> = [
@@ -264,7 +299,7 @@ export const eventsModule: DomainModule = {
       scope(state, context, 'events.manage'); const registration = reference(state, 'registrations', payload.registrationId, context)!, event = eventFor(state, context, registration.eventId)
       if (event.status !== 'published' || !['confirmed', 'checked_in'].includes(registration.status)) fail('Only confirmed registrations for published events can check in.', 409)
       if (!checkInOpen(event)) fail('Check-in is available from two hours before the event until one day after it ends.', 409)
-      for (const id of registration.participantIds ?? [registration.personId]) { const person = reference(state, 'people', id, context)!; if (!['active', 'visitor', 'catechumen'].includes(person.status)) fail('An attendee is no longer eligible for check-in.', 409) }
+      if (!currentParty(state, context)(registration, event)) fail(ARRIVAL_REVIEW_MESSAGE, 409)
       const prior = rows(state, 'attendance', context).find(r => r.registrationId === registration.id && r.status === 'present'); if (prior) return { message: 'This registration is already checked in.', record: prior, alreadyPresent: true }
       registration.status = 'checked_in'; touch(registration)
       const attendance = addRow(state, 'attendance', { eventId: event.id, registrationId: registration.id, personId: registration.personId, householdId: registration.householdId, count: registration.count, status: 'present', checkedInAt: DEMO_NOW, checkedInBy: context.actorId }, 'att')

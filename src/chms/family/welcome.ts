@@ -15,6 +15,21 @@ export function familySearch(value: unknown) {
   return String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US')
 }
 const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+
+// Callers supply only the fields in their role's projection. Normalize once per
+// record, keeping each number separate so a match cannot straddle two fields.
+export function familyIndex(fields: unknown[]) {
+  const numbers = fields.map(digits).filter(value => value.length >= 3)
+  return familySearch([...fields, ...numbers].join(' '))
+}
+
+export function familyQuery(value: string) {
+  const query = familySearch(value)
+  const number = digits(query)
+  const words = number.length >= 3 && /^[+()\d.\s-]+$/.test(query) ? [number] : query.split(' ')
+  return (index: string) => words.every(word => index.includes(word))
+}
+
 type Identity = Record<string, unknown>
 
 // A hit always requires a human decision. No contact, consent or household is copied by matching.

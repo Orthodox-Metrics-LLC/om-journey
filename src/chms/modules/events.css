@@ -260,3 +260,28 @@
   .ev-row[data-live="true"], .ev-banner { background: white; border: 1px solid #999; }
   .ev-row[data-live="true"] *, .ev-banner *, .ev-row[data-live="true"], .ev-banner { color: #123 !important; }
 }
+
+.ev-review-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  margin: 10px 0;
+  background: var(--ev-soft);
+  border-inline-start: 3px solid var(--ev-gold);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ev-review-party details { margin-top: 4px; }
+.ev-review-party summary {
+  color: var(--ev-gold);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 14px;
+}
+.ev-review-party details p { max-width: 55ch; line-height: 1.55; margin: 0 0 10px; font-size: 14px; }
+.ev-desk :is(.ev-review-banner, .ev-review-party) .omj-button { min-height: 44px; }

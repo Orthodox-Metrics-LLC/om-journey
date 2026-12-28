@@ -4,6 +4,7 @@ import { useChms } from '../api'
 import { can, DEMO_NOW, decimal, safeCsv, type ChmsRow } from '../core'
 import { Button, DownloadButton, Field, nameOf, Notice, Panel, StatusBadge, usd } from '../ui'
 import { checkInOpen, matchesSearch } from './event-calendar'
+import { ARRIVAL_REVIEW_MESSAGE } from './events'
 
 type EventProps = { event: ChmsRow; registrations: ChmsRow[] }
 
@@ -70,14 +71,18 @@ export function RegistrationForm({ event, registrations, familyOnly = false }: E
 }
 
 export function EventRoster({ event, registrations, desk = false, onRegister }: EventProps & { desk?: boolean; onRegister?: () => void }) {
-  const { context, state, command, busy, clearNotice } = useChms()
+  const { context, state, command, busy, clearNotice, refresh } = useChms()
   const manager = can(context, 'events.manage')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState(desk ? 'confirmed' : 'all')
   const [cancel, setCancel] = useState<ChmsRow | null>(null)
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
-  const [checked, setChecked] = useState<{ message: string; attendanceId?: string }>()
+  const [checked, setChecked] = useState<{ message: string; attendanceId?: string; registrationId?: string }>()
+  const [onHold, hold] = useState<string[]>([])
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshed, setRefreshed] = useState(false)
+  const needsReview = (row: ChmsRow) => manager && (row.requiresParticipantReview === true || onHold.includes(row.id))
   const search = useRef<HTMLInputElement>(null)
   const people = new Map(state.collections.people.map(p => [p.id, nameOf(p)]))
   const families = new Map(state.collections.households.map(h => [h.id, nameOf(h)]))
@@ -92,12 +97,31 @@ export function EventRoster({ event, registrations, desk = false, onRegister }: 
   }
   const open = manager && checkInOpen(event)
   const openRegistration = event.status === 'published' && Date.parse(event.end) > Date.parse(DEMO_NOW)
-  const filtered = registrations.filter(r => (status === 'all' || status === r.status) &&
-    matchesSearch(query, [r.id, families.get(r.householdId) ?? '', ...participants(r).map(attendee)]))
+  const reviews = registrations.filter(row => row.status === 'confirmed' && needsReview(row))
+  const filtered = registrations.filter(row => (status === 'all' || status === row.status || status === 'review' && reviews.includes(row)) &&
+    matchesSearch(query, needsReview(row) ? [row.id] : [row.id, families.get(row.householdId) ?? '', ...participants(row).map(attendee)]))
   const remaining = event.occupied - event.checkedIn
+  const recent = registrations.find(row => row.id === checked?.registrationId && !needsReview(row))
+  async function refreshList(manual: boolean) {
+    setRefreshing(true)
+    setRefreshed(false)
+    try {
+      await refresh()
+      hold([])
+      if (manual) {
+        setError('')
+        setRefreshed(true)
+        setQuery('')
+        setStatus(desk ? 'confirmed' : 'all')
+        search.current?.focus()
+      }
+    } catch {
+      setError('The guest list could not be refreshed. Check with the parish office before trying again.')
+    } finally { setRefreshing(false) }
+  }
   const process = async (action: 'checkIn' | 'payRegistration' | 'cancelRegistration', registration: ChmsRow) => {
-    if (busy || pending) return
-    setError(''); setChecked(undefined); setPending(registration.id)
+    if (busy || pending || refreshing || (action === 'checkIn' && needsReview(registration))) return
+    setError(''); setRefreshed(false); setChecked(undefined); setPending(registration.id)
     try {
       const result = action === 'cancelRegistration'
         ? await command('events.cancelRegistration', {id:registration.id})
@@ -106,13 +130,23 @@ export function EventRoster({ event, registrations, desk = false, onRegister }: 
           : await command('events.payRegistration', {registrationId:registration.id})
       if (action === 'checkIn') {
         clearNotice()
-        setChecked({ message: `${attendee(registration.personId)} · ${result.message}`, attendanceId: result.alreadyPresent ? undefined : result.record?.id })
+        setChecked({ message: result.message, registrationId: registration.id, attendanceId: result.alreadyPresent ? undefined : result.record?.id })
         setQuery('')
         search.current?.focus()
       }
       setCancel(null)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not update the registration.') }
-    finally { setPending('') }
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : 'Could not update the registration.'
+      setError(message)
+      if (action === 'checkIn') {
+        // A household can change in a second session after the roster loads.
+        // Mask this party immediately, including when the refresh is offline.
+        hold(previous => [...previous, registration.id])
+        setQuery('')
+        setStatus(message === ARRIVAL_REVIEW_MESSAGE ? 'confirmed' : 'all')
+        await refreshList(false)
+      }
+    } finally { setPending('') }
   }
   const undoArrival = async () => {
     if (!checked?.attendanceId || busy) return
@@ -123,8 +157,9 @@ export function EventRoster({ event, registrations, desk = false, onRegister }: 
       search.current?.focus()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not undo this arrival.') }
   }
-  const exportRoster = () => safeCsv([['Registration', 'Person ID', 'Household ID', 'Attendee IDs', 'Count', 'Status', 'Fee USD', 'Payment'],
-    ...registrations.map(r => [r.id, r.personId, r.householdId, participants(r).join(';'), r.count, r.status, decimal(r.feeCents), r.paymentStatus])])
+  const exportRoster = () => safeCsv([['Registration', 'Person ID', 'Household ID', 'Attendee IDs', 'Count', 'Status', 'Fee USD', 'Payment', 'Review'],
+    ...registrations.map(r => [r.id, ...(needsReview(r) ? ['', '', ''] : [r.personId, r.householdId, participants(r).join(';')]),
+      r.count, r.status, decimal(r.feeCents), r.paymentStatus, needsReview(r) ? 'Review participants' : ''])])
   return <Panel className={desk ? "ev-roster ev-desk" : "ev-roster"} title={desk ? 'Welcome desk' : manager ? 'Guest list' : 'Your family registrations'}
     action={desk ? openRegistration && <Button tone="secondary" onClick={onRegister}>Register walk-in</Button> :
       <DownloadButton filename={`${event.id}-registrations.csv`} content={exportRoster}>Export authorized roster</DownloadButton>}>
@@ -139,28 +174,46 @@ export function EventRoster({ event, registrations, desk = false, onRegister }: 
           onChange={e => { setQuery(e.target.value) }} />
         <select aria-label="Guest status" className="omj-field__control" value={status} onChange={e => setStatus(e.target.value)}>
           <option value="all">All registrations</option><option value="confirmed">To arrive</option><option value="checked_in">Checked in</option>
+          {(reviews.length > 0 || status === 'review') && <option value="review">Needs review ({reviews.length})</option>}
           <option value="waitlisted">Waitlist</option><option value="cancelled">Cancelled</option>
         </select>
       </div>
       {query && <span className="chms-muted" aria-live="polite">{filtered.length} matching {filtered.length === 1 ? 'registration' : 'registrations'}</span>}
     </>}
+    {desk && reviews.length > 0 && <div className="ev-review-banner">
+      <span>{reviews.length === 1 ? 'One booking needs review' : reviews.length + ' bookings need review'} before check-in.</span>
+      <Button size="sm" tone="secondary" onClick={() => {
+        setQuery('')
+        setStatus(status === 'review' ? 'confirmed' : 'review')
+        setRefreshed(false)
+      }}>{status === 'review' ? 'Show expected guests' : 'Show bookings'}</Button>
+    </div>}
+    {refreshed && <Notice tone="success" onDismiss={() => setRefreshed(false)}>Guest list refreshed.</Notice>}
     {error && !cancel && <Notice tone="danger" onDismiss={() => setError('')}>{error}</Notice>}
     {checked && <Notice tone="success" onDismiss={() => setChecked(undefined)}
-      action={checked.attendanceId && <Button tone="secondary" size="sm" busy={busy} onClick={() => void undoArrival()}>Undo check-in</Button>}>{checked.message}</Notice>}
+      action={checked.attendanceId && <Button tone="secondary" size="sm" busy={busy} onClick={() => void undoArrival()}>Undo check-in</Button>}>{recent && attendee(recent.personId) + ' · '}{checked.message}</Notice>}
     {filtered.length === 0 && <div className="chms-empty-state">
       <strong>{!registrations.length ? 'No registrations yet' : !query && status === 'confirmed' ? 'Everyone on the confirmed list has arrived' : 'No matching registrations'}</strong>
       {registrations.length > 0 && <Button tone="quiet" onClick={() => { setQuery(''); setStatus('all') }}>Show every registration</Button>}
     </div>}
     {filtered.map(r => <article key={r.id} className="ev-guest">
-      <div className="ev-guest-name">
+      {needsReview(r) ? <div className="ev-guest-name ev-review-party">
+        <strong>Party of {r.count}</strong>
+        <small>Registration {r.id}</small>
+        <details>
+          <summary>Review participants</summary>
+          <p>We can’t verify everyone on this booking. Ask the parish office to check the participants and their invitations using the registration reference.</p>
+          <Button size="sm" tone="secondary" disabled={busy} busy={refreshing} onClick={() => void refreshList(true)}>Refresh guest list</Button>
+        </details>
+      </div> : <div className="ev-guest-name">
         <strong>{attendee(r.personId)}</strong>
         {r.count > 1 && <span>With {guests(r)}</span>}
         <small>{r.id} · {r.count} {r.count === 1 ? 'seat' : 'seats'}</small>
-      </div>
+      </div>}
       {(!desk || r.status !== 'confirmed') && <StatusBadge value={r.status} tone={r.status === 'checked_in' ? 'success' : undefined} />}
       {!desk && r.feeCents > 0 && <span>{usd(r.feeCents)} · {String(r.paymentStatus).replaceAll('_', ' ')}</span>}
       <div className="ev-guest-actions">
-        {desk && open && r.status === 'confirmed' && <Button busy={pending === r.id} disabled={busy}
+        {desk && open && r.status === 'confirmed' && !needsReview(r) && <Button busy={pending === r.id} disabled={busy || refreshing}
           aria-label={`Check in ${attendee(r.personId)}, party of ${r.count} · ${r.id}`} onClick={() => void process('checkIn', r)}>Check in {r.count}</Button>}
         {!desk && r.paymentStatus === 'due' && ['confirmed', 'checked_in'].includes(r.status) &&
           <Button size="sm" tone="secondary" busy={pending === r.id} disabled={busy} onClick={() => void process('payRegistration', r)}>Simulate fee payment</Button>}
@@ -169,7 +222,7 @@ export function EventRoster({ event, registrations, desk = false, onRegister }: 
       </div>
     </article>)}
     <ConfirmDialog open={Boolean(cancel)} title="Cancel this registration?" confirmLabel="Cancel registration" cancelLabel="Keep registration" busy={busy}
-      description={cancel ? `${attendee(cancel.personId)} · ${cancel.count} ${cancel.count === 1 ? 'seat' : 'seats'} for ${event.title}. Any simulated payment will be refunded and the waitlist reviewed.` : ''}
-      error={error} onCancel={() => { setCancel(null); setError('') }} onConfirm={() => { if (cancel) return process('cancelRegistration', cancel) }} />
+      description={cancel ? `${needsReview(cancel) ? 'Registration ' + cancel.id : attendee(cancel.personId)} · ${cancel.count} ${cancel.count === 1 ? 'seat' : 'seats'} for ${event.title}. Any simulated payment will be refunded and the waitlist reviewed.` : ''}
+      error={cancel ? error : ''} onCancel={() => { setCancel(null); setError('') }} onConfirm={() => { if (cancel) return process('cancelRegistration', cancel) }} />
   </Panel>
 }
