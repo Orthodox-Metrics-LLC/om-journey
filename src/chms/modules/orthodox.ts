@@ -194,7 +194,7 @@ export const orthodoxModule: DomainModule = {
   id: 'orthodox', collections: owned, seed, project: orthodoxProjection,
   commands: {
     'orthodox.submitRequest': { capability: 'worship.read', run(state, context, payload) {
-      scope(state, context, 'worship.read'); keys(payload, ['type', 'personId', 'requestedDate', 'names', 'notes', 'departedPersonId'])
+      scope(state, context, 'worship.read'); keys(payload, ['type', 'personId', 'requestedDate', 'names', 'notes', 'departedPersonId', 'expectedHouseholdId'])
       if (!REQUEST_TYPES.includes(payload.type)) fail('Choose a supported Orthodox request type.')
       const person = validPerson(state, context, payload.personId)
       if (!queue(context)) {
@@ -202,6 +202,13 @@ export const orthodoxModule: DomainModule = {
         assertFamily(state, context, person)
       }
       if (['deceased', 'transferred'].includes(person.status)) fail('Requests require a living parish-connected applicant. Enter memorial names separately.')
+      if (!queue(context) && 'expectedHouseholdId' in payload) fail('Only parish staff can use the office applicant review.',403)
+      if (queue(context)) {
+        if (payload.expectedHouseholdId !== person.householdId ||
+          !requestMember(person,reference(state,'households',person.householdId,context))) {
+          fail('This applicant’s household changed. Check the current roster before submitting.',409)
+        }
+      }
       if (payload.type === 'memorial' && !requestMember(person, reference(state, 'households', person.householdId, context))) {
         fail('Choose a current applicant on an active household roster to receive the memorial request.', 409)
       }
@@ -256,7 +263,7 @@ export const orthodoxModule: DomainModule = {
       return {message:'Your answer is ready for parish review.',record:projectedRequest(record,context,true)}
     } },
     'orthodox.reviewRequest': { capability: 'worship.read', run(state, context, payload) {
-      scope(state, context, 'worship.read'); keys(payload, ['id', 'decision', 'scheduleDate', 'notes', 'question', 'expectedHistoryLength'])
+      scope(state, context, 'worship.read'); keys(payload, ['id', 'decision', 'scheduleDate', 'notes', 'question', 'expectedHistoryLength', 'earlyCloseDate'])
       if (!queue(context)) fail('Only parish queue staff can process requests.', 403)
       const decision = text(payload.decision, 'Decision', true, 40)
       if (!administrativeDecisions.includes(decision) && !clergyDecisions.includes(decision)) fail('Choose a valid request decision.')
@@ -285,6 +292,13 @@ export const orthodoxModule: DomainModule = {
       if (decision === 'schedule' && (record.status !== 'approved' || !record.approvedBy)) fail('The request requires priest approval before scheduling.', 409)
       if (decision === 'schedule' && !scheduleDate) fail('Provide a confirmed schedule date.')
       if (decision === 'complete' && (record.status !== 'scheduled' || !record.approvedBy)) fail('Only an approved, scheduled request can be completed.', 409)
+      // Early completion exists for the fictional walkthrough. A date-bound
+      // acknowledgement prevents silently dropping the service from future plans.
+      const early = decision === 'complete' && record.scheduleDate > DEMO_DATE
+      if (early && payload.earlyCloseDate !== record.scheduleDate) {
+        fail('Review the confirmed date and acknowledge early closure before removing this request from upcoming plans.',409)
+      }
+      if (!early && 'earlyCloseDate' in payload) fail('Early closure applies only to a future scheduled request.')
       if (record.departedPersonId && ['approve', 'schedule'].includes(decision)) {
         validateMemorial(state, context, person, record.departedPersonId, scheduleDate || record.requestedDate, record.id)
       }
@@ -294,7 +308,9 @@ export const orthodoxModule: DomainModule = {
       if (scheduleDate) record.scheduleDate = scheduleDate
       if (question) correspondence(record, 'question', question)
       event(record, context, decision, from, notes)
-      notify(record, context, 'family', question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
+      notify(record, context, 'family', early
+        ? `The parish closed this request before ${record.scheduleDate}. It is no longer on your family plans. Contact the office about any separate appointment.`
+        : question ? 'The parish has a question. Open this request to reply.' : `Request ${record.status.replaceAll('_', ' ')}.${record.scheduleDate ? ` Confirmed administrative date: ${record.scheduleDate}.` : ''}`)
       if (administrativeDecisions.includes(decision)) notify(record, context, 'priest', `Request ${record.id} ${record.status.replaceAll('_', ' ')}; ecclesiastical review remains with the priest.`)
       return { message: `Request ${record.status.replaceAll('_', ' ')}; workflow history and local notifications saved.`, record: projectedRequest(record, context, householdAccess(state,context)(record)) }
     } },

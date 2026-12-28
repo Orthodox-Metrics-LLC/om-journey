@@ -107,7 +107,8 @@ export function portalRequestPayload(state: ChmsState, context: ChmsContext, val
   const person = reference(state, 'people', values.personId || context.personId, context)!
   if (!listedMember(person, identity.household) || !currentPerson(person)) throw new ChmsError(403, 'Only your own family may submit requests here.')
   assertOwn(context, person.id, identity.household.id)
-  return { type: text(values.type, 'Request type', true), personId: person.id, requestedDate: businessDate(values.requestedDate, 'Preferred date'), names: text(values.names, 'Memorial names', false, 2000), notes: text(values.notes, 'Request details', false, 2000) }
+  const office = ['priest','administrator','secretary'].includes(context.role)
+  return { ...(office ? {expectedHouseholdId:identity.household.id} : {}), type: text(values.type, 'Request type', true), personId: person.id, requestedDate: businessDate(values.requestedDate, 'Preferred date'), names: text(values.names, 'Memorial names', false, 2000), notes: text(values.notes, 'Request details', false, 2000) }
 }
 export function portalFormPayload(state: ChmsState, context: ChmsContext, formId: string, personId: string, data: Record<string, any>) {
   const identity = portalIdentity(state, context), person = reference(state, 'people', personId, context)!

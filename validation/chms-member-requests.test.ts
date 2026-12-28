@@ -125,6 +125,9 @@ test('My plans uses future household schedules only, and every .ics file is unch
   assert.equal(dateForService(memorial),'Requested for Nov 8, 2026')
   assert.equal(dateForForm(summary.submissions.find(row => row.id === 'sub0002')!),'Requested for Nov 14, 2026')
   assert.equal(dateForService(scheduled),'Scheduled for Nov 12, 2026')
+  for (const status of ['completed','cancelled']) {
+    assert.equal(dateForService({...scheduled,status}),'Previously scheduled · Nov 12, 2026')
+  }
   summary.requests.push(
     ...['completed','approved','submitted','cancelled','rejected'].map(status => ({...scheduled,id:status,status})),
     ...['','2026-02-30','2026-11-03','not a date'].map(scheduleDate => ({...scheduled,id:scheduleDate,scheduleDate})),

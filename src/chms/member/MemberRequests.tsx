@@ -14,9 +14,16 @@ import './requests.css'
 import { human } from '../home/day'
 import { ChmsIcon } from '../ChmsApp'
 import FamilyReply from './FamilyReply'
+import { Withdrawal } from '../worship/RequestDraft'
+import '../worship/review.css'
+
+const requestClosed = (row:ChmsRow) => ['completed','rejected','cancelled'].includes(row.status)
 
 function FamilyRequest({ row, applicant, selected }: { row:ChmsRow; applicant:string; selected:boolean }) {
   const detail = useRef<HTMLDetailsElement>(null)
+  const notices:ChmsRow[] = (row.notifications ?? []).filter((note:ChmsRow) =>
+    (!note.recipient || note.recipient === 'family') &&
+    !(row.correspondence?.length && note.message === 'The parish has a question. Open this request to reply.'))
   useEffect(() => {
     if (!selected || !detail.current) return
     detail.current.open = true
@@ -30,10 +37,18 @@ function FamilyRequest({ row, applicant, selected }: { row:ChmsRow; applicant:st
       <small>{[applicant, dateForService(row)].filter(Boolean).join(' · ')}</small>
     </summary>
     {row.names?.length > 0 && <p>{row.names.join(', ')}</p>}
+    <small>Request {row.id}</small>
+    {row.notes && <p className="member-submitted-note"><strong>Request details</strong>{row.notes}</p>}
     <FamilyReply request={row}/>
-    {row.notifications?.filter((note:ChmsRow) => (!note.recipient || note.recipient === 'family') &&
-      !(row.correspondence?.length && note.message === 'The parish has a question. Open this request to reply.')).map((note:ChmsRow) => <p key={note.id}>{note.message}</p>)}
-    {row.status === 'scheduled' && <Link href="/my-parish/events">View my plans →</Link>}
+    {!!notices.length && <p>{notices.at(-1)?.message}</p>}
+    {notices.length > 1 && <details>
+      <summary>Earlier updates</summary>
+      {notices.slice(0,-1).map(note => <p key={note.id}>{note.message}</p>)}
+    </details>}
+    <div className="member-request-links">
+      {row.status === 'scheduled' && <Link href="/my-parish/events">View my plans →</Link>}
+      {!requestClosed(row) && <Link href={'/my-parish/requests/withdraw/'+encodeURIComponent(row.id)}>Withdraw request</Link>}
+    </div>
   </details>
 }
 
@@ -64,6 +79,27 @@ export default function MemberRequests({path}:{path:string}) {
   const [, , , action, focusId] = path.split('/')
   const serviceAllowed = can(context,'worship.read')
   const applicant = (row: ChmsRow) => nameOf(summary.family.find(person => person.id === row.personId))
+  if (action === 'withdraw') {
+    const row = summary.requests.find(request => encodeURIComponent(request.id) === focusId)
+    if (!serviceAllowed || !row) return <>
+      <Notice tone="warning">This service is unavailable for your household.</Notice>
+      <Link href="/my-parish/requests">All requests</Link>
+    </>
+    return <div className="member-withdraw">
+      <div className="member-back"><Link href={'/my-parish/requests/family/'+focusId}>Back to request</Link></div>
+      <Panel>
+        <h2 tabIndex={-1}>{human(row.type)}</h2>
+        <p>{applicant(row)} · {dateForService(row)}</p>
+        <small>Request {row.id}</small>
+        {row.notes && <p className="member-submitted-note"><strong>Request details</strong>{row.notes}</p>}
+        {row.names?.length > 0 && <p>{row.names.join(', ')}</p>}
+        {requestClosed(row) ? <p role="status">This request is {row.status}.</p> :
+          row.status === 'scheduled' && <p>Withdrawing removes this date from your upcoming family plans.</p>}
+      </Panel>
+      <FamilyReply request={row} readOnly/>
+      <Withdrawal key={row.id} request={row} closed={requestClosed(row)} standalone/>
+    </div>
+  }
   if (action && action !== 'family') return <>
     <div className="member-back"><Link href="/my-parish/requests">All requests</Link></div>
     {action === 'service' ? (serviceAllowed ? <ServiceRequest/> : <Notice>Service requests are unavailable for this role.</Notice>) :

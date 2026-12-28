@@ -1,0 +1,26 @@
+.staff-request {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(255px,30%); align-items:start;
+  gap:20px; overflow-wrap:anywhere; color:inherit;
+}
+.staff-request > *, .staff-request :is(form,.omj-field,.omj-field__control) { min-width:0; max-width:100%; }
+.staff-request form { display:grid; grid-template-columns:minmax(0,1fr); gap:17px; }
+.staff-request .omj-field { margin:0; }
+.staff-request .omj-field__control { scroll-margin-top:110px; min-height:44px; width:100%; }
+.staff-request .staff-type { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr)); gap:16px; }
+.staff-request .staff-audience {
+  padding:16px; background:var(--omj-color-semantic-surface-subtle);
+  border-radius:14px; border-left:3px solid var(--parish-gold);
+}
+.staff-audience > div, .staff-request h3, .staff-actions {
+  display:flex; flex-wrap:wrap; align-items:center; gap:9px;
+}
+.staff-audience svg, .staff-request h3 svg { width:22px; height:22px; color:var(--parish-link); }
+.staff-audience small, .staff-request p, .staff-request dt { color:var(--w-text); font-size:14px; line-height:1.55; }
+.staff-audience p { margin:8px 0; }
+.staff-audience .omj-button { margin:0 0 -8px -10px; }
+.staff-request .omj-button { min-height:44px; white-space:normal; }
+.staff-request aside a { display:inline-flex; min-height:44px; align-items:center; gap:6px; color:var(--parish-link); font-weight:600; }
+.staff-request h3 { font:400 24px/1.18 Georgia,serif; margin:0 0 16px; scroll-margin-top:105px; }
+.staff-request dt { margin-top:12px; }
+.staff-request dd { margin:4px 0 0; white-space:pre-wrap; }
+@media (max-width:920px) { .staff-request { grid-template-columns:100%; } }

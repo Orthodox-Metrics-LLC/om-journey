@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChmsIcon } from '../ChmsApp'
 import { useChms } from '../api'
+import { previouslyScheduled } from '../member/request-history'
 import { DEMO_DATE, type ChmsRow } from '../core'
 import { Button, DataTable, DownloadButton, Field, go, nameOf, PersonName, StatusBadge } from '../ui'
 import { dayText, matchesSearch } from '../modules/event-calendar'
@@ -99,7 +100,7 @@ export function RequestQueue({ active, office }:{active:boolean; office:boolean}
       {key:'type',label:'Type',render:row => human(row.type)},
       {key:'personId',label:'Applicant',sortValue:row => people.get(row.personId) || '',render:row => <PersonName id={row.personId}/>},
       {key:'requestedDate',label:'Preferred date',render:row => date(row.requestedDate)},
-      {key:'scheduleDate',label:'Confirmed date',render:row => row.scheduleDate ? date(row.scheduleDate) : 'Unconfirmed'},
+      {key:'scheduleDate',label:'Confirmed date',render:row => previouslyScheduled(row) ? 'Previously scheduled · ' + date(row.scheduleDate) : row.scheduleDate ? date(row.scheduleDate) : 'Unconfirmed'},
       {key:'status',label:'Status',render:row => <StatusBadge value={row.status}/>},
     ]}/> : <>
       {selected.slice(0,limit).map(row => {
@@ -111,7 +112,7 @@ export function RequestQueue({ active, office }:{active:boolean; office:boolean}
             {note && <b>{note}</b>}
           </span>
           <span className="worship-when"><strong>{date(row.scheduleDate || row.requestedDate)}</strong>
-            <small>{row.scheduleDate ? 'Confirmed' : 'Requested'}</small></span>
+            <small>{previouslyScheduled(row) ? 'Previous date' : row.scheduleDate ? 'Confirmed' : 'Requested'}</small></span>
           <span className="worship-state"><StatusBadge value={row.status}/><small>{row.id}</small></span>
           <ChmsIcon name="next"/>
         </button>

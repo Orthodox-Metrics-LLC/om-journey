@@ -8,10 +8,16 @@ function validDate(value: unknown): value is string {
   try { return businessDate(value, 'Request date') === value } catch { return false }
 }
 
+export function previouslyScheduled(request: ChmsRow) {
+  return !!request.scheduleDate && (request.status === 'cancelled' ||
+    request.status === 'completed' && request.scheduleDate > DEMO_DATE)
+}
+
 export function dateForService(request: ChmsRow) {
   if (validDate(request.scheduleDate)) {
     const date = dayText(request.scheduleDate, {dateStyle:'medium'})
     if (request.status === 'scheduled') return 'Scheduled for ' + date
+    if (previouslyScheduled(request)) return 'Previously scheduled · ' + date
     if (request.status === 'completed') return 'Service date · ' + date
   }
   return validDate(request.requestedDate) ? 'Requested for ' + dayText(request.requestedDate, {dateStyle:'medium'}) : ''

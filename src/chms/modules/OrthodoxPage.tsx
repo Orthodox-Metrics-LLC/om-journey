@@ -1,6 +1,6 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { useChms } from '../api'
-import { requestMember } from './member-scope'
+import { previouslyScheduled } from '../member/request-history'
 import ReferenceDesk from '../heritage/ReferenceDesk'
 import StaffReview from '../worship/StaffReview'
 import { Withdrawal } from '../worship/RequestDraft'
@@ -12,6 +12,7 @@ import type { ChmsRow } from '../core'
 import { ActionForm, Actions, Button, DataTable, DownloadButton, go, Grid, Link, nameOf, Notice, PageHeader, Panel, PersonName, StatusBadge } from '../ui'
 import { COUNCIL_POSITIONS, exportCouncil, REQUEST_TYPES } from './orthodox'
 
+const StaffRequest = lazy(() => import('../worship/StaffRequest'))
 const ChurchDates = lazy(() => import('../worship/ChurchDates'))
 
 const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, ch => ch.toUpperCase())
@@ -75,12 +76,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
   }, [selectedId, view, queue])
   const people = state.collections.people
   const family = people.filter(person => person.id === context.personId || person.householdId === context.householdId && person.projection === 'family')
-  const homes = new Map(state.collections.households.map(home => [home.id, home]))
-  const applicants = (queue ? people : family).filter(person => !['deceased', 'transferred'].includes(person.status))
-  const applicantLabel = (person:ChmsRow) => {
-    const label = nameOf(person) + ' (' + person.id + ')'
-    return queue && !requestMember(person, homes.get(person.householdId)) ? label + ' · Unavailable for memorials' : label
-  }
+  const applicants = family.filter(person => !['deceased', 'transferred'].includes(person.status))
   const requests = state.collections.worshipRequests
   const references = state.collections.sacramentalReferences
   const profileId = path.match(/^\/orthodox\/references\/([^/]+)\/?$/)?.[1]
@@ -127,14 +123,14 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
     </select>
     {error && <Notice tone="danger">{error}</Notice>}
 
-    {view === 'submit' && <Grid>
+    {view === 'submit' && queue && <StaffRequest key={context.actorId}/>}
+    {view === 'submit' && !queue && <Grid>
       <Panel title="Submit an Orthodox administrative request">
         <p className="chms-intro">Choose the applicant and request type, then provide the date and administrative details for review.</p>
-        {queue && <p className="chms-inline-note"><Link href="/remembrance">Prepare a memorial from a parish profile</Link> to check dates and grave locations.</p>}
         {!applicants.length && <Notice tone="warning">No eligible applicants are available in your permitted scope. Ask parish staff to check the applicant profile before submitting a request.</Notice>}
         <ActionForm action="orthodox.submitRequest" fields={[
           { key: 'type', label: 'Request type', required: true, options: [choose, ...choices(REQUEST_TYPES)] },
-          { key: 'personId', label: queue ? 'Parish applicant' : 'Your own household applicant', required: true, options: [choose, ...applicants.map(person => ({ value: person.id, label: applicantLabel(person) }))], defaultValue: applicants.some(person => person.id === context.personId) ? context.personId : '' },
+          { key: 'personId', label: 'Your own household applicant', required: true, options: [choose, ...applicants.map(person => ({ value: person.id, label: nameOf(person) + ' (' + person.id + ')' }))], defaultValue: applicants.some(person => person.id === context.personId) ? context.personId : '' },
           { key: 'requestedDate', label: 'Requested date', required: true, type: 'date', defaultValue: DEMO_DATE, help: 'A preference for review, not a confirmed appointment.' },
           { key: 'names', label: 'Memorial or preparation names', kind: 'textarea', help: 'Required for memorial requests. Separate names with commas, semicolons or new lines; at most 50.' },
           { key: 'notes', label: 'Applicant administrative notes', kind: 'textarea', help: 'Visible to your household and authorized queue staff.' },
@@ -168,7 +164,7 @@ export default function OrthodoxPage({ path = '' }: { path?: string }) {
             </div>
             <div className="worship-dates" aria-label="Request dates">
               <div><small>Requested date</small><strong>{dateLabel(selected.requestedDate)}</strong></div>
-              <div className={selected.scheduleDate ? 'worship-confirmed' : ''}><small>Confirmed date</small><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong></div>
+              <div className={selected.scheduleDate && !previouslyScheduled(selected) ? 'worship-confirmed' : ''}><small>{previouslyScheduled(selected) ? 'Previously scheduled' : 'Confirmed date'}</small><strong>{selected.scheduleDate ? dateLabel(selected.scheduleDate) : 'Not confirmed'}</strong></div>
             </div>
             <dl className="chms-definitions">
               <dt>Names</dt><dd>{(selected.names ?? []).join('; ') || 'None supplied'}</dd>

@@ -1,5 +1,6 @@
 import { useId, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { useChms } from '../api'
+import { previouslyScheduled } from '../member/request-history'
 import { ChmsIcon } from '../ChmsApp'
 import { DEMO_DATE, type ChmsRow } from '../core'
 import { Button, Field, Link, Notice, Panel, PersonName, StatusBadge } from '../ui'
@@ -16,7 +17,7 @@ import './review.css'
 
 const format = (date:string) => date && Number.isFinite(Date.parse(date + 'T12:00:00Z'))
   ? dayText(date,{month:'short',day:'numeric',year:'numeric'}) : '—'
-const blank = { notes:'', question:'', scheduleDate:'' }
+const blank = { notes:'', question:'', scheduleDate:'', earlyCloseDate:'' }
 
 function DecisionEditor({ request, choices, compose, onSaved }:{
   request:ChmsRow; choices:Decision[]; compose:Ref<() => void>; onSaved:() => void
@@ -30,7 +31,9 @@ function DecisionEditor({ request, choices, compose, onSaved }:{
   const asking = decision === 'request_information'
   const privateReview = priest && decision !== 'triage' && !asking
   const date = decision === 'approve' || decision === 'schedule'
-  const submitLabel = !priest ? 'Save administrative triage' : asking ? 'Post question in My Parish' : 'Save priest decision'
+  const early = decision === 'complete' && request.scheduleDate > DEMO_DATE
+  const acknowledged = values.earlyCloseDate === request.scheduleDate
+  const submitLabel = early ? 'Close request early' : !priest ? 'Save administrative triage' : asking ? 'Post question in My Parish' : 'Save priest decision'
   const reset = (next: Decision) => {
     // A priest-only reason must never follow a switch into an office note
     // or a question shared with the family.
@@ -51,7 +54,7 @@ function DecisionEditor({ request, choices, compose, onSaved }:{
   if (!choices.length && !dirty) return null
   const submit = async () => {
     const saved = await save({decision,notes:values.notes,...(asking ? {question:values.question} : {}),
-      ...(date ? {scheduleDate:values.scheduleDate} : {})})
+      ...(date ? {scheduleDate:values.scheduleDate} : early ? {earlyCloseDate:values.earlyCloseDate} : {})})
     if (saved) onSaved()
   }
   return <Panel title={priest ? 'Priest review' : 'Administrative triage'}>
@@ -74,10 +77,19 @@ function DecisionEditor({ request, choices, compose, onSaved }:{
       {date && <Field label={decision === 'schedule' ? 'Confirmed date — required' : 'Confirmed date — optional; leave empty for approval only'}
         type="date" required={decision === 'schedule'} min={DEMO_DATE} disabled={busy} readOnly={stale}
         value={values.scheduleDate} onChange={event => edit({...values,scheduleDate:event.target.value})}/>}
+      {early && <div className="wr-early">
+        <strong>Scheduled for {format(request.scheduleDate)}</strong>
+        <p>Closing early removes this request from upcoming family plans{request.type === 'memorial' ? ' and any planned grave visit' : ''}. It won’t change an appointment outside Journey.</p>
+        <label>
+          <input type="checkbox" required checked={acknowledged} disabled={busy || stale}
+            onChange={event => edit({...values,earlyCloseDate:event.target.checked ? request.scheduleDate : ''})}/>
+          <span>I want to close this demo request before {format(request.scheduleDate)}.</span>
+        </label>
+      </div>}
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="chms-form-actions">
         {stale ? <Button tone="secondary" onClick={seeChanges}>Review changes</Button> :
-          <Button type="submit" busy={busy}>{submitLabel}</Button>}
+          <Button type="submit" busy={busy} disabled={early && !acknowledged}>{submitLabel}</Button>}
       </div>
     </form>
   </Panel>
@@ -138,7 +150,7 @@ export default function StaffReview({request, close, children}:{
           </div>
           <div className="worship-dates" aria-label="Request dates">
             <div><small>Requested date</small><strong>{format(request.requestedDate)}</strong></div>
-            <div className={request.scheduleDate ? 'worship-confirmed' : ''}><small>Confirmed date</small><strong>{request.scheduleDate ? format(request.scheduleDate) : 'Not confirmed'}</strong></div>
+            <div className={request.scheduleDate && !previouslyScheduled(request) ? 'worship-confirmed' : ''}><small>{previouslyScheduled(request) ? 'Previously scheduled' : 'Confirmed date'}</small><strong>{request.scheduleDate ? format(request.scheduleDate) : 'Not confirmed'}</strong></div>
           </div>
           <div className="wr-next" ref={step} tabIndex={-1} role="group" aria-describedby={reasonId}
             aria-label={request.scheduleDate ? plan.title+' · '+format(request.scheduleDate) : plan.title}>

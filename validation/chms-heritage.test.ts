@@ -11,10 +11,11 @@ import { graveLabel, observances } from '../src/chms/heritage/remembrance'
 import { distinctSources, memorialSubject, scheduledVisits } from '../src/chms/heritage/scheduled-visits'
 import { peopleModule } from '../src/chms/modules/people'
 import { orthodoxModule } from '../src/chms/modules/orthodox'
+import { portalRequestPayload } from '../src/chms/modules/portal'
 
 const modules = [peopleModule, orthodoxModule]
 const fixture = () => createState(modules)
-const sample = { type: 'memorial', personId: 'p009', departedPersonId: 'p129', requestedDate: '2026-11-08', names: ['Irene'] }
+const sample = { type: 'memorial', personId: 'p009', expectedHouseholdId:'h009', departedPersonId: 'p129', requestedDate: '2026-11-08', names: ['Irene'] }
 let sequence = 0
 const submit = (state: ChmsState, payload: object, role: ChmsRole = 'secretary', id = 'memorial-' + ++sequence) =>
   applyCommand(state, modules, demoContext(role), 'orthodox.submitRequest', payload, id)
@@ -122,7 +123,7 @@ test('A staff memorial reaches clergy review, is idempotent and projects no dece
 
 test('Linked memorials reject minor applicants, unrelated people, living subjects and request substitution', () => {
   const state = fixture()
-  for (const changes of [{ personId: 'p249' }, { personId: 'p010' }, { departedPersonId: 'p249' }, { type: 'certificate' }]) {
+  for (const changes of [{ personId: 'p249' }, { personId: 'p010', expectedHouseholdId:'h010' }, { departedPersonId: 'p249' }, { type: 'certificate' }]) {
     assert.throws(() => submit(state, { ...sample, ...changes }), rejected(400))
   }
   assert.throws(() => submit(state, sample, 'parishioner'), rejected(403))
@@ -169,7 +170,7 @@ test('a move cannot share an earlier household’s request, notification or sacr
     personId: 'p010', type: 'baptism', recordSystem: 'OM Records', externalId: 'FICTIONAL-TEN',
     authorizationReason: 'Fictional parish reference', visibleToFamily: true,
   }, 'before-move')
-  const { state, result } = submit(linked.state, {type:'memorial', personId:'p010', requestedDate:'2026-11-19', names:['Private family name']})
+  const { state, result } = submit(linked.state, {type:'memorial', personId:'p010', expectedHouseholdId:'h010', requestedDate:'2026-11-19', names:['Private family name']})
   const row = state.collections.worshipRequests.find(r => r.id === result.record!.id)!
   state.collections.people.find(p => p.id === 'p010')!.householdId = member.householdId
   const view = projectState(state, modules, member).collections
@@ -353,4 +354,17 @@ test('a contradictory or ambiguous drawing holds the walking stop, missing geome
   Object.assign(cross.items[5],{x:center.x+1,y:center.y})
   assert.equal(check([cross]).grave,null)
   assert.equal(check([cross]).placementReview,true)
+})
+
+test('a staff My Parish draft cannot follow a member to a new household', () => {
+  const state = fixture(), office = demoContext('secretary')
+  const payload = portalRequestPayload(state, office, {
+    personId:'p243',type:'house_blessing',requestedDate:'2026-11-20',notes:'Original family only',
+  })
+  assert.equal(payload.expectedHouseholdId,'h003')
+  const moved = applyCommand(state,modules,demoContext('administrator'),'people.savePerson',
+    {id:'p243',householdId:'h009'},'transfer-family-member').state
+  assert.throws(() => submit(moved,payload),rejected(409))
+  const family = projectState(moved,modules,demoContext('parishioner'))
+  assert.doesNotMatch(JSON.stringify(family),/Original family only/)
 })

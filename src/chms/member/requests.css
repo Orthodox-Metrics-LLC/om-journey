@@ -60,3 +60,12 @@
   border-top: 1px solid var(--member-line); font-size: 14px; cursor: pointer;
 }
 .mr-records-topic input { flex: none; width: 18px; height: 18px; accent-color: var(--parish-link); }
+
+.member-request-links { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; }
+.member-request-links a { display:inline-flex; align-items:center; min-height:44px; }
+.member-withdraw { max-width:720px; margin-inline:auto; }
+.member-withdraw h2 { scroll-margin-block:105px 22px; }
+.member-withdraw .wr-change { color:inherit; }
+.member-withdraw .worship-withdraw { margin:0; }
+.member-area .member-submitted-note { padding:12px; border-radius:10px; background:var(--member-subtle); white-space:pre-wrap; }
+.member-submitted-note strong { display:block; margin-bottom:5px; }

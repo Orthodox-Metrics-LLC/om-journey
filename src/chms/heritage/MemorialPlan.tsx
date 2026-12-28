@@ -97,7 +97,7 @@ export function MemorialPlan({ entry, draft, onChange }: {
     setError('')
     try {
       await command('orthodox.submitRequest', {
-        type: 'memorial', personId: applicant, departedPersonId: person.id, requestedDate: date, names: [name.trim()],
+        type: 'memorial', personId: applicant, expectedHouseholdId:applicantName.householdId, departedPersonId: person.id, requestedDate: date, names: [name.trim()],
       })
       setShowForm(false)
       onChange()

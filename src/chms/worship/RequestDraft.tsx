@@ -7,7 +7,7 @@ import { dayText } from '../modules/event-calendar'
 import { Button, Field, Notice, Panel } from '../ui'
 
 type RequestAction = 'orthodox.reviewRequest' | 'orthodox.cancelRequest'
-type Notes = { notes:string; question?:string; scheduleDate?:string }
+type Notes = { notes:string; question?:string; scheduleDate?:string; earlyCloseDate?:string }
 
 export function focusTarget(node?: HTMLElement | null) {
   if (!node) return
@@ -50,7 +50,7 @@ export function useRequestDraft<T extends Notes>(
   const count = request.history?.length ?? 0
   const values = draft?.values ?? initial
   const expected = draft?.expected ?? count
-  const dirty = !!(values.notes || values.question || values.scheduleDate)
+  const dirty = !!(values.notes || values.question || values.scheduleDate || values.earlyCloseDate)
   const changed = expected !== count
   const allowed = stillAllowed(values)
   const stale = !!draft && (changed || !!conflict || !allowed)
@@ -107,14 +107,14 @@ export function useRequestDraft<T extends Notes>(
   }
   const resume = () => {
     if (!changed || !allowed) return
-    write({values,expected:count})
+    write({values:values.earlyCloseDate ? {...values,earlyCloseDate:''} : values,expected:count})
     check('')
     fail('')
     requestAnimationFrame(() => focusTarget(editor.current?.querySelector('textarea')))
   }
   const discard = () => {
     if (dirty && !window.confirm('Discard this unsaved draft?')) return
-    const detail = editor.current?.closest('.worship-detail')
+    const detail = editor.current?.closest('.worship-detail,.member-withdraw')
     clear()
     requestAnimationFrame(() => focusTarget(editor.current?.querySelector('select, textarea') ?? detail?.querySelector('h2')))
   }
@@ -133,7 +133,7 @@ export function useRequestDraft<T extends Notes>(
           <p>{latest.notes}</p>
         </div>}
         {request.correspondence?.length > 0 && (count - expected > 1 || ['request_information','family_reply'].includes(latest?.decision)) && <button className="wr-back" type="button" onClick={() =>
-          focusTarget(editor.current?.closest('.worship-detail')?.querySelector('.family-reply li:last-child'))}>
+          focusTarget(editor.current?.closest('.worship-detail,.member-withdraw')?.querySelector('.family-reply li:last-child'))}>
           Read the latest message
         </button>}
         <p>{allowed ? 'Compare the update with your draft. You can edit before saving.' :
@@ -145,20 +145,18 @@ export function useRequestDraft<T extends Notes>(
   return {values,edit,editor,busy,dirty,save,stale,warning,error,seeChanges}
 }
 
-export function Withdrawal({request,closed}:{request:ChmsRow; closed:boolean}) {
+export function Withdrawal({request,closed,standalone=false}:{request:ChmsRow; closed:boolean; standalone?:boolean}) {
   const {values,edit,editor,busy,dirty,save,stale,warning,error,seeChanges} = useRequestDraft(
     request,'orthodox.cancelRequest',{notes:''},() => !closed,
   )
   const disclosure = useRef<HTMLDetailsElement>(null)
   useEffect(() => { if (stale && disclosure.current) disclosure.current.open = true },[stale])
   if (closed && !dirty) return null
-  return <details className="worship-withdraw" ref={disclosure}>
-    <summary>Withdraw request</summary>
-    <Panel title="Withdrawal">
+  const form = <Panel title={standalone ? 'Withdraw request' : 'Withdrawal'}>
       <p className="chms-inline-note">Cancellation closes this request and retains its history. It does not change an external appointment.</p>
       <form ref={editor} className="chms-form wr-editor" onSubmit={async event => {
         event.preventDefault()
-        const detail = editor.current?.closest('.worship-detail')
+        const detail = editor.current?.closest('.worship-detail,.member-withdraw')
         if (await save(values)) requestAnimationFrame(() => focusTarget(detail?.querySelector('h2')))
       }}>
         {warning}
@@ -171,5 +169,8 @@ export function Withdrawal({request,closed}:{request:ChmsRow; closed:boolean}) {
         </div>
       </form>
     </Panel>
+  return standalone ? <section className="worship-withdraw">{form}</section> : <details className="worship-withdraw" ref={disclosure}>
+    <summary>Withdraw request</summary>
+    {form}
   </details>
 }

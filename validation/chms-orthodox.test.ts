@@ -92,7 +92,11 @@ test('priest processes memorial approval, confirmed schedule and completion, ret
   assert.equal(state.collections.worshipRequests[0].status, 'approved'); assert.equal(state.collections.worshipRequests[0].approvedBy, 'demo-chms:priest')
   state = review(state, 'schedule', 'priest', { scheduleDate: '2026-11-08' }).state
   assert.equal(state.collections.worshipRequests[0].scheduleDate, '2026-11-08')
-  state = review(state, 'complete').state
+  rejects(() => review(state, 'complete'), 409)
+  rejects(() => review(state, 'complete', 'priest', {earlyCloseDate:'2026-11-22'}), 409)
+  assert.equal(state.collections.worshipRequests[0].status, 'scheduled')
+  state = review(state, 'complete', 'priest', {earlyCloseDate:'2026-11-08'}).state
+  assert.match(state.collections.worshipRequests[0].notifications.at(-1).message,/closed this request before 2026-11-08/)
   assert.equal(state.collections.worshipRequests[0].status, 'completed'); assert.equal(state.collections.worshipRequests[0].history.length, 5)
   assert.ok(state.collections.worshipRequests[0].notifications.filter((notice: any) => notice.recipient === 'family').length >= 4)
   rejects(() => review(state, 'approve'), 409)
@@ -314,4 +318,19 @@ test('a new household authorization rejects inactive, contradictory or transferr
     rejects(() => command(state,'orthodox.linkReference',payload,'priest'),409)
     assert.equal(state.collections.sacramentalReferences.some(row => row.externalId === link.externalId),false)
   }
+})
+
+test('staff household review cannot silently follow an applicant to a different family', () => {
+  const state = fixture()
+  const payload = {...submit, expectedHouseholdId:'h009'}
+  rejects(() => command(state,'orthodox.submitRequest',submit,'secretary'),409)
+  const source = command(state,'orthodox.submitRequest',payload,'secretary')
+  assert.equal(source.result.record?.householdId,'h009')
+  rejects(() => command(state,'orthodox.submitRequest',payload,'parishioner'),403)
+  const person = state.collections.people.find(row => row.id === 'p009')!
+  person.householdId = 'h010'
+  rejects(() => command(state,'orthodox.submitRequest',payload,'secretary'),409)
+  person.householdId = 'h009'
+  state.collections.households.find(row => row.id === 'h009')!.memberIds = ['p129']
+  rejects(() => command(state,'orthodox.submitRequest',{...payload,type:'certificate'},'administrator'),409)
 })

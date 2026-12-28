@@ -24,7 +24,7 @@ const burial = {
   personId:'p043',type:'burial',recordSystem:'OM Records',externalId:'FICTIONAL-OMR-FUNERAL-24',
   authorizationReason:'Private approval reason',visibleToFamily:false,
 }
-const memorial = {type:'memorial',personId:'p163',departedPersonId:'p043',requestedDate:day,names,notes:'Separate office note'}
+const memorial = {type:'memorial',personId:'p163',expectedHouseholdId:'h043',departedPersonId:'p043',requestedDate:day,names,notes:'Separate office note'}
 function scheduled(state:ChmsState,date=day) {
   const submitted = applyCommand(state,modules,priest,'orthodox.submitRequest',
     {...memorial,requestedDate:date},'submit-'+date)

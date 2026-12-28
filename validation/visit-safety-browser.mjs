@@ -45,7 +45,7 @@ try {
   }
   const day = '2026-11-08'
   const schedule = async (personId,departedPersonId,names) => {
-    const request = await command('orthodox.submitRequest',{personId,departedPersonId,type:'memorial',requestedDate:day,names})
+    const request = await command('orthodox.submitRequest',{personId,departedPersonId,expectedHouseholdId:personId === 'p163' ? 'h043' : 'h009',type:'memorial',requestedDate:day,names})
     return command('orthodox.reviewRequest',{
       id:request.id,decision:'approve',notes:'Private schedule reason',scheduleDate:day,expectedHistoryLength:request.history.length,
     })

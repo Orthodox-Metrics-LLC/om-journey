@@ -65,7 +65,7 @@ function ReplyEditor({ id, questionId, onSaved }: { id: string; questionId: stri
   </form>
 }
 
-export default function FamilyReply({ request }: { request: ChmsRow }) {
+export default function FamilyReply({ request, readOnly=false }: { request: ChmsRow; readOnly?:boolean }) {
   const { context, state } = useChms()
   const [answered, setAnswered] = useState('')
   const receipt = useRef<HTMLParagraphElement>(null)
@@ -88,7 +88,7 @@ export default function FamilyReply({ request }: { request: ChmsRow }) {
         <p>{entry.message}</p>
       </li>)}
     </ol>
-    {canReply && !saved && <ReplyEditor key={JSON.stringify([context.actorId, request.id, last.id])}
+    {!readOnly && canReply && !saved && <ReplyEditor key={JSON.stringify([context.actorId, request.id, last.id])}
       id={request.id} questionId={last.id} onSaved={() => setAnswered(last.id)}/>}
     {saved && <p className="family-reply-receipt" role="status" tabIndex={-1} ref={receipt}>Reply saved with your request for parish review.</p>}
   </section>
