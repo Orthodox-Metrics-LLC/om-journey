@@ -6,6 +6,7 @@ on:
       - 'validation/001-parish-smoke.sql'
       - 'validation/journey-mariadb.test.cjs'
       - 'validation/run-journey-db.sh'
+      - 'validation/journey-dev-store.test.cjs'
       - '.github/workflows/journey-parish-db.yml'
 permissions:
   contents: read

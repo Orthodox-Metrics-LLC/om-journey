@@ -5,8 +5,17 @@ set -euo pipefail
 npm install --prefix "$RUNNER_TEMP/journey-driver" --ignore-scripts --no-fund --no-audit mysql2@3.15.3
 socketdir="$(mktemp -d)"
 chmod 711 "$socketdir"
-id=$(docker run --detach --rm --hostname om-devdb --network none --volume "$socketdir:/run/mysqld" --tmpfs /var/lib/mysql --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8.6)
-trap 'docker stop "$id" >/dev/null || true' EXIT
+# Short-lived test certificate for a database reachable only through its fixture socket.
+tlsdir=$(mktemp -d)
+trap 'rm -rf "$tlsdir"' EXIT
+openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj '/CN=om-devdb.om.internal' \
+  -addext 'subjectAltName=DNS:om-devdb.om.internal' -keyout "$tlsdir/key.pem" -out "$tlsdir/ca.pem" 2>/dev/null
+chmod 711 "$tlsdir"
+chmod 444 "$tlsdir/"*.pem
+id=$(docker run --detach --rm --hostname om-devdb --network none --volume "$socketdir:/run/mysqld" --tmpfs /var/lib/mysql --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 \
+  --volume "$tlsdir:/run/test-tls:ro" mariadb:11.8.6 --ssl-cert=/run/test-tls/ca.pem \
+  --ssl-key=/run/test-tls/key.pem --ssl-ca=/run/test-tls/ca.pem)
+trap 'docker stop "$id" >/dev/null || true; rm -rf "$tlsdir"' EXIT
 for attempt in $(seq 1 60); do
   docker exec "$id" healthcheck.sh --connect --innodb_initialized && break
   sleep 2
@@ -30,6 +39,8 @@ test "$(db -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCH
 export NODE_PATH="$RUNNER_TEMP/journey-driver/node_modules"
 export JOURNEY_TEST_SOCKET="$socketdir/mysqld.sock"
 node --test validation/journey-mariadb.test.cjs
+export JOURNEY_TEST_CA="$tlsdir/ca.pem"
+node --test validation/journey-dev-store.test.cjs
 if [[ $# -gt 0 ]]; then
   node "$1"
 fi
