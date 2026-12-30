@@ -1,0 +1,41 @@
+name: Journey parish schema
+on:
+  pull_request:
+    paths:
+      - 'server/mariadb/**'
+      - 'validation/001-parish-smoke.sql'
+      - '.github/workflows/journey-parish-db.yml'
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the development migration on an isolated MariaDB instance
+        run: |
+          set -euo pipefail
+          id=$(docker run --detach --rm --hostname om-devdb --network none --tmpfs /var/lib/mysql --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8.6)
+          trap 'docker stop "$id" >/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            docker exec "$id" healthcheck.sh --connect --innodb_initialized && break
+            sleep 2
+          done
+          db() { docker exec -i "$id" mariadb --protocol=socket --batch "$@"; }
+          db <<'SQL'
+          CREATE DATABASE om_church_46_dev;
+          CREATE DATABASE om_church_296_dev;
+          USE om_church_46_dev;
+          CREATE TABLE baptism_records (id INT PRIMARY KEY);
+          CREATE TABLE marriage_records (id INT PRIMARY KEY);
+          CREATE TABLE funeral_records (id INT PRIMARY KEY);
+          SQL
+          if db om_church_296_dev < server/mariadb/001-parish.sql; then exit 1; fi
+          db om_church_46_dev < server/mariadb/001-parish.sql
+          db om_church_46_dev < validation/001-parish-smoke.sql
+          if db om_church_46_dev < server/mariadb/001-parish.sql; then exit 1; fi
+          test "$(db -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='om_church_296_dev'")" = 0
+          test "$(db -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='om_church_46_dev'")" = 13
