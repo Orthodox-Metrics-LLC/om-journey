@@ -15,7 +15,7 @@ test('only a dedicated connection with encrypted transport and parish table gran
   const [fixture] = await root.query("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='journey_disposable_fixture'");
   assert.equal(fixture.length,1);
   const user = 'test_journey_operator';
-  const password = randomUUID();
+  const password = process.env.JOURNEY_TEST_DB_KEY || randomUUID();
   const settings = {user,password,host:'om-devdb.om.internal',ca:fs.readFileSync(process.env.JOURNEY_TEST_CA,'utf8')};
   assert.throws(()=>options({...settings,user:'root'}),/invalid_configuration/);
   assert.throws(()=>options({...settings,host:'omdb'}),/invalid_configuration/);
@@ -50,4 +50,6 @@ test('only a dedicated connection with encrypted transport and parish table gran
   await save('vendors.create',{name:'Fixture Supplier'});
   await root.query("GRANT SELECT ON om_church_46_dev.baptism_records TO 'test_journey_operator'@'localhost'");
   await assert.rejects(verifyStore(pool),/account_too_broad/);
+  await root.query("REVOKE SELECT ON om_church_46_dev.baptism_records FROM 'test_journey_operator'@'localhost'");
+  await verifyStore(pool);
 });

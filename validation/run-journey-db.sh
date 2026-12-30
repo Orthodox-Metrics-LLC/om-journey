@@ -40,6 +40,9 @@ export NODE_PATH="$RUNNER_TEMP/journey-driver/node_modules"
 export JOURNEY_TEST_SOCKET="$socketdir/mysqld.sock"
 node --test validation/journey-mariadb.test.cjs
 export JOURNEY_TEST_CA="$tlsdir/ca.pem"
+# A random, disposable account for the limited-grant and browser fixtures.
+JOURNEY_TEST_DB_KEY="$(node -p 'crypto.randomUUID()')"
+export JOURNEY_TEST_DB_KEY
 node --test validation/journey-dev-store.test.cjs
 if [[ $# -gt 0 ]]; then
   node "$1"

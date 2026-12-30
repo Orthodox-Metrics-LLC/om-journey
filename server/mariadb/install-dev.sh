@@ -6,7 +6,8 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 unset CDPATH MYSQL_PWD MARIADB_PWD MYSQL_HOST MYSQL_TCP_PORT MYSQL_UNIX_PORT
 
 fail() { printf 'Journey installer stopped. %s\n' "$*" >&2; exit 1; }
-mode=${1---check}
+mode=--check
+if (( $# )); then mode=$1; fi
 [[ $# -le 1 && ( $mode == --check || $mode == --apply ) ]] ||
   fail 'Usage: install-dev.sh [--check|--apply]'
 [[ $EUID == 0 ]] || fail 'Run locally as root on om-devdb.'
@@ -76,10 +77,11 @@ inspect() {
 backup() {
   local base=/var/backups/om-journey-dev folder table
   [[ ! -L /var/backups && ! -L $base ]] || fail 'Backup directories cannot be symbolic links.'
+  mkdir -p -- /var/backups
+  [[ $(stat -c '%u:%a' /var/backups) =~ ^0:7[0145][0145]$ ]] ||
+    fail 'Expected a root-owned /var/backups without group or other write access.'
   mkdir -p -- "$base"
-  [[ $(stat -c '%u:%a' "$base") == 0:700 && $(stat -c '%u' /var/backups) == 0 &&
-     -z $(find /var/backups -maxdepth 0 -perm /022 -print) ]] ||
-    fail 'Expected a root-only backup directory under a secure /var/backups.'
+  [[ $(stat -c '%u:%a' "$base") == 0:700 ]] || fail 'Expected a root-only backup directory.'
   folder=$(mktemp -d "$base/$db-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
   (
     cd -- "$folder"
@@ -93,6 +95,8 @@ backup() {
     done
     mv -- "$db.sql.part" "$db.sql"
     sha256sum "$db.sql" > SHA256SUMS
+    chmod 0600 "$db.sql" SHA256SUMS
+    sync -f .
     sha256sum --check --status SHA256SUMS || fail 'Backup checksum verification failed.'
   )
   printf 'Verified restricted backup in %s\n' "$folder"
