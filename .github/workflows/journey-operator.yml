@@ -1,0 +1,30 @@
+name: Journey operator
+on:
+  pull_request:
+    paths:
+      - 'src/components/ombrain/**'
+      - 'src/App.tsx'
+      - 'src/chms/api.tsx'
+      - 'server/product-planner*'
+      - 'server/chms-api.ts'
+      - 'validation/ombrain-*'
+      - '.github/workflows/journey-operator.yml'
+permissions:
+  contents: read
+jobs:
+  operator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm exec --yes --package=pnpm@10.34.3 -- pnpm install --frozen-lockfile --ignore-scripts
+      - run: npm run typecheck
+      - run: node --test test/product-planner.test.cjs && node --import tsx --test validation/ombrain-operator.test.ts
+      - run: npm run build
+      - run: node_modules/.bin/playwright install chromium
+      - run: node validation/ombrain-browser.mjs
