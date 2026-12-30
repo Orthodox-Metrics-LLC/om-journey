@@ -1,0 +1,38 @@
+name: Journey parish schema
+on:
+  pull_request:
+    paths:
+      - 'server/mariadb/**'
+      - 'validation/001-parish-smoke.sql'
+      - 'validation/journey-mariadb.test.cjs'
+      - 'validation/run-journey-db.sh'
+      - 'validation/journey-dev-store.test.cjs'
+      - 'validation/install-dev-test.sh'
+      - 'validation/journey-dev-tcp.*'
+      - 'validation/journey-access.test.cjs'
+      - '.github/workflows/journey-parish-db.yml'
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the development migration on an isolated MariaDB instance
+        run: bash validation/run-journey-db.sh
+      - name: Verify installation, backup restore and repeat execution
+        run: bash validation/install-dev-test.sh
+  tcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check revocation and separation of application and human access
+        run: node --test validation/journey-access.test.cjs
+      - name: Verify app-to-database TLS, provisioning and native commands on an isolated network
+        run: bash validation/journey-dev-tcp.sh

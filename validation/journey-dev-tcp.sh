@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Disposable CI fixture. Both services use an internal Docker network with
+# dynamically allocated addresses. Only the package install runs on the runner.
+set +x
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+work=$(mktemp -d "${RUNNER_TEMP:?Set RUNNER_TEMP to a temporary directory}/journey-tcp.XXXXXXXX")
+network='' db='' app=''
+cleanup() {
+  if [[ -n $app ]]; then docker rm -fv "$app" >/dev/null || true; fi
+  if [[ -n $db ]]; then docker rm -fv "$db" >/dev/null || true; fi
+  if [[ -n $network ]]; then docker network rm "$network" >/dev/null || true; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+npm install --prefix "$work" --ignore-scripts --no-fund --no-audit --no-package-lock mariadb@3.5.2
+network=$(docker network create --internal "${work##*/}")
+shared=(--detach --rm --network "$network" --log-driver none --workdir /review
+  --mount "type=bind,source=$root/server/mariadb,target=/review/server/mariadb,readonly")
+db=$(docker run "${shared[@]}" --hostname om-devdb --network-alias om-devdb \
+  --network-alias om-devdb.om.internal --tmpfs /var/lib/mysql \
+  --tmpfs /var/lib/om-journey-dev:mode=0700 --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 \
+  --env MARIADB_ROOT_HOST=localhost mariadb:11.8.6 --skip-name-resolve)
+app=$(docker run "${shared[@]}" --hostname om-devapps --user root \
+  --mount "type=bind,source=$work/node_modules,target=/review/node_modules,readonly" \
+  --mount "type=bind,source=$root/validation/journey-dev-tcp.cjs,target=/review/validation/journey-dev-tcp.cjs,readonly" \
+  --tmpfs /run/om-journey:mode=0700 --env JOURNEY_DB_CREDENTIAL=/run/om-journey/parish-db.json \
+  node:24 sleep infinity)
+ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$app")
+[[ $ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { echo 'Expected a single Docker IPv4 address.' >&2; exit 1; }
+
+for ((attempt=0; attempt<60; attempt++)); do
+  if docker exec "$db" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then break; fi
+  sleep 2
+done
+(( attempt < 60 )) || { echo 'Disposable MariaDB failed to start.' >&2; exit 1; }
+
+docker exec -i --user root "$db" bash -s -- "$ip" <<'DATABASE'
+set -euo pipefail
+ip=$1
+file=/var/lib/om-journey-dev/parish-db.json
+sql() { mariadb --no-defaults --protocol=socket --user=root --batch --skip-column-names "$@"; }
+sql <<'SQL'
+CREATE DATABASE om_church_46_dev;
+USE om_church_46_dev;
+CREATE TABLE baptism_records (id INT PRIMARY KEY) ENGINE=InnoDB;
+CREATE TABLE marriage_records (id INT PRIMARY KEY) ENGINE=InnoDB;
+CREATE TABLE funeral_records (id INT PRIMARY KEY) ENGINE=InnoDB;
+SQL
+sql om_church_46_dev < server/mariadb/001-parish.sql
+
+# Keep provisioning output and the credential fingerprint inside this container.
+provision() { bash server/mariadb/provision-dev.sh "$1" "$ip" </dev/null >/dev/null 2>&1; }
+verify_account() {
+  [[ $(sql -e "SELECT COUNT(*)=1 AND SUM(Host='$ip' AND ssl_type='ANY')=1
+               FROM mysql.user WHERE User='om_journey_46_dev'") == 1 ]]
+  [[ -f $file && ! -L $file && -s $file && $(stat -c '%u:%a' "$file") == 0:600 ]]
+}
+snapshot() {
+  stat -c '%i:%y:%z' "$file"
+  sha256sum "$file"
+  sql -e "SHOW GRANTS FOR 'om_journey_46_dev'@'$ip'" | sha256sum
+}
+echo 'Checking unprovisioned store.'
+provision --check
+[[ ! -e $file && $(sql -e "SELECT COUNT(*) FROM mysql.user WHERE User='om_journey_46_dev'") == 0 ]]
+echo 'Provisioning a single TLS-required account for the application container.'
+provision --create
+verify_account
+before=$(snapshot)
+provision --check
+verify_account
+[[ $(snapshot) == "$before" ]]
+if provision --create; then echo 'Unexpected success on repeated creation.' >&2; exit 1; fi
+verify_account
+[[ $(snapshot) == "$before" ]]
+echo 'PASS provisioning, read-only checks and repeat refusal.'
+DATABASE
+
+# Direct pipe between containers. No host file, secret in argv or log output.
+docker exec --user root "$db" cat /var/lib/om-journey-dev/parish-db.json |
+  docker exec -i --user root "$app" bash -ec '
+    umask 077
+    cat > "$JOURNEY_DB_CREDENTIAL"
+    test -s "$JOURNEY_DB_CREDENTIAL"
+  '
+for script in server/mariadb/dev-store.cjs validation/journey-dev-tcp.cjs; do
+  if ! docker exec --user root "$app" node "$script"; then
+    echo "Failed $script inside the disposable application container." >&2
+    exit 1
+  fi
+  echo "PASS $script on the internal Docker network."
+done
