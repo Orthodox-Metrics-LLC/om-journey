@@ -93,4 +93,36 @@ test('standalone parish commands, disposable MariaDB only', async t => {
     assert.equal(await count('journey_command_receipts'),5);
     assert.equal(await count('journey_audit'),6);
   });
+  await t.test('authenticated HTTP context filters linked data and blocks spoofed or stale accounts', async () => {
+    const {createServer} = require('node:http');
+    const {createParishOperator} = require('../server/mariadb/operator.cjs');
+    let handler;
+    const server = createServer((req,res) => handler(req,res));
+    await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+    t.after(() => server.close());
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    let privileges = ['vendors.create'];
+    const lookup = async req => req.headers.cookie === 'session=fixture' ? {...identity,capabilities:privileges} : null;
+    handler = createParishOperator({pool,lookup,origin});
+    const request = (part, values={}, overrides={}) => fetch(origin+'/api/journey/operator/'+part,{
+      method:'POST',headers:{origin,'Content-Type':'application/json','X-OM-Operator':'1',cookie:'session=fixture',...overrides},
+      body:JSON.stringify({userId:5,...values})
+    });
+    assert.equal((await request('context',{}, {cookie:'', 'X-Demo-Role':'admin'})).status,403);
+    assert.equal((await request('context',{}, {origin:'https://example.invalid'})).status,403);
+    assert.equal((await request('context',{userId:8})).status,403);
+    assert.equal((await request('context',{churchId:46})).status,403);
+    assert.deepEqual(await (await request('context')).json(),{userId:5,churchId:46,actions:['vendors.create'],households:[],facilities:[]});
+    assert.equal((await request('confirm',family)).status,403);
+    privileges = ['people.manage','assets.create'];
+    const view = await (await request('context')).json();
+    assert.equal(view.households[0].id, householdId);
+    assert.deepEqual(view.facilities,[]);
+    privileges.push('facilities.read');
+    assert.equal((await (await request('context')).json()).facilities.length,1);
+    assert.equal((await (await request('confirm',family)).json()).replayed,true);
+    privileges = [];
+    assert.equal((await request('confirm',family)).status,403);
+    assert.equal(await count('journey_command_receipts'),5);
+  });
 });

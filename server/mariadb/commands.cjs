@@ -71,6 +71,49 @@ function normalize(action, data) {
   return { fields, household };
 }
 
+function verifyActor(subject) {
+  ensure(subject?.churchId === 46 && Number.isSafeInteger(subject.userId) && subject.userId > 0 && subject.userId <= 2147483647 &&
+    subject.entitled === true && subject.environment === 'development' &&
+    subject.verified === true, 'Journey access unavailable');
+}
+
+async function verifySession(query) {
+  const [target] = await query('SELECT DATABASE() AS target, @@hostname AS host, @@foreign_key_checks AS fk, ' +
+    '@@check_constraint_checks AS ck, @@unique_checks AS uq, @@autocommit AS ac, @@in_transaction AS tx, @@sql_mode AS modes');
+  ensure(target.fk === 1 && target.ck === 1 && target.uq === 1 && target.ac === 1 && target.tx === 0 &&
+    /(^|,)STRICT_(ALL|TRANS)_TABLES(,|$)/.test(target.modes), 'Unsafe database session');
+  ensure(target.target === 'om_church_46_dev' && target.host.split('.')[0] === 'om-devdb', 'Wrong development store');
+}
+
+function available(subject) {
+  verifyActor(subject);
+  ensure(Array.isArray(subject.capabilities), 'Journey access unavailable');
+  return [...capabilities].filter(([,permission]) => subject.capabilities.includes(permission)).map(([action]) => action);
+}
+
+// These lists are for the signed-in user's selection controls only.
+async function parishContext(pool, subject) {
+  const actions = available(subject);
+  ensure(actions.length, 'Journey access unavailable');
+  const db = await pool.getConnection();
+  const query = async sql => (await db.execute(sql))[0];
+  let usable = false;
+  try {
+    await verifySession(query);
+    usable = true;
+    const [parish] = await query('SELECT schema_version FROM journey_parish WHERE church_id=46');
+    ensure(parish?.schema_version === 1, 'Unsupported Journey schema');
+    const households = actions.includes('people.addPerson') ?
+      await query("SELECT id, name FROM journey_households WHERE church_id=46 AND status='active' ORDER BY name,id") : [];
+    const facilities = actions.includes('assets.create') && subject.capabilities.includes('facilities.read') ?
+      await query("SELECT id, name FROM journey_facilities WHERE church_id=46 AND status='active' ORDER BY name,id") : [];
+    return { userId: subject.userId, churchId: 46, actions, households, facilities };
+  } finally {
+    if (usable) db.release();
+    else db.destroy();
+  }
+}
+
 function createParishCommands({ pool, authorize }) {
   ensure(typeof authorize === 'function' && pool?.getConnection, 'A trusted authorization adapter and parish store are required');
   return async function execute(session, { action, values, operationId }, origin) {
@@ -86,20 +129,15 @@ function createParishCommands({ pool, authorize }) {
     const query = async (sql, args = []) => (await db.execute(sql, args))[0];
     const check = async () => {
       const subject = await authorize(session, capability);
-      ensure(subject?.churchId === 46 && Number.isSafeInteger(subject.userId) && subject.userId > 0 && subject.userId <= 2147483647 &&
-        subject.entitled === true && subject.allowed === true && subject.environment === 'development' &&
-        subject.verified === true, 'Journey access unavailable');
+      verifyActor(subject);
+      ensure(subject.allowed === true, 'Journey access unavailable');
       return subject.userId;
     };
     try {
       const actor = await check();
       usable = false;
-      const [target] = await query('SELECT DATABASE() AS target, @@hostname AS host, @@foreign_key_checks AS fk, ' +
-        '@@check_constraint_checks AS ck, @@unique_checks AS uq, @@autocommit AS ac, @@in_transaction AS tx, @@sql_mode AS modes');
-      ensure(target.fk === 1 && target.ck === 1 && target.uq === 1 && target.ac === 1 && target.tx === 0 &&
-        /(^|,)STRICT_(ALL|TRANS)_TABLES(,|$)/.test(target.modes), 'Unsafe database session');
+      await verifySession(query);
       usable = true;
-      ensure(target.target === 'om_church_46_dev' && target.host.split('.')[0] === 'om-devdb', 'Wrong development store');
       await db.beginTransaction();
       inTransaction = true;
       // Serialize pilot commands for this parish, including concurrent duplicate checks.
@@ -170,4 +208,4 @@ function createParishCommands({ pool, authorize }) {
     }
   };
 }
-module.exports = { createParishCommands };
+module.exports = { createParishCommands, parishContext, available };
