@@ -1,0 +1,119 @@
+.om-operator {
+  --op-bg: #fff;
+  --op-text: #21293a;
+  --op-note: #526174;
+  --op-line: #d5dce6;
+  --op-tint: #f2f5fa;
+  --op-accent: #2a537f;
+  --op-on: #fff;
+  position: fixed;
+  z-index: 1250;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  font: 400 14px/1.45 system-ui, sans-serif;
+  color: var(--op-text);
+  text-align: left;
+  color-scheme: light;
+  overflow-wrap: anywhere;
+}
+.om-operator[data-product='OM Cemetery'] { --op-accent: #196151; }
+.om-operator[data-product='OM Journey'] { --op-accent: #594794; }
+@media (prefers-color-scheme: dark) {
+  .om-operator {
+    --op-bg: #172031;
+    --op-text: #f1f4fa;
+    --op-note: #b2bfd3;
+    --op-line: #3d4d64;
+    --op-tint: #253249;
+    --op-accent: #27568d;
+    color-scheme: dark;
+  }
+}
+:is(.dark, [data-theme=dark], [data-mui-color-scheme=dark]) .om-operator {
+  --op-bg: #172031;
+  --op-text: #f1f4fa;
+  --op-note: #b2bfd3;
+  --op-line: #3d4d64;
+  --op-tint: #253249;
+  color-scheme: dark;
+}
+.om-operator *, .om-operator *::before { box-sizing: border-box; }
+.om-operator :is(button,input,select,textarea) {
+  min-width: 0;
+  height: auto;
+  min-height: 37px;
+  padding: 8px 11px;
+  border: 1px solid var(--op-line);
+  border-radius: 10px;
+  color: var(--op-text);
+  background: var(--op-bg);
+  font: inherit;
+  line-height: 1.35;
+}
+.om-operator button { cursor: pointer; width: auto; font-weight: 550; text-transform: none; }
+.om-operator button:hover { background: var(--op-tint); }
+.om-operator button:disabled { opacity: .55; cursor: default; }
+.om-operator :focus-visible { outline: 3px solid #4b97df; outline-offset: 2px; }
+.om-operator button:is(.omo-primary,[aria-pressed=true]) {
+  background: var(--op-accent); color: var(--op-on); border-color: transparent;
+}
+.om-operator button.omo-primary:hover { filter: brightness(1.12); }
+.om-operator :is(p,form,fieldset) { margin: 0; padding: 0; border: none; }
+.om-operator a { color: inherit; text-decoration: underline; }
+.om-operator .omo-head, .om-operator .omo-row, .om-operator .omo-launch {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+}
+.om-operator .omo-launch { justify-content: flex-end; }
+.om-operator .omo-launch button {
+  border-radius: 40px; box-shadow: 0 3px 14px #08192e20; padding: 9px 14px;
+}
+.om-operator .omo-launch button:last-child {
+  display: flex; align-items: center; gap: 7px; background: var(--op-accent); color: white;
+  padding: 6px 14px 6px 9px; min-height: 44px; user-select: none; touch-action: manipulation;
+}
+.om-operator om-site-model { width: 36px; height: 36px; display: block; pointer-events: none; }
+.om-operator :is(.omo-menu,.omo-panel) {
+  display: flex; flex-direction: column;
+  width: min(400px, calc(100vw - 30px));
+  max-height: min(720px, calc(100dvh - 98px - env(safe-area-inset-bottom)));
+  border: 1px solid var(--op-line);
+  box-shadow: 0 14px 60px #1018292e, 0 2px 8px #10182914;
+  border-radius: 18px;
+  background: var(--op-bg); overflow: hidden;
+  margin-bottom: 10px;
+}
+.om-operator .omo-menu { overflow: auto; gap: 6px; padding: 12px; }
+.om-operator .omo-menu button { text-align: left; }
+.om-operator .omo-head { padding: 12px 16px; border-bottom: 1px solid var(--op-line); }
+.om-operator .omo-head strong { font-size: 17px; letter-spacing: -.35px; }
+.om-operator small { display: block; font-size: 12px; color: var(--op-note); }
+.om-operator .omo-head button { font-size: 22px; padding: 0 10px; }
+.om-operator .omo-body { overflow: auto; overscroll-behavior: contain; padding: 16px; }
+.om-operator .omo-history { max-height: 26dvh; overflow: auto; }
+.om-operator .omo-body p { margin: 0 0 10px; }
+.om-operator .omo-history [data-side=user] {
+  background: var(--op-tint); border-radius: 12px 12px 2px 12px; margin-left: 20px; padding: 10px 12px;
+}
+.om-operator .omo-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.om-operator .omo-choices button { font-size: 13px; text-align: left; }
+.om-operator .omo-draft { border-top: 1px solid var(--op-line); margin-top: 6px; padding-top: 12px; }
+.om-operator .omo-draft p { font-size: 13px; margin: 4px 0; color: var(--op-note); }
+.om-operator .omo-draft fieldset { min-width: 0; display: grid; gap: 10px; margin: 14px 0; }
+.om-operator .omo-draft label { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
+.om-operator .omo-draft :is(input,select,textarea) { font-size: 15px; width: 100%; }
+.om-operator .omo-foot { display: grid; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--op-line); }
+.om-operator .omo-foot input { flex: 1; width: 0; }
+.om-operator .omo-foot button[aria-pressed] { flex: 1; font-size: 13px; }
+.om-operator [role=alert] { padding-left: 10px; border-left: 3px solid #d48629; }
+.om-operator .omo-receipt { padding: 12px; background: var(--op-tint); border-left: 3px solid #29937b; }
+.om-operator .omo-receipt a { display: block; margin-top: 6px; }
+@media (max-width: 640px) {
+  .om-operator :is(input,select,textarea) { font-size: 16px !important; }
+  .om-operator[data-product='OM Journey'] { bottom: max(74px, calc(64px + env(safe-area-inset-bottom))); }
+  .om-operator[data-product='OM Journey'] :is(.omo-menu,.omo-panel) { max-height: calc(100dvh - 152px - env(safe-area-inset-bottom)); }
+}
+@media (max-height: 460px) {
+  .om-operator .omo-panel { overflow: auto; }
+  .om-operator .omo-body { overflow: visible; }
+}
+@media print { .om-operator { display: none !important; } }

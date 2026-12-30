@@ -1,0 +1,47 @@
+name: Journey operator
+on:
+  pull_request:
+    paths:
+      - 'src/components/ombrain/**'
+      - 'src/App.tsx'
+      - 'src/chms/api.tsx'
+      - 'server/product-planner*'
+      - 'server/chms-api.ts'
+      - 'server/mariadb/**'
+      - 'validation/run-journey-db.sh'
+      - 'validation/ombrain-*'
+      - '.github/workflows/journey-operator.yml'
+permissions:
+  contents: read
+jobs:
+  operator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm exec --yes --package=pnpm@10.34.3 -- pnpm install --frozen-lockfile --ignore-scripts
+      - run: npm run typecheck
+      - run: node --test test/product-planner.test.cjs && node --import tsx --test validation/ombrain-operator.test.ts
+      - run: npm run build
+      - run: node_modules/.bin/playwright install chromium
+      - run: node validation/ombrain-browser.mjs
+      # Use the reviewed database change while #10 is a sibling PR.
+      # A checkout containing both changes always tests its own files.
+      - name: Fetch the pinned parish database module if absent
+        if: ${{ hashFiles('server/mariadb/operator.cjs') == '' }}
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: d16e4fb10dbcb3949b23f7c83875a6a2ebbb14f6
+          path: .db-contract
+      - name: Exercise the separate development UI through the API and MariaDB
+        run: |
+          set -euo pipefail
+          fixture="$PWD/validation/ombrain-parish.mjs"
+          if [[ ! -f server/mariadb/operator.cjs ]]; then cd .db-contract; fi
+          bash validation/run-journey-db.sh "$fixture"

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { mkdir, readFile, open, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { planTurn } from './product-planner.cjs'
 import { randomUUID } from 'node:crypto'
 import { createMemorialReview } from './memorial-review'
 import { promisify } from 'node:util'
@@ -223,14 +224,34 @@ export function createChmsService(options: ApiOptions = {}) {
         const view = await project(context, context.role === 'priest' ? clergy : people)
         return respond(response, 200, readRemembrance(view, context))
       }
-      if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
+      const available = () => modules.flatMap(module => Object.entries(module.commands).filter(([action, definition]) => {
         if (!can(context, definition.capability)) return false
         if (action === 'people.merge') return ['administrator', 'priest'].includes(context.role)
         if (['orthodox.linkReference', 'orthodox.revokeReference', 'orthodox.reviewReference', 'orthodox.disconnectMemorial'].includes(action)) return context.role === 'priest'
         if (['orthodox.reviewRequest','orthodox.connectMemorial'].includes(action)) return ['priest','administrator','secretary'].includes(context.role)
         if (action === 'orthodox.saveSettings') return ['priest','administrator'].includes(context.role)
         return true
-      }).map(([action, definition]) => ({ action, capability: definition.capability, domain: module.id, demo: true }))) })
+      }).map(([action, definition]) => ({ action, capability: definition.capability, domain: module.id, demo: true })))
+      if (request.method === 'GET' && pathname === '/api/chms/actions') return respond(response, 200, { actions: available() })
+      if (request.method === 'POST' && pathname === '/api/chms/ombrain/plan') {
+        // Preview roles are fictional. Never forward these drafts to a remote provider.
+        if (!origin || !['http:', 'https:'].includes(new URL(origin).protocol)) throw new ChmsError(403, 'Use the local Journey preview.')
+        const endpoint = process.env.OMBRAIN_OPERATOR_URL
+        if (!endpoint || !['127.0.0.1', '[::1]'].includes(new URL(endpoint).hostname)) {
+          throw new ChmsError(503, 'A local OMBrain model is not configured.')
+        }
+        const input = await body(request)
+        const permitted = new Set(available().map(item => item.action))
+        if (input.product !== 'OM Journey' || !Array.isArray(input.actions) ||
+            !input.actions.every((item: { id?: unknown }) => typeof item?.id === 'string' &&
+              (permitted.has(item.id) || item.id.startsWith('form.') && permitted.has('workflows.submit') ||
+               !['parishioner', 'ministry_leader'].includes(context.role) &&
+               /^operations\.(asset|maintenance|note|income|expense|document|report)$/.test(item.id)))) {
+          throw new ChmsError(403, 'Use actions available in the current preview.')
+        }
+        try { return respond(response, 200, await planTurn(input)) }
+        catch { throw new ChmsError(503, 'The local OMBrain model is unavailable.') }
+      }
       if (request.method === 'POST' && pathname === '/api/chms/merge-review') {
         requireMergeRole(context)
         const selection = await body(request)

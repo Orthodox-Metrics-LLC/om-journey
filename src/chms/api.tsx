@@ -25,6 +25,8 @@ export function useChms(): ChmsApi {
   if (!context) throw new Error('ChMS API provider is not ready.')
   return context
 }
+// Same role preview for all local reads, drafts and commands. This is not authentication.
+export const demoHeaders = (role: ChmsRole) => ({ 'X-OM-Demo-Role': role, 'X-OM-Tenant': DEMO_TENANT })
 export function requestId(): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
@@ -122,7 +124,7 @@ function RoleProvider({ role, updateRole, children }: {
     let problem:OpeningIssue = 'unavailable'
     try {
       const response = await fetch('/api/chms/state', {
-        headers: { 'X-OM-Demo-Role': role, 'X-OM-Tenant': DEMO_TENANT }, cache: 'no-store',
+        headers: demoHeaders(role), cache: 'no-store',
         signal:first?.signal ?? lifetimeSignal,
       })
       if (response.status === 401 || response.status === 403) problem = 'unverified'
@@ -177,7 +179,7 @@ function RoleProvider({ role, updateRole, children }: {
     const before = latest.current
     const tag = viewTag.current
     const response = await fetch('/api/chms/state', {
-      headers:{'X-OM-Demo-Role':role, 'X-OM-Tenant':DEMO_TENANT, ...(tag && {'If-None-Match':tag})},
+      headers:{...demoHeaders(role), ...(tag && {'If-None-Match':tag})},
       cache:'no-store', signal,
     })
     if (!active()) return 'superseded'
@@ -201,7 +203,7 @@ function RoleProvider({ role, updateRole, children }: {
     setNotice('')
     try {
       const response = await fetch('/api/chms/command', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OM-Demo-Role': role, 'X-OM-Tenant': DEMO_TENANT },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...demoHeaders(role) },
         body: JSON.stringify({ action, payload, commandId }),
       })
       const data = await response.json()
