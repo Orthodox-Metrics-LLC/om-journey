@@ -1,0 +1,111 @@
+// Compiled browser to a disposable MariaDB instance. Only the session,
+// speech transcript and model output are synthetic.
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
+import { chromium } from 'playwright'
+import { build, preview } from 'vite'
+import react from '@vitejs/plugin-react'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import planner from '../server/product-planner.cjs'
+
+const require = createRequire(import.meta.url)
+const { createParishOperator } = require(resolve('server/mariadb/operator.cjs'))
+const socketPath = process.env.JOURNEY_TEST_SOCKET
+assert.ok(socketPath?.startsWith('/'))
+const pool = require('mysql2/promise').createPool({socketPath, user:'root',database:'om_church_46_dev'})
+const read = async sql => (await pool.execute(sql))[0]
+const root = fileURLToPath(new URL('../',import.meta.url))
+const outDir = await mkdtemp(resolve(tmpdir(),'parish-browser-'))
+const origin = 'http://127.0.0.1:5197'
+let server, browser, entitled = true
+const turns = []
+const model = createServer(async (req,res) => {
+  let data = ''
+  for await (const chunk of req) data += chunk
+  const request = JSON.parse(data)
+  const turn = JSON.parse(request.messages[1].content)
+  turns.push({turn, cookie:req.headers.cookie})
+  const fields = turn.draft ? { firstName:'Helen' } :
+    {firstName:'Ellen',lastName:'Sample',householdName:'Sample household'}
+  const content = JSON.stringify({kind:'draft',actionId:'people.createFamily',fields,message:'Check the details.'})
+  res.writeHead(200,{'Content-Type':'application/json'})
+  res.end(JSON.stringify({choices:[{message:{content}}]}))
+})
+try {
+  assert.equal((await read("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='journey_disposable_fixture'")).length,1)
+  await new Promise(resolve => model.listen(0,'127.0.0.1',resolve))
+  process.env.OMBRAIN_OPERATOR_URL = 'http://127.0.0.1:'+model.address().port+'/v1/chat/completions'
+  process.env.OMBRAIN_OPERATOR_MODEL = 'fixture'
+  delete process.env.OMBRAIN_OPERATOR_TOKEN
+  const handler = createParishOperator({pool,origin,planTurn:planner.planTurn,
+    lookup:async req => req.headers.cookie === 'pilot=fixture' ? {
+      verified:true,userId:5,churchId:46,environment:'development', entitled,
+      capabilities:['people.manage','vendors.create','facilities.create','assets.create','facilities.read']
+    } : null
+  })
+  const config = {root,configFile:false,publicDir:false,build:{outDir,emptyOutDir:true,
+    rollupOptions:{input:resolve(root,'validation/ombrain-parish.html')}}}
+  await build({...config,plugins:[react()]})
+  server = await preview({...config,preview:{host:'127.0.0.1',port:5197,strictPort:true},
+    plugins:[{name:'isolated-parish-api',configurePreviewServer(app) {
+      app.middlewares.use((req,res,next) => {
+        if (req.url.startsWith('/api/journey/operator/')) void handler(req,res)
+        else next()
+      })
+    }}]})
+  browser = await chromium.launch()
+  const page = await browser.newPage()
+  page.setDefaultTimeout(10000)
+  await page.context().addCookies([{name:'pilot',value:'fixture',url:origin,httpOnly:true,sameSite:'Strict'}])
+  const errors = []
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() { queueMicrotask(() => this.onresult?.({results:[[{transcript:'Change Ellen to Helen'}]]})) }
+      abort() {}
+    }
+  })
+  await page.goto(origin+'/validation/ombrain-parish.html')
+  const button = name => page.getByRole('button',{name,exact:true})
+  const launch = button('Open OMBrain conversation')
+  await launch.click()
+  const panel = page.getByRole('region',{name:'OMBrain conversation'})
+  assert.equal(await panel.getByRole('menuitem').count(),5)
+  await panel.getByLabel('Ask OMBrain').fill('Create Sample household for Ellen Sample')
+  await button('Send').click()
+  const first = panel.locator('input[name=firstName]')
+  assert.equal(await first.inputValue(),'Ellen')
+  await button('Use microphone').click()
+  await page.waitForFunction(()=>document.querySelector('input[name=firstName]')?.value==='Helen')
+  assert.equal(turns.length,2)
+  assert.ok(turns.every(item=>!item.cookie))
+  assert.doesNotMatch(JSON.stringify(turns),/O'Brien|Test Hall|pilot=fixture/)
+  const saved = () => read("SELECT p.first_name, a.origin, m.changed_by FROM journey_people p JOIN journey_audit a ON p.id=a.entity_id JOIN journey_membership_history m ON p.id=m.person_id WHERE p.last_name='Sample'")
+  assert.deepEqual(await saved(),[])
+  await button('Save family').click()
+  await panel.locator('.omo-receipt').waitFor()
+  assert.deepEqual(await saved(),[{first_name:'Helen',origin:'ombrain',changed_by:5}])
+  await page.reload()
+  await launch.click()
+  await panel.getByRole('menuitem',{name:'Add a person to a household'}).click()
+  await panel.locator('option').filter({hasText:'Sample household'}).waitFor({state:'attached'})
+  await button('Discard').click()
+  await panel.getByRole('menuitem',{name:'Add a vendor'}).click()
+  await panel.locator('input[name=name]').fill('Denied vendor')
+  entitled = false
+  await button('Save vendor').click()
+  await launch.waitFor({state:'hidden'})
+  assert.deepEqual(await read("SELECT id FROM journey_vendors WHERE name='Denied vendor'"),[])
+  assert.deepEqual(errors,[])
+  console.log('PASS typed request, spoken correction, deliberate save, MariaDB readback, reload and access revocation')
+} finally {
+  await browser?.close()
+  await server?.close()
+  model.close()
+  await pool.end()
+  await rm(outDir,{recursive:true,force:true})
+}
