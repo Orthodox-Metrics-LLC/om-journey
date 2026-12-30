@@ -11,6 +11,7 @@ BEGIN NOT ATOMIC
   DECLARE v_hash BINARY(32);
   DECLARE v_duplicate BOOLEAN DEFAULT FALSE;
   DECLARE v_orphan BOOLEAN DEFAULT FALSE;
+  DECLARE v_extra_anchor BOOLEAN DEFAULT FALSE;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION, SQLWARNING
   BEGIN
     IF v_started THEN ROLLBACK; END IF;
@@ -53,6 +54,15 @@ BEGIN NOT ATOMIC
     VALUES (46, v_operation, 'household', v_home, 1, 'ombrain'),
            (46, v_operation, 'person', v_person, 1, 'ombrain');
 
+  BEGIN
+    DECLARE CONTINUE HANDLER FOR 1062 SET v_extra_anchor = TRUE;
+    INSERT INTO journey_people (church_id, id, household_id, is_anchor, first_name, last_name, status)
+      VALUES (46, UUID(), v_home, TRUE, 'Other', 'SmokeTest', 'visitor');
+  END;
+  IF NOT v_extra_anchor THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Journey accepted a second household anchor';
+  END IF;
+
   -- A command cannot acquire a second receipt, even if its result changes.
   BEGIN
     DECLARE CONTINUE HANDLER FOR 1062 SET v_duplicate = TRUE;
@@ -83,7 +93,7 @@ BEGIN NOT ATOMIC
         JOIN journey_audit a ON a.church_id = r.church_id AND a.operation_id = r.operation_id
        WHERE r.church_id = 46 AND r.operation_id = v_operation AND r.actor_user_id = v_actor
          AND r.action_name = 'people.createFamily' AND r.request_hash = v_hash
-         AND p.id = v_person AND h.id = v_home AND p.anchor_household = h.id
+         AND p.id = v_person AND h.id = v_home AND p.anchor_slot = 1
          AND p.directory_visible = 0 AND p.directory_contact_visible = 0
          AND p.email_consent = 0 AND p.sms_consent = 0 AND a.origin = 'ombrain'
          AND ((a.entity_type = 'person' AND a.entity_id = p.id AND a.revision = p.revision)

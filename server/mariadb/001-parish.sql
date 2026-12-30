@@ -63,8 +63,7 @@ BEGIN NOT ATOMIC
     id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     household_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     is_anchor BOOLEAN NOT NULL DEFAULT FALSE,
-    anchor_household CHAR(36) CHARACTER SET ascii COLLATE ascii_bin
-      AS (IF(is_anchor, household_id, NULL)) PERSISTENT,
+    anchor_slot TINYINT AS (IF(is_anchor = 1, 1, NULL)) PERSISTENT,
     first_name VARCHAR(160) NOT NULL,
     last_name VARCHAR(160) NOT NULL,
     ecclesiastical_name VARCHAR(160) NULL,
@@ -84,7 +83,7 @@ BEGIN NOT ATOMIC
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     PRIMARY KEY (church_id, id),
-    UNIQUE KEY j_anchor (church_id, anchor_household),
+    UNIQUE KEY j_anchor (church_id, household_id, anchor_slot),
     KEY j_person_lookup (church_id, last_name, first_name, birth_date),
     CONSTRAINT j_person_home FOREIGN KEY (church_id, household_id) REFERENCES journey_households(church_id,id),
     CONSTRAINT j_person_names CHECK (CHAR_LENGTH(TRIM(first_name)) > 0 AND CHAR_LENGTH(TRIM(last_name)) > 0),
