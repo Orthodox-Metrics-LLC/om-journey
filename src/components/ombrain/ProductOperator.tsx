@@ -26,6 +26,9 @@ export type OperatorProps = {
   product: 'OM Journey' | 'OM Cemetery' | 'OM Records';
   contextKey: string;
   embedded?: boolean;
+  // Sits in the host's header, so the closed launcher never covers page controls.
+  inHeader?: boolean;
+  onOpen?: () => void;
   churchId?: number;
   scope: string;
   actions: OperatorAction[];
@@ -100,7 +103,7 @@ export default function ProductOperator(props: OperatorProps) {
   return <Conversation key={JSON.stringify([props.product, props.contextKey, props.churchId])} {...props} />;
 }
 
-function Conversation({ product, scope, actions, embedded, shortcuts = [], children, plan, onQuery }: OperatorProps) {
+function Conversation({ product, scope, actions, embedded, inHeader, onOpen, shortcuts = [], children, plan, onQuery }: OperatorProps) {
   const [surface, setSurface] = useState<'closed' | 'chat' | 'menu'>(embedded ? 'chat' : 'closed');
   const [text, setText] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
@@ -183,6 +186,10 @@ function Conversation({ product, scope, actions, embedded, shortcuts = [], child
     if (surface === 'chat') prompt.current?.focus({ preventScroll: true });
     if (surface === 'menu') menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, [surface]);
+  const open = surface !== 'closed';
+  useEffect(() => {
+    if (open) onOpen?.();
+  }, [open, onOpen]);
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight;
   }, [lines, surface, result]);
@@ -377,7 +384,7 @@ function Conversation({ product, scope, actions, embedded, shortcuts = [], child
     clearTimeout(hold.current);
   }
   return (
-    <div className="om-operator" data-product={product} onKeyDown={event => {
+    <div className="om-operator" data-product={product} data-header={inHeader || undefined} onKeyDown={event => {
       if (event.key === 'Escape' && surface !== 'closed') { event.stopPropagation(); close(); }
     }}>
       {surface === 'menu' && (
@@ -466,7 +473,7 @@ function Conversation({ product, scope, actions, embedded, shortcuts = [], child
         </section>
       )}
       {!embedded && <div className="omo-launch">
-        {!draft && <button type="button" aria-label="Open OMBrain actions" aria-expanded={surface === 'menu'}
+        {!draft && !inHeader && <button type="button" aria-label="Open OMBrain actions" aria-expanded={surface === 'menu'}
           disabled={saving} onClick={surface === 'menu' ? close : showMenu}>Actions</button>}
         <button type="button" ref={launcher} aria-label="Open OMBrain conversation" aria-controls={id}
           aria-expanded={surface === 'chat'}

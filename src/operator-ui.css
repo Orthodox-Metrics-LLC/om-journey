@@ -172,9 +172,11 @@
   .context-strips { margin-bottom: 22px; }
   .workspace-search-trigger { width: 180px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .workspace-search-trigger { width: 40px; min-width: 40px; height: 40px; padding: 0; justify-content: center; }
   .workspace-search-trigger > span, .workspace-search-trigger kbd { display: none; }
+}
+@media (max-width: 760px) {
   .topbar .brand { min-width: 0; }
   .topbar .persona-trigger { max-width: 130px; }
 }
@@ -182,7 +184,7 @@
   .topbar { gap: 8px; padding: 0 12px; }
   .brand-mark { width: 32px; height: 34px; border-radius: 8px; font-size: 11px; }
   .topbar .brand > span:last-child, .topbar .demo-menu { display: none; }
-  .topbar .brand { gap: 0; }
+  .topbar .brand { gap: 0; flex: none; }
   .chms-role-selector { min-width: 0; width: 142px; flex-shrink: 1; }
   .chms-role-selector select { width: 100%; font-size: 11px; padding-left: 7px; }
   .chms-role-selector span { font-size: 8px; }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { demoHeaders, useChms } from '../../chms/api'
 import { ROLE_LABELS } from '../../chms/core'
 import { useDemo } from '../../data/DemoContext'
@@ -10,28 +10,45 @@ export default function JourneyOperator({ parish }: { parish: boolean }) {
   const api = useChms()
   const app = useDemo()
   const [allowed, setAllowed] = useState<Set<string>>(new Set())
+  const [catalog, setCatalog] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const attempts = useRef(new Map<string, Promise<OperatorResult>>())
-  useEffect(() => {
-    if (!parish) return
+  const request = useRef<AbortController | null>(null)
+  const started = useRef(false)
+  useEffect(() => () => request.current?.abort(), [])
+  // Pages do not read the action catalog until someone opens the conversation.
+  const load = useCallback(() => {
+    if (!parish || started.current) return
+    started.current = true
     const pending = new AbortController()
+    request.current = pending
+    setCatalog('loading')
     void fetch('/api/chms/actions', { signal: pending.signal, headers: demoHeaders(api.role), cache: 'no-store' })
       .then(async response => {
-        if (!response.ok) return
+        if (!response.ok) throw Error('Journey actions are unavailable.')
         const { actions } = await response.json() as { actions: { action: string; demo: boolean }[] }
-        if (!pending.signal.aborted) setAllowed(new Set(actions.filter(item => item.demo).map(item => item.action)))
-      }).catch(() => { /* Keep unavailable commands hidden. */ })
-    return () => pending.abort()
+        if (pending.signal.aborted) return
+        setAllowed(new Set(actions.filter(item => item.demo).map(item => item.action)))
+        setCatalog('ready')
+      }).catch(() => {
+        started.current = false
+        if (!pending.signal.aborted) setCatalog('failed')
+      })
   }, [api.role, parish])
   const actions = useMemo(() =>
     parish ? parishActions(api, allowed) : operationsActions(app, attempts.current), [api, app, parish, allowed])
-  if (api.state.settings.demo !== true || !actions.length) return null
+  if (api.state.settings.demo !== true || (!parish && !actions.length)) return null
+  const unavailable = actions.length ? '' : catalog === 'ready' ? 'No OMBrain actions are available for this role.' :
+    catalog === 'failed' ? 'Actions could not be loaded. Close and reopen OMBrain to try again.' : 'Loading available actions…'
   const actor = parish ? ROLE_LABELS[api.role] : app.profile?.display_name
   return <ProductOperator
     product="OM Journey"
     scope={'Fictional preview · ' + actor}
     contextKey={JSON.stringify([api.context.tenantId, api.context.actorId, app.principalId, app.role, app.state.generation, parish])}
     actions={actions}
+    inHeader
+    onOpen={load}
     plan={async (body, signal) => {
+      if (unavailable) return { kind: 'answer', message: unavailable }
       // Only explicit conversation turns are submitted. The planner never receives the projected parish or files.
       const turn = body as { actions: { id: string }[]; text: string; draft?: { actionId: string } }
       const response = await fetch('/api/chms/ombrain/plan', {
@@ -48,5 +65,5 @@ export default function JourneyOperator({ parish }: { parish: boolean }) {
       }
       return { kind: 'answer', message: 'The local model is offline. Choose an action from the menu or say its name exactly.' }
     }}
-  />
+  >{unavailable && <p role="status">{unavailable}</p>}</ProductOperator>
 }

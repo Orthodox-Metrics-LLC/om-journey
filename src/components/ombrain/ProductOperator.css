@@ -116,4 +116,17 @@
   .om-operator .omo-panel { overflow: auto; }
   .om-operator .omo-body { overflow: visible; }
 }
+/* In a header the launcher takes its own space. Only an opened panel overlays the page. */
+.om-operator[data-header] { position: static; flex: none; align-self: center; }
+.om-operator[data-header] .omo-launch button {
+  min-width: 40px; min-height: 40px; padding: 4px 13px 4px 9px; border-radius: 10px; box-shadow: none; justify-content: center;
+}
+.om-operator[data-header] :is(.omo-menu,.omo-panel) {
+  position: fixed; top: 80px; right: max(12px, env(safe-area-inset-right)); margin: 0;
+  max-height: min(720px, calc(100dvh - 92px - env(safe-area-inset-bottom)));
+}
+@media (max-width: 1180px) {
+  .om-operator[data-header] .omo-launch button { padding: 4px; }
+  .om-operator[data-header] .omo-launch span { display: none; }
+}
 @media print { .om-operator { display: none !important; } }

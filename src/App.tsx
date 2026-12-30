@@ -497,6 +497,10 @@ function Shell({ path }: { path: string }) {
         <div className="workspace-location"><span>{onChmsPage ? 'Parish workspace' : 'Parish operations'}</span><strong>{currentParish?.label ?? route?.label ?? 'Journey'}</strong></div>
         <WorkspaceSearch items={destinations} onNavigate={(destination, prepare) => { const changed = navigate(destination, false, prepare); if (changed) setMobileOpen(false); return changed }} />
         <ChmsRoleMenu onSwitch={(next) => switchPerson(legacyPerson[next])} />
+        {(onChmsPage || showOperations) && (
+          <JourneyOperator key={JSON.stringify([chms.context.actorId, principalId, role, state.generation, onChmsPage])}
+            parish={onChmsPage} />
+        )}
         <ThemeToggle />
         {!onChmsPage && showOperations && <DemoMenu />}
       </header>
@@ -535,10 +539,6 @@ function Shell({ path }: { path: string }) {
       </aside>
       <main id="journey-workspace" className="workspace" tabIndex={-1} inert={isCompact && mobileOpen ? true : undefined}>
         <OperationsBridgeSync />
-        {(onChmsPage || showOperations) && (
-          <JourneyOperator key={JSON.stringify([chms.context.actorId, principalId, role, state.generation, onChmsPage])}
-            parish={onChmsPage} />
-        )}
         <div className={onChmsPage ? "context-strips sr-only" : "context-strips"}>
           <div className="role-context" aria-live="polite"><span className="workspace-demo-label">Local demonstration</span>{onChmsPage ? `Viewing as ${ROLE_LABELS[chms.role]}` : `Viewing as ${profile?.display_name ?? 'no active person'}${role ? ` — ${ROLE_CATALOG[role].label}` : ''}`}</div>
           <div className={`storage-strip ${repository.persistent ? 'durable' : 'session'}`}>

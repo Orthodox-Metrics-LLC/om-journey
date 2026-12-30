@@ -33,10 +33,35 @@ try {
       { firstName: 'Tina', lastName: 'Example', householdName: 'Example test household' }
     await route.fulfill({ json: { kind: 'draft', actionId: 'people.createFamily', fields, message: 'Review the draft.' } })
   })
-  await page.goto('http://127.0.0.1:5198/parish')
+  let catalogReads = 0
+  page.on('request', req => { if (req.url().endsWith('/api/chms/actions')) catalogReads++ })
   const button = name => page.getByRole('button', { name, exact: true })
+  // The closed launcher keeps its own place in the header at every size.
+  for (const width of [320, 390, 768, 861, 1024, 1181, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const path of ['/parish', '/overview']) {
+      await page.goto('http://127.0.0.1:5198' + path)
+      await button('Open OMBrain conversation').waitFor()
+      const layout = await page.evaluate(() => {
+        const box = el => el.getBoundingClientRect()
+        const header = document.querySelector('.topbar')
+        const items = [...header.children].map(box).filter(b => b.width).sort((a, b) => a.left - b.left)
+        const operator = box(header.querySelector('.om-operator'))
+        return {
+          inside: operator.top >= box(header).top && operator.bottom <= box(header).bottom,
+          apart: items.every((b, i) => b.left >= 0 && b.right <= innerWidth && (!i || b.left >= items[i - 1].right - 1)),
+          fits: document.documentElement.scrollWidth <= innerWidth + 1,
+        }
+      })
+      assert.deepEqual(layout, { inside: true, apart: true, fits: true }, path + ' at ' + width)
+    }
+  }
+  assert.equal(catalogReads, 0, 'Actions load only after OMBrain is opened')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('http://127.0.0.1:5198/parish')
   await button('Open OMBrain conversation').click()
   const panel = page.getByRole('region', { name: 'OMBrain conversation' })
+  await panel.getByRole('menuitem', { name: 'Register a new family', exact: true }).waitFor()
   await panel.getByLabel('Ask OMBrain').fill('Create the Example test household for Tina Example')
   await button('Send').click()
   const first = panel.locator('input[name=firstName]')
