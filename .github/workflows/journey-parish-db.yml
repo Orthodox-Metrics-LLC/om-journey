@@ -7,6 +7,7 @@ on:
       - 'validation/journey-mariadb.test.cjs'
       - 'validation/run-journey-db.sh'
       - 'validation/journey-dev-store.test.cjs'
+      - 'validation/install-dev-test.sh'
       - '.github/workflows/journey-parish-db.yml'
 permissions:
   contents: read
@@ -20,3 +21,5 @@ jobs:
           persist-credentials: false
       - name: Verify the development migration on an isolated MariaDB instance
         run: bash validation/run-journey-db.sh
+      - name: Verify installation, backup restore and repeat execution
+        run: bash validation/install-dev-test.sh
