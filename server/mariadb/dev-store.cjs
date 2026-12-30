@@ -11,7 +11,7 @@ const write = ['households','people','facilities','command_receipts','membership
   'vendors','assets','audit'].map(s => 'journey_' + s);
 const tables = new Set([...read,...write]);
 const messages = new Set(['wrong_application_host','credential_unavailable','invalid_configuration',
-  'wrong_store','tls_required','missing_tables','unexpected_schema_version','account_too_broad','account_incomplete']);
+  'wrong_store','unexpected_account','tls_required','missing_tables','unexpected_schema_version','account_too_broad','account_incomplete']);
 function check(ok, reason) {
   if (!ok) throw Error(reason);
 }
@@ -31,6 +31,18 @@ function options(settings) {
     multipleStatements:false, flags:'-LOCAL_FILES' };
 }
 
+// Native connector supports verified zero-configuration TLS on MariaDB 11.8.
+// A configured CA continues to use the explicit mysql2 verification path.
+function nativeOptions(settings) {
+  const { host, user, password } = settings || {};
+  check(['om-devdb', 'om-devdb.om.internal'].includes(host) && user === 'om_journey_46_dev' &&
+    typeof password === 'string' && /^[0-9a-f]{64}$/.test(password), 'invalid_configuration');
+  return { host, port:3306, user, password, database, ssl:true,
+    connectTimeout:5000, acquireTimeout:8000, connectionLimit:5, minimumIdle:0,
+    metaAsArray:true, bigIntAsNumber:true, checkNumberRange:true, dateStrings:true,
+    multipleStatements:false, permitLocalInfile:false, trace:false };
+}
+
 function credentials(file) {
   check(file && path.isAbsolute(file), 'credential_unavailable');
   const fd = fs.openSync(file,fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
@@ -44,13 +56,15 @@ function credentials(file) {
 
 // Schema and grant metadata only. No parish rows, password hashes or account
 // details are returned by this health check. Require direct table grants.
-async function verifyStore(db) {
+async function verifyStore(db, expectedAccount) {
   const query = async sql => (await db.query(sql))[0];
-  const [target] = await query('SELECT DATABASE() AS db_name, @@hostname AS host, CURRENT_ROLE() AS active_role');
+  const [target] = await query('SELECT DATABASE() AS db_name, @@hostname AS host, CURRENT_ROLE() AS active_role, CURRENT_USER() AS login');
   check(target.db_name === database && target.host.toLowerCase().split('.')[0] === 'om-devdb', 'wrong_store');
   const [transport] = await query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
   check(transport?.Value, 'tls_required');
-  check(!target.active_role, 'account_too_broad');
+  if (expectedAccount) check(target.login === expectedAccount,'unexpected_account');
+  const roles = await query('SELECT 1 FROM information_schema.APPLICABLE_ROLES LIMIT 1');
+  check(!target.active_role && !roles.length, 'account_too_broad');
   const grantee = "CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',-1)))";
   for (const view of ['USER_PRIVILEGES','SCHEMA_PRIVILEGES','COLUMN_PRIVILEGES']) {
     const rows = await query('SELECT PRIVILEGE_TYPE FROM information_schema.' + view +
@@ -73,11 +87,25 @@ async function verifyStore(db) {
 
 async function openDevelopmentStore(file) {
   check(os.hostname().toLowerCase().split('.')[0] === 'om-devapps','wrong_application_host');
-  const config = options(credentials(file));
-  const pool = require('mysql2/promise').createPool(config);
+  const settings = credentials(file);
+  check(settings && typeof settings.address === 'string' &&
+    Object.values(os.networkInterfaces()).flat().some(iface => iface && iface.family === 'IPv4' &&
+      !iface.internal && iface.address === settings.address), 'wrong_application_host');
+  const config = settings.ca ? options(settings) : nativeOptions(settings);
+  const source = (settings.ca ? require('mysql2/promise') : require('mariadb')).createPool(config);
+  const pool = {
+    async getConnection() {
+      const db = await source.getConnection();
+      try {
+        await verifyStore(db, config.user + '@' + settings.address);
+        return db;
+      } catch (err) { db.destroy(); throw err; }
+    },
+    end: () => source.end(),
+  };
   try {
     const db = await pool.getConnection();
-    try { await verifyStore(db); } finally { db.release(); }
+    await db.release();
     return pool;
   } catch (err) { await pool.end(); throw err; }
 }
