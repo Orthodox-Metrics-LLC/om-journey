@@ -6,6 +6,37 @@ const { createJourneyLookup } = require('./journey-access.cjs');
 const { createParishOperator } = require('./operator.cjs');
 const { planTurn } = require('../product-planner.cjs');
 
+// Only the dedicated loopback listener has a readiness endpoint. The ordinary
+// operator, embedded parish integration and Vite preview do not serve it.
+function createStaffHandler(pool, operator) {
+  const stamp = process.env.OM_JOURNEY_RELEASE_SHA;
+  const revision = /^[0-9a-f]{40}$/.test(stamp || '') ? stamp : null;
+  return async (req, res) => {
+    if (req.url !== '/healthz') return operator(req,res);
+    const send = (status, body) => {
+      res.writeHead(status, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
+      res.end(JSON.stringify(body));
+    };
+    if (req.method !== 'GET' || req.socket.remoteAddress !== '127.0.0.1' ||
+        req.headers.host !== '127.0.0.1:' + req.socket.localPort ||
+        Object.keys(req.headers).some(h => /^(forwarded$|x-forwarded-|x-real-ip$|origin$|cookie$|authorization$)/.test(h)))
+      return send(404,{error:'not_found'});
+    try {
+      // The service pool checks TLS and restricted grants on every checkout.
+      const db = await pool.getConnection();
+      try {
+        const [[row]] = await db.execute(
+          'SELECT DATABASE() AS db_name, @@hostname AS host, schema_version FROM journey_parish WHERE church_id=46');
+        if (row?.db_name !== 'om_church_46_dev' || row.schema_version !== 1 ||
+            !/^om-devdb(?:[.]om[.]internal)?$/i.test(row.host)) throw Error('Wrong parish store');
+      } finally { await db.release(); }
+    } catch {
+      return send(503,{ok:false});
+    }
+    return send(200,{ok:true,app:'om-journey',environment:'development',database:true,revision});
+  };
+}
+
 // Bind behind the same-origin HTTPS proxy. The separate preview process
 // must never be in this path or have access to session or DB credentials.
 async function openWorkspace({ appOrigin, credentialFile, readerFile, mode, access }) {
@@ -30,7 +61,8 @@ async function openWorkspace({ appOrigin, credentialFile, readerFile, mode, acce
       throw Error('Select exactly one development identity provider');
     }
     pool = await openDevelopmentStore(credentialFile);
-    return {handle:createParishOperator({pool, origin:appOrigin, planTurn, lookup, bindSession:true}), close};
+    const operator = createParishOperator({pool, origin:appOrigin, planTurn, lookup, bindSession:true});
+    return {handle:mode === 'om-admin-staff' ? createStaffHandler(pool,operator) : operator, close};
   } catch (err) {
     await close();
     throw err;
@@ -64,4 +96,4 @@ if (require.main === module) runStaffPilot().catch(() => {
   process.exitCode = 1;
 });
 
-module.exports = { openWorkspace };
+module.exports = { openWorkspace, createStaffHandler };

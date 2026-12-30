@@ -2,9 +2,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {createServer} = require('node:http');
 const {randomUUID} = require('node:crypto');
 const {options, verifyStore} = require('../server/mariadb/dev-store.cjs');
 const {createParishCommands} = require('../server/mariadb/commands.cjs');
+const {createStaffHandler} = require('../server/mariadb/parish-runtime.cjs');
 
 test('only a dedicated connection with encrypted transport and parish table grants passes', async t => {
   const socketPath = process.env.JOURNEY_TEST_SOCKET;
@@ -37,6 +39,12 @@ test('only a dedicated connection with encrypted transport and parish table gran
   const pool = connect();
   t.after(()=>pool.end());
   await verifyStore(pool);
+  const server = createServer(createStaffHandler(pool,()=>assert.fail('Unexpected operator request')));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const health = await fetch('http://127.0.0.1:'+server.address().port+'/healthz');
+  assert.equal(health.status,200);
+  assert.equal((await health.json()).database,true);
   await assert.rejects(pool.query('SELECT id FROM baptism_records'), {code:'ER_TABLEACCESS_DENIED_ERROR'});
   await assert.rejects(pool.query('SELECT id FROM journey_vendors'), {code:'ER_TABLEACCESS_DENIED_ERROR'});
   const execute = createParishCommands({pool, authorize:async()=>({userId:5,churchId:46,

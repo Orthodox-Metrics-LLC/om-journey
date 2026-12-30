@@ -54,6 +54,31 @@ This command starts the loopback listener on port 5196. It creates no
 credentials, user grants or settings. Leave JOURNEY_READER_CREDENTIAL unset.
 A staff member signs into OM Admin before opening `/om-journey/`.
 
+### Local readiness and release identity
+
+The staff listener accepts `GET http://127.0.0.1:5196/healthz` on om-devapps.
+Keep this path out of the reverse proxy. Use a direct loopback connection
+with no cookies, authorization, Origin or forwarding headers.
+
+```sh
+curl --noproxy '*' --fail --silent --show-error --max-time 10 http://127.0.0.1:5196/healthz
+```
+
+HTTP 200 returns `{"ok":true,"app":"om-journey","environment":"development","database":true,"revision":null}`
+for an unstamped installation. The release worker can set
+`OM_JOURNEY_RELEASE_SHA` before starting the process, using the full 40-character
+lowercase Git SHA from its verified build artifact. Leave it unset when the
+artifact cannot be verified. The service captures the value at startup and
+returns null if it is missing or malformed. A valid stamp is supplied by the
+worker and does not independently attest to the files on disk.
+
+The probe checks the existing restricted connection and the church 46 core
+schema marker on om-devdb. A database or target failure returns HTTP 503
+with `{"ok":false}`. It reads no parishioner data and tests neither user
+authorization nor the planner. The embedded OMAI integration and fictional
+preview have no such route. The preview's `/api/chms/health` and
+`/journey-release.json` cannot identify the signed-in workspace.
+
 ### Parish users with OM identity and OMAI
 
 Use `openWorkspace({mode:'omai', appOrigin, credentialFile, readerFile, access})`

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { randomUUID } = require('node:crypto');
 const { createStaffLookup, createMembershipFor, settingsFor } = require('../server/mariadb/parish-access.cjs');
-const { openWorkspace } = require('../server/mariadb/parish-runtime.cjs');
+const { openWorkspace, createStaffHandler } = require('../server/mariadb/parish-runtime.cjs');
 const { createParishOperator } = require('../server/mariadb/operator.cjs');
 
 const origin = 'https://om-devapps.om.internal';
@@ -12,6 +12,80 @@ const cookie = 'om_admin_session='+'a'.repeat(64);
 const settings = {organizationName:'Sample',currency:'CAD',fiscalYearStart:'2026-07-01',revision:1};
 const member = {ok:true,userId:34,environment:'development',active:true,churchId:46,
   capabilities:['vendors.create','membership.admin'],settings};
+
+test('staff readiness uses the private local route, core schema only and the boot release stamp', async t => {
+  const valid = {db_name:'om_church_46_dev',host:'om-devdb',schema_version:1};
+  let result = valid, releases = 0, connections = 0, offline = false;
+  const statements = [];
+  const pool = {async getConnection() {
+    connections++;
+    if (offline) throw Error('private login error');
+    return {
+      async execute(sql) {
+        statements.push(sql);
+        if (result instanceof Error) throw result;
+        return [result ? [result] : []];
+      },
+      release() {releases++},
+    };
+  }};
+  const operator = createParishOperator({pool,origin,lookup:()=>{throw Error('No session');}});
+  const previous = process.env.OM_JOURNEY_RELEASE_SHA;
+  function handler(revision) {
+    if (revision === undefined) delete process.env.OM_JOURNEY_RELEASE_SHA;
+    else process.env.OM_JOURNEY_RELEASE_SHA = revision;
+    try { return createStaffHandler(pool,operator); }
+    finally {
+      if (previous === undefined) delete process.env.OM_JOURNEY_RELEASE_SHA;
+      else process.env.OM_JOURNEY_RELEASE_SHA = previous;
+    }
+  }
+  const revision = 'a1'.repeat(20);
+  let handle = handler(revision);
+  const server = createServer((req,res)=>handle(req,res));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const site = 'http://127.0.0.1:'+server.address().port;
+  const get = (options={})=>fetch(site+'/healthz',options);
+  const successful = await get();
+  assert.equal(successful.status,200);
+  assert.equal(successful.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await successful.json(),{ok:true,app:'om-journey',environment:'development',database:true,revision});
+  assert.deepEqual(statements,['SELECT DATABASE() AS db_name, @@hostname AS host, schema_version FROM journey_parish WHERE church_id=46']);
+  assert.equal(releases,1);
+  for (const headers of [{origin},{cookie},{authorization:'Bearer x'},{forwarded:'for=test'},
+      {'x-forwarded-for':'127.0.0.1'},{'x-real-ip':'127.0.0.1'},{'x-forwarded-proto':'https'}])
+    assert.equal((await get({headers})).status,404);
+  assert.equal((await get({method:'POST'})).status,404);
+  assert.equal((await fetch(site+'/healthz?check')).status,404);
+  assert.equal((await fetch(site+'/api/journey/operator/session')).status,403);
+  for (const [remoteAddress, host] of [['192.168.1.204','127.0.0.1:5196'],['127.0.0.1','om-devapps.om.internal']]) {
+    let status;
+    await handle({url:'/healthz',method:'GET',socket:{remoteAddress,localPort:5196},headers:{host}},
+      {writeHead(code){status=code},end(){}});
+    assert.equal(status,404);
+  }
+  assert.equal(connections,1);
+  result={...valid,host:'om-devdb.om.internal'};
+  for(const invalid of [undefined,'',revision.slice(0,7),revision.toUpperCase(),revision+'0',revision+'\n']) {
+    handle = handler(invalid);
+    assert.equal((await (await get()).json()).revision,null);
+  }
+  handle = handler(revision);
+  for (result of [null,{...valid,db_name:'om_church_296_dev'},{...valid,host:'other'},
+      {...valid,schema_version:2}, Error('private SQL error')]) {
+    const response = await get();
+    assert.equal(response.status,503);
+    assert.deepEqual(await response.json(),{ok:false});
+  }
+  assert.equal(releases,connections);
+  offline=true;
+  const failure = await get();
+  assert.equal(failure.status,503);
+  assert.deepEqual(await failure.json(),{ok:false});
+  handle = operator;
+  assert.equal((await get()).status,404);
+});
 
 test('staff authority forwards one session to the fixed HTTPS endpoint and filters settings and grants', async()=>{
   const calls = [];
