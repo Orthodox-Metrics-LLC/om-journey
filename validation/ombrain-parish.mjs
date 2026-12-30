@@ -1,4 +1,4 @@
-// Compiled browser to a disposable MariaDB instance. Only the session,
+// Compiled browser to a disposable MariaDB instance. The identity providers,
 // speech transcript and model output are synthetic.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import planner from '../server/product-planner.cjs'
 
 const require = createRequire(import.meta.url)
+const { createJourneyLookup } = require(resolve('server/mariadb/journey-access.cjs'))
 const { createParishOperator } = require(resolve('server/mariadb/operator.cjs'))
 const { options, verifyStore } = require(resolve('server/mariadb/dev-store.cjs'))
 const socketPath = process.env.JOURNEY_TEST_SOCKET
@@ -49,10 +50,23 @@ try {
   application = require('mysql2/promise').createPool({...settings,socketPath})
   await verifyStore(application)
   const handler = createParishOperator({pool:application,origin,planTurn:planner.planTurn,
-    lookup:async req => req.headers.cookie === 'pilot=fixture' ? {
-      verified:true,userId:5,churchId:46,environment:'development', entitled,
-      capabilities:['people.manage','vendors.create','facilities.create','assets.create','facilities.read']
-    } : null
+    lookup:createJourneyLookup({
+      origin:'https://access.example.invalid',
+      getSession:async req => req.headers.cookie === 'pilot=fixture' ? {userId:5,accessToken:'session-test'} : null,
+      getServiceToken:async ()=>'service-test',
+      membershipFor:async (userId,churchId)=>({
+        userId,churchId,active:true,environment:'development',
+        capabilities:['people.manage','vendors.create','facilities.create','assets.create','facilities.read'],
+      }),
+      request:async (url,params) => {
+        if (url.endsWith('/journey-identity') && params.headers.Authorization === 'Bearer session-test') {
+          return Response.json({userId:5,expires:Math.floor(Date.now()/1000)+120})
+        }
+        const match = url.endsWith('/parishes/46/products/om-journey?userId=5') &&
+          params.headers.Authorization === 'Bearer service-test'
+        return Response.json({allowed:match && entitled})
+      }
+    })
   })
   const config = {root,configFile:false,publicDir:false,build:{outDir,emptyOutDir:true,
     rollupOptions:{input:resolve(root,'validation/ombrain-parish.html')}}}
@@ -90,7 +104,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('input[name=firstName]')?.value==='Helen')
   assert.equal(turns.length,2)
   assert.ok(turns.every(item=>!item.cookie))
-  assert.doesNotMatch(JSON.stringify(turns),/O'Brien|Test Hall|pilot=fixture/)
+  assert.doesNotMatch(JSON.stringify(turns),/O'Brien|Test Hall|pilot=fixture|session-test|service-test/)
   const saved = () => read("SELECT p.first_name, a.origin, m.changed_by FROM journey_people p JOIN journey_audit a ON p.id=a.entity_id JOIN journey_membership_history m ON p.id=m.person_id WHERE p.last_name='Sample'")
   assert.deepEqual(await saved(),[])
   await button('Save family').click()

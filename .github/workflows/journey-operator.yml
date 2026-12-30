@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 4225948b986e0c0ce25032e44ca2c348e275c1c1
+          ref: d16e4fb10dbcb3949b23f7c83875a6a2ebbb14f6
           path: .db-contract
       - name: Exercise the separate development UI through the API and MariaDB
         run: |
