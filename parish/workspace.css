@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; font: 16px/1.5 system-ui,sans-serif; }
+body { margin: 0; color: light-dark(#222034,#edeaf6); background: light-dark(#f5f4f9,#101323); }
+#parish { width: min(46rem,calc(100% - 2rem)); margin: 0 auto; padding: 1.3rem 0; }
+#parish > header, #parish > nav { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+#parish > header { justify-content: space-between; padding-bottom: 1rem; border-bottom: 1px solid #82789566; }
+#parish > header strong { font: 600 1.4rem Georgia,serif; }
+#parish > header span, #parish > p { color: light-dark(#635b77,#c1bbd9); font-size: .9rem; }
+#parish > h1 { font-size: clamp(1.25rem,4vw,1.8rem); margin: 1rem 0 0; overflow-wrap: anywhere; }
+#parish > p { margin-top: .35rem; }
+#parish > nav button { font: inherit; color: white; background: #594794; padding: .6rem 1rem; border: none; border-radius: .6rem; cursor: pointer; }
+#parish > nav a { color: inherit; text-underline-offset: .2rem; }
+#parish .om-operator { position: static; }
+#parish .omo-panel { width: 100%; max-height: none; }
+#parish .omo-body { overflow: visible; }
+#parish .omo-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(15rem,100%),1fr)); }
+#parish .omo-choices button { min-height: 44px; }
+#parish .omo-history { max-height: 30dvh; }
+#parish .omo-foot { position: sticky; bottom: 0; background: var(--op-bg); }
+@media (min-width: 620px) {
+  #parish .omo-draft fieldset { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

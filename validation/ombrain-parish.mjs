@@ -49,13 +49,14 @@ try {
     host:'om-devdb.om.internal',ca:await readFile(process.env.JOURNEY_TEST_CA,'utf8')})
   application = require('mysql2/promise').createPool({...settings,socketPath})
   await verifyStore(application)
-  const handler = createParishOperator({pool:application,origin,planTurn:planner.planTurn,
+  const handler = createParishOperator({pool:application,origin,bindSession:true,planTurn:planner.planTurn,
     lookup:createJourneyLookup({
       origin:'https://access.example.invalid',
       getSession:async req => req.headers.cookie === 'pilot=fixture' ? {userId:5,accessToken:'session-test'} : null,
       getServiceToken:async ()=>'service-test',
       membershipFor:async (userId,churchId)=>({
         userId,churchId,active:true,environment:'development',
+        settings:{organizationName:'Fixture parish',fiscalYearStart:'2027-07-01',currency:'CAD',revision:1},
         capabilities:['people.manage','vendors.create','facilities.create','assets.create','facilities.read'],
       }),
       request:async (url,params) => {
@@ -92,9 +93,12 @@ try {
   })
   await page.goto(origin+'/validation/ombrain-parish.html')
   const button = name => page.getByRole('button',{name,exact:true})
-  const launch = button('Open OMBrain conversation')
-  await launch.click()
+  await page.getByRole('heading',{name:'Fixture parish'}).waitFor()
   const panel = page.getByRole('region',{name:'OMBrain conversation'})
+  await panel.waitFor()
+  await panel.getByRole('menuitem',{name:'Add an asset'}).click()
+  await panel.getByLabel('Acquisition value (CAD)').waitFor()
+  await button('Discard').click()
   assert.equal(await panel.getByRole('menuitem').count(),5)
   await panel.getByLabel('Ask OMBrain').fill('Create Sample household for Ellen Sample')
   await button('Send').click()
@@ -111,7 +115,6 @@ try {
   await panel.locator('.omo-receipt').waitFor()
   assert.deepEqual(await saved(),[{first_name:'Helen',origin:'ombrain',changed_by:5}])
   await page.reload()
-  await launch.click()
   await panel.getByRole('menuitem',{name:'Add a person to a household'}).click()
   await panel.locator('option').filter({hasText:'Sample household'}).waitFor({state:'attached'})
   await button('Discard').click()
@@ -119,7 +122,8 @@ try {
   await panel.locator('input[name=name]').fill('Denied vendor')
   entitled = false
   await button('Save vendor').click()
-  await launch.waitFor({state:'hidden'})
+  await page.getByRole('heading',{name:'Parish access required'}).waitFor()
+  await panel.waitFor({state:'hidden'})
   assert.deepEqual(await read("SELECT id FROM journey_vendors WHERE name='Denied vendor'"),[])
   assert.deepEqual(errors,[])
   console.log('PASS typed request, spoken correction, deliberate save, MariaDB readback, reload and access revocation')

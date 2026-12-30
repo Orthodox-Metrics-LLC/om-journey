@@ -25,6 +25,7 @@ export type OperatorAction = {
 export type OperatorProps = {
   product: 'OM Journey' | 'OM Cemetery' | 'OM Records';
   contextKey: string;
+  embedded?: boolean;
   churchId?: number;
   scope: string;
   actions: OperatorAction[];
@@ -99,8 +100,8 @@ export default function ProductOperator(props: OperatorProps) {
   return <Conversation key={JSON.stringify([props.product, props.contextKey, props.churchId])} {...props} />;
 }
 
-function Conversation({ product, scope, actions, shortcuts = [], children, plan, onQuery }: OperatorProps) {
-  const [surface, setSurface] = useState<'closed' | 'chat' | 'menu'>('closed');
+function Conversation({ product, scope, actions, embedded, shortcuts = [], children, plan, onQuery }: OperatorProps) {
+  const [surface, setSurface] = useState<'closed' | 'chat' | 'menu'>(embedded ? 'chat' : 'closed');
   const [text, setText] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState<Draft>();
@@ -188,6 +189,7 @@ function Conversation({ product, scope, actions, shortcuts = [], children, plan,
 
   function close() {
     stopTurn();
+    if (embedded) return;
     setSurface('closed');
     launcher.current?.focus();
   }
@@ -388,7 +390,7 @@ function Conversation({ product, scope, actions, shortcuts = [], children, plan,
         <section className="omo-panel" id={id} aria-label="OMBrain conversation">
           <div className="omo-head">
             <div><strong>OMBrain</strong><small>{product} · {scope}</small></div>
-            <button type="button" aria-label="Close OMBrain conversation" onClick={close}>×</button>
+            {!embedded && <button type="button" aria-label="Close OMBrain conversation" onClick={close}>×</button>}
           </div>
           <div className="omo-body">
             {!draft && !lines.length && !result && <p>What would you like to do in {product}?</p>}
@@ -463,7 +465,7 @@ function Conversation({ product, scope, actions, shortcuts = [], children, plan,
           </div>
         </section>
       )}
-      <div className="omo-launch">
+      {!embedded && <div className="omo-launch">
         {!draft && <button type="button" aria-label="Open OMBrain actions" aria-expanded={surface === 'menu'}
           disabled={saving} onClick={surface === 'menu' ? close : showMenu}>Actions</button>}
         <button type="button" ref={launcher} aria-label="Open OMBrain conversation" aria-controls={id}
@@ -505,7 +507,7 @@ function Conversation({ product, scope, actions, shortcuts = [], children, plan,
         >
           <OperatorEmblem /><span>OMBrain</span>
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

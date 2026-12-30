@@ -5,10 +5,12 @@ import { accepted, choice, date, field, linked, optional } from './journey-input
 type Props = {
   userId: number
   sessionKey: string
+  workspaceView?: string
+  onAccessLost?: () => void
   onCreated?: (action: string, id: string) => void
 }
 type Option = { id: string; name: string }
-type Context = { userId: number; churchId: 46; actions: string[]; households: Option[]; facilities: Option[] }
+type Context = { settings?: { currency: string }; userId: number; churchId: 46; actions: string[]; households: Option[]; facilities: Option[] }
 type Form = Omit<OperatorAction, 'run'> & { entity: string }
 
 const text = (key: string, label: string, maxLength: number, required = false): OperatorField =>
@@ -51,7 +53,7 @@ function forms(context: Context): Form[] {
         text('quantity', 'Quantity', 16, true), text('unit', 'Unit of measure', 64, true),
         choice('condition', 'Condition', ['good', 'fair', 'poor', 'needs_repair']),
         choice('status', 'Asset status', ['active', 'retired', 'disposed']),
-        date('purchase_date', 'Purchase date', false), text('value', 'Acquisition value (USD)', 16), notes],
+        date('purchase_date', 'Purchase date', false), text('value', `Acquisition value (${context.settings?.currency ?? 'USD'})`, 16), notes],
       initial: { quantity: '1', unit: 'each', status: 'active' },
       validate(v) {
         if (!/^\d{1,11}(?:\.\d{1,4})?$/.test(v.quantity) || Number(v.quantity) <= 0) {
@@ -70,41 +72,44 @@ export default function ParishOperator(props: Props) {
   return <SessionOperator key={JSON.stringify([props.userId, props.sessionKey])} {...props} />
 }
 
-function SessionOperator({ userId, onCreated }: Props) {
+function SessionOperator({ userId, onCreated, workspaceView, onAccessLost }: Props) {
   const [context, setContext] = useState<Context | null>(null)
   const lifetime = useRef<AbortController | null>(null)
   const post = useCallback(async (path: 'context' | 'plan' | 'confirm', data: object, signal: AbortSignal) => {
     const response = await fetch('/api/journey/operator/' + path, {
       method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', signal,
-      headers: { 'Content-Type': 'application/json', 'X-OM-Operator': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-OM-Operator': '1',
+        ...(workspaceView ? { 'X-Journey-View': workspaceView } : {}) },
       body: JSON.stringify({ userId, ...data }),
     })
     if (signal.aborted) throw Error('Journey session ended.')
     if (response.status === 401 || response.status === 403 || response.redirected) {
       setContext(null)
       lifetime.current?.abort()
+      onAccessLost?.()
       throw Error('Journey access changed.')
     }
     return response
-  }, [userId])
+  }, [userId, workspaceView, onAccessLost])
 
   const refresh = useCallback(async (signal: AbortSignal) => {
     const response = await post('context', {}, signal)
-    if (!response.ok) return
+    if (!response.ok) throw Error('Journey is unavailable.')
     const value: Context = await response.json()
     if (signal.aborted) return
     const valid = value?.userId === userId && value.churchId === 46 && Array.isArray(value.actions) &&
       [value.households, value.facilities].every(options => Array.isArray(options) &&
         options.every(row => typeof row?.id === 'string' && typeof row.name === 'string'))
-    setContext(valid ? value : null)
+    if (!valid) throw Error('Invalid Journey context.')
+    setContext(value)
   }, [post, userId])
 
   useEffect(() => {
     const current = new AbortController()
     lifetime.current = current
-    void refresh(current.signal).catch(() => { if (!current.signal.aborted) setContext(null) })
+    void refresh(current.signal).catch(() => { if (!current.signal.aborted) {setContext(null); onAccessLost?.()} })
     return () => current.abort()
-  }, [refresh])
+  }, [refresh, onAccessLost])
 
   const actions = useMemo<OperatorAction[]>(() => !context ? [] : forms(context).map(({ entity, ...form }) => ({
     ...form,
@@ -127,9 +132,9 @@ function SessionOperator({ userId, onCreated }: Props) {
     },
   })), [context, onCreated, post, refresh])
 
-  if (!actions.length) return null
+  if (!actions.length) return workspaceView ? <p role="status">Loading parish access…</p> : null
   return <ProductOperator
-    product="OM Journey" scope="Parish 46 · Development" churchId={46}
+    embedded={!!workspaceView} product="OM Journey" scope="Parish 46 · Development" churchId={46}
     contextKey={'parish-46-' + userId} actions={actions}
     plan={async (turn, signal) => {
       const response = await post('plan', { turn }, signal)

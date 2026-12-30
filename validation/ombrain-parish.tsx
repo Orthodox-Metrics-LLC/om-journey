@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
-import ParishOperator from '../src/components/ombrain/ParishOperator'
+import ParishWorkspace from '../src/components/ombrain/ParishWorkspace'
+import '../parish/workspace.css'
 
-// Independent browser fixture for the signed-in product shell. No demo providers.
-createRoot(document.getElementById('app')!).render(<ParishOperator userId={5} sessionKey="fixture-generation" />)
+// The same signed-in shell as the development build. It has no local identity.
+createRoot(document.getElementById('parish')!).render(<ParishWorkspace />)
