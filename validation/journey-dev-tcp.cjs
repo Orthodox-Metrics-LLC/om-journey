@@ -3,6 +3,8 @@
 const assert = require('node:assert/strict');
 const {randomUUID} = require('node:crypto');
 const fs = require('node:fs');
+const {createServer} = require('node:http');
+const {openParishOperator} = require('../server/mariadb/development.cjs');
 const {openDevelopmentStore} = require('../server/mariadb/dev-store.cjs');
 const {createParishCommands, parishContext} = require('../server/mariadb/commands.cjs');
 
@@ -37,7 +39,37 @@ async function main() {
   } finally { await pool.end(); }
 }
 // Driver errors may contain connection details. Report only the failing code.
-main().catch(err => {
+async function authorizedApi() {
+  let allowed = true, api;
+  const server = createServer((req,res)=>api.handle(req,res));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const appOrigin = 'http://127.0.0.1:' + server.address().port;
+  try {
+    api = await openParishOperator({credentialFile:process.env.JOURNEY_DB_CREDENTIAL, appOrigin, access:{
+      origin:'https://authority.example.invalid',
+      getSession: async req=>req.headers.cookie === 'session=synthetic' ? {userId:7,accessToken:'fake-user'} : null,
+      getServiceToken:async()=>'fake-service',
+      membershipFor:async(userId,churchId)=>({userId,churchId,environment:'development',active:true,capabilities:['vendors.create']}),
+      request:async url=>Response.json(url.endsWith('/journey-identity') ?
+        {userId:7,expires:Math.floor(Date.now()/1000)+300} : {allowed}),
+    }});
+    const post = async (op,data={})=>fetch(appOrigin + '/api/journey/operator/' + op,{method:'POST',
+      headers:{origin:appOrigin,'Content-Type':'application/json','X-OM-Operator':'1',cookie:'session=synthetic'},
+      body:JSON.stringify({userId:7,...data})});
+    const context = await (await post('context')).json();
+    assert.deepEqual(context.actions,['vendors.create']);
+    const vendor = {action:'vendors.create',operationId:randomUUID(),values:{name:'Session vendor'}};
+    assert.equal((await post('confirm',vendor)).status,200);
+    assert.equal((await post('confirm',{...vendor,action:'people.createFamily'})).status,403);
+    allowed = false;
+    assert.equal((await post('confirm',vendor)).status,403);
+    console.log('PASS scoped provider decision, authenticated save and access revocation with simulated OMAI');
+  } finally {
+    server.close();
+    await api?.close();
+  }
+}
+main().then(authorizedApi).catch(err => {
   console.error('TCP test failed',err.code || err.name,err.errno || '',err.stack?.split('\n').filter(l=>l.trim().startsWith('at ')&&l.includes('.cjs:')).slice(0,3));
   process.exitCode = 1;
 });

@@ -32,5 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check revocation and separation of application and human access
+        run: node --test validation/journey-access.test.cjs
       - name: Verify app-to-database TLS, provisioning and native commands on an isolated network
         run: bash validation/journey-dev-tcp.sh
