@@ -305,7 +305,7 @@
   .parish-hero .parish-landscape { mask-image: none; }
 }
 @media screen and (max-width: 355px) {
-  .parish-shell .topbar .brand { display: none; }
+  .topbar .brand { display: none; }
 }
 .parish-assignment { max-width: 800px; --line: var(--omj-color-semantic-border-panel); }
 .parish-assignment .parish-foot { flex-wrap: wrap; gap: 16px; margin-top: 24px; }

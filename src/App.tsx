@@ -11,6 +11,7 @@ import {
   StatusBadge,
   TableRow,
 } from './components/omj.tsx'
+import JourneyOperator from './components/ombrain/JourneyOperator'
 import { DemoContext, useDemo } from './data/DemoContext.tsx'
 import {
   DEMO_DATE,
@@ -496,6 +497,10 @@ function Shell({ path }: { path: string }) {
         <div className="workspace-location"><span>{onChmsPage ? 'Parish workspace' : 'Parish operations'}</span><strong>{currentParish?.label ?? route?.label ?? 'Journey'}</strong></div>
         <WorkspaceSearch items={destinations} onNavigate={(destination, prepare) => { const changed = navigate(destination, false, prepare); if (changed) setMobileOpen(false); return changed }} />
         <ChmsRoleMenu onSwitch={(next) => switchPerson(legacyPerson[next])} />
+        {(onChmsPage || showOperations) && (
+          <JourneyOperator key={JSON.stringify([chms.context.actorId, principalId, role, state.generation, onChmsPage])}
+            parish={onChmsPage} />
+        )}
         <ThemeToggle />
         {!onChmsPage && showOperations && <DemoMenu />}
       </header>
