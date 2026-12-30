@@ -48,8 +48,8 @@ function createMembershipFor(reader) {
           JOIN journey_enabled_modules m ON m.church_id=p.church_id
           JOIN journey_settings s ON s.church_id=p.church_id
           JOIN journey_module_schema v ON v.church_id=p.church_id AND v.module_version=2
-         WHERE p.user_id=? AND p.church_id=46 AND p.product_key='om-journey'
-           AND (m.module_key,p.permission_key) IN (${requirements.map(() => '(?,?)').join(',')})`,
+         WHERE p.user_id=? AND p.church_id=46 AND BINARY p.product_key=BINARY 'om-journey'
+           AND (BINARY m.module_key,BINARY p.permission_key) IN (${requirements.map(() => '(BINARY ?,BINARY ?)').join(',')})`,
         [userId,...requirements.flat()]);
       const granted = Object.keys(rules).filter(capability => {
         const [key,...ids] = rules[capability];
