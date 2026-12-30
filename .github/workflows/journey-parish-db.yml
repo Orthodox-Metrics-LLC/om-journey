@@ -4,6 +4,7 @@ on:
     paths:
       - 'server/mariadb/**'
       - 'validation/001-parish-smoke.sql'
+      - 'validation/journey-mariadb.test.cjs'
       - '.github/workflows/journey-parish-db.yml'
 permissions:
   contents: read
@@ -18,7 +19,10 @@ jobs:
       - name: Verify the development migration on an isolated MariaDB instance
         run: |
           set -euo pipefail
-          id=$(docker run --detach --rm --hostname om-devdb --network none --tmpfs /var/lib/mysql --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8.6)
+          npm install --prefix "$RUNNER_TEMP/journey-driver" --ignore-scripts --no-fund --no-audit mysql2@3.15.3
+          socketdir="$(mktemp -d)"
+          chmod 711 "$socketdir"
+          id=$(docker run --detach --rm --hostname om-devdb --network none --volume "$socketdir:/run/mysqld" --tmpfs /var/lib/mysql --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.8.6)
           trap 'docker stop "$id" >/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             docker exec "$id" healthcheck.sh --connect --innodb_initialized && break
@@ -26,6 +30,7 @@ jobs:
           done
           db() { docker exec -i "$id" mariadb --protocol=socket --batch "$@"; }
           db <<'SQL'
+          CREATE DATABASE journey_disposable_fixture;
           CREATE DATABASE om_church_46_dev;
           CREATE DATABASE om_church_296_dev;
           USE om_church_46_dev;
@@ -39,3 +44,6 @@ jobs:
           if db om_church_46_dev < server/mariadb/001-parish.sql; then exit 1; fi
           test "$(db -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='om_church_296_dev'")" = 0
           test "$(db -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='om_church_46_dev'")" = 13
+          export NODE_PATH="$RUNNER_TEMP/journey-driver/node_modules"
+          export JOURNEY_TEST_SOCKET="$socketdir/mysqld.sock"
+          node --test validation/journey-mariadb.test.cjs
