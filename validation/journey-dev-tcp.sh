@@ -62,7 +62,7 @@ verify_account() {
 snapshot() {
   stat -c '%i:%y:%z' "$file"
   sha256sum "$file"
-  sql -e "SHOW GRANTS FOR 'om_journey_46_dev'@'$ip'" | sha256sum
+  sql -e "SHOW GRANTS FOR 'om_journey_46_dev'@'$ip'" | LC_ALL=C sort | sha256sum
 }
 echo 'Checking unprovisioned store.'
 provision --check
@@ -73,10 +73,10 @@ verify_account
 before=$(snapshot)
 provision --check
 verify_account
-[[ $(snapshot) == "$before" ]]
+[[ $(snapshot) == "$before" ]] || { echo "Writer file or grants changed"; exit 1; }
 if provision --create; then echo 'Unexpected success on repeated creation.' >&2; exit 1; fi
 verify_account
-[[ $(snapshot) == "$before" ]]
+[[ $(snapshot) == "$before" ]] || { echo "Writer file or grants changed"; exit 1; }
 echo 'PASS provisioning, read-only checks and repeat refusal.'
 
 # Mimic the OM Admin permission projection without copying production data.
@@ -96,8 +96,8 @@ INSERT INTO journey_module_schema VALUES(46,2);
 SQL
 bash server/mariadb/provision-dev.sh --create "$ip" --reader </dev/null
 docker_reader=/var/lib/om-journey-dev/parish-reader.json
-[[ -f $docker_reader && $(stat -c '%u:%a' "$docker_reader") == 0:600 ]]
-[[ $(snapshot) == "$before" ]]
+[[ -f $docker_reader && $(stat -c '%u:%a' "$docker_reader") == 0:600 ]] || { echo "Reader credential shape failed"; exit 1; }
+[[ $(snapshot) == "$before" ]] || { echo "Writer file or grants changed"; exit 1; }
 DATABASE
 
 # Direct pipe between containers. No host file, secret in argv or log output.
