@@ -8,12 +8,13 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
 import react from '@vitejs/plugin-react'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import planner from '../server/product-planner.cjs'
 
 const require = createRequire(import.meta.url)
 const { createParishOperator } = require(resolve('server/mariadb/operator.cjs'))
+const { options, verifyStore } = require(resolve('server/mariadb/dev-store.cjs'))
 const socketPath = process.env.JOURNEY_TEST_SOCKET
 assert.ok(socketPath?.startsWith('/'))
 const pool = require('mysql2/promise').createPool({socketPath, user:'root',database:'om_church_46_dev'})
@@ -21,7 +22,7 @@ const read = async sql => (await pool.execute(sql))[0]
 const root = fileURLToPath(new URL('../',import.meta.url))
 const outDir = await mkdtemp(resolve(tmpdir(),'parish-browser-'))
 const origin = 'http://127.0.0.1:5197'
-let server, browser, entitled = true
+let server, browser, application, entitled = true
 const turns = []
 const model = createServer(async (req,res) => {
   let data = ''
@@ -41,7 +42,13 @@ try {
   process.env.OMBRAIN_OPERATOR_URL = 'http://127.0.0.1:'+model.address().port+'/v1/chat/completions'
   process.env.OMBRAIN_OPERATOR_MODEL = 'fixture'
   delete process.env.OMBRAIN_OPERATOR_TOKEN
-  const handler = createParishOperator({pool,origin,planTurn:planner.planTurn,
+  // The disposable administrator is strictly for test assertions. The HTTP
+  // handler receives the same restricted table privileges as the pilot.
+  const settings = options({user:'test_journey_operator',password:process.env.JOURNEY_TEST_DB_KEY,
+    host:'om-devdb.om.internal',ca:await readFile(process.env.JOURNEY_TEST_CA,'utf8')})
+  application = require('mysql2/promise').createPool({...settings,socketPath})
+  await verifyStore(application)
+  const handler = createParishOperator({pool:application,origin,planTurn:planner.planTurn,
     lookup:async req => req.headers.cookie === 'pilot=fixture' ? {
       verified:true,userId:5,churchId:46,environment:'development', entitled,
       capabilities:['people.manage','vendors.create','facilities.create','assets.create','facilities.read']
@@ -106,6 +113,7 @@ try {
   await browser?.close()
   await server?.close()
   model.close()
+  await application?.end()
   await pool.end()
   await rm(outDir,{recursive:true,force:true})
 }
