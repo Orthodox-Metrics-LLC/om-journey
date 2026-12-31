@@ -5,6 +5,35 @@ import { useDemo } from '../../data/DemoContext'
 import ProductOperator, { type OperatorResult } from './ProductOperator'
 import { operationsActions } from './journey-operations'
 import { parishActions } from './journey-parish'
+import ProductGuide, { type GuideInput, type GuideResult } from './ProductGuide'
+
+const guidePath = '/api/chms/ombrain/guide'
+async function requestGuide(input: GuideInput, signal: AbortSignal): Promise<GuideResult> {
+  const response = await fetch(guidePath, {
+    method: 'POST', signal, cache: 'no-store', redirect: 'error', credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', 'X-OM-Journey-Guide': '1' },
+    body: JSON.stringify(input),
+  })
+  if (!response.ok) throw Error('Journey guide unavailable')
+  return response.json()
+}
+
+function PreviewGuide({ contextKey }: { contextKey: string }) {
+  const [enabled, setEnabled] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(guidePath, { signal: controller.signal, cache: 'no-store', redirect: 'error', credentials: 'omit' })
+      .then(async res => {
+        const ready = res.ok && (await res.json())?.enabled === true
+        if (!controller.signal.aborted) setEnabled(ready)
+      }).catch(() => { /* Keep the launcher hidden when the relay is offline. */ })
+    return () => controller.abort()
+  }, [])
+  return enabled ? <div>
+    <ProductGuide product="journey" contextKey={contextKey} request={requestGuide} />
+    <small> Preview walkthroughs use fictional data only. Leave real parish details out of questions.</small>
+  </div> : null
+}
 
 export default function JourneyOperator({ parish }: { parish: boolean }) {
   const api = useChms()
@@ -65,5 +94,8 @@ export default function JourneyOperator({ parish }: { parish: boolean }) {
       }
       return { kind: 'answer', message: 'The local model is offline. Choose an action from the menu or say its name exactly.' }
     }}
-  >{unavailable && <p role="status">{unavailable}</p>}</ProductOperator>
+  >
+    {parish && <PreviewGuide contextKey={JSON.stringify([api.context.tenantId, api.context.actorId, api.role])} />}
+    {unavailable && <p role="status">{unavailable}</p>}
+  </ProductOperator>
 }
