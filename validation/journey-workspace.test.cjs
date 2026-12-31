@@ -139,6 +139,74 @@ test('parish membership requires module plus category grants and never infers ac
   assert.equal(released,3);
 });
 
+test('guide permissions follow the bound parish session and are rechecked after each read', async t=>{
+  for (const key of ['OMBRAIN_GUIDES_URL','OMBRAIN_GUIDES_TOKEN']) {
+    const before = process.env[key];
+    t.after(()=>{ if (before === undefined) delete process.env[key]; else process.env[key] = before; });
+    delete process.env[key];
+  }
+  let grant = member, onRead = () => {}, writes = 0;
+  const calls = [];
+  const response = {product:'journey',revision:1,lessons:[{id:'add-vendor',goal:'Add a vendor'}]};
+  const lookup = createStaffLookup({origin,request:async()=>Response.json(grant)});
+  const unexpected = () => { writes++; throw Error('Unexpected planner or database request'); };
+  const options = {origin,lookup,pool:{getConnection:unexpected},planTurn:unexpected,
+    async guideTurn(...args) { calls.push(args); onRead(); return response; }};
+  let handle = createParishOperator({...options,bindSession:true});
+  const server = createServer((req,res)=>handle(req,res));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const post = (op, body, view = '', changes = {}) => fetch(
+    'http://127.0.0.1:'+server.address().port+'/api/journey/operator/'+op,{
+      method:'POST',headers:{origin,cookie,'Content-Type':'application/json','X-OM-Operator':'1',
+        'X-Journey-View':view,...changes},body:JSON.stringify(body)});
+  const session = async () => (await post('session',{})).json();
+  const input = {action:'start'};
+  const before = await session();
+  assert.equal(before.guideEnabled,false);
+  process.env.OMBRAIN_GUIDES_URL = 'https://guides.example.invalid';
+  assert.equal((await session()).guideEnabled,false);
+  assert.equal((await post('guide',input,before.view)).status,403);
+  process.env.OMBRAIN_GUIDES_TOKEN = 'fixture-only';
+  const {view,guideEnabled} = await session();
+  assert.equal(guideEnabled,true);
+  for (const headers of [{cookie:''},{origin:'https://other.invalid'},{'X-Journey-View':''},
+      {'X-OM-Operator':'0'},{'Sec-Fetch-Site':'cross-site'}])
+    assert.equal((await post('guide',input,view,headers)).status,403);
+  grant = {...member,userId:35};
+  assert.equal((await post('guide',input,view)).status,403);
+  assert.equal(calls.length,0);
+  grant = member;
+  const result = await post('guide',input,view);
+  assert.deepEqual(await result.json(),response);
+  assert.equal(result.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(calls,[['journey',['check-access','add-vendor'],input]]);
+  grant = {...member,capabilities:['people.manage','facilities.create','assets.create','facilities.read']};
+  assert.equal((await post('guide',input,view)).status,403);
+  const changed = await session();
+  onRead = () => { grant = member; };
+  const denied = await post('guide',input,changed.view);
+  assert.equal(denied.status,403);
+  assert.deepEqual(await denied.json(),{error:'access_unavailable'});
+  assert.deepEqual(calls[1],['journey',['check-access','register-family','add-person','add-facility','add-asset'],input]);
+  for (const [status,expected] of [[400,400],[403,403],[503,503],[500,503]]) {
+    onRead = () => { throw Object.assign(Error('private diagnostics'),{status}); };
+    const failure = await post('guide',input,view);
+    assert.equal(failure.status,expected);
+    assert.doesNotMatch(await failure.text(),/private diagnostics/);
+  }
+  // Exercise the installed adapter's input checks. Neither case can go upstream.
+  handle = createParishOperator({...options,bindSession:true,guideTurn:undefined});
+  const bound = await session();
+  for (const extra of [{userId:34},{allowed:['add-person']},{draft:{name:'Fixture'}}])
+    assert.equal((await post('guide',{...input,...extra},bound.view)).status,400);
+  assert.equal((await post('guide',{action:'open',lesson:'register-family'},bound.view)).status,403);
+  handle = createParishOperator(options);
+  assert.equal((await post('guide',input,view)).status,403);
+  assert.equal(calls.length,6);
+  assert.equal(writes,0);
+});
+
 test('anonymous, stale, revoked or cross-account requests never reach a parish save', async t=>{
   let grant = member;
   let inserts = 0,commits=0,rollbacks=0, revokeDuringSave = false;

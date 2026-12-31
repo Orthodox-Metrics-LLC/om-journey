@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ParishOperator from './ParishOperator'
+import ProductGuide, { type GuideInput, type GuideResult } from './ProductGuide'
 
 type Session = {
   userId: number
   churchId: 46
   view: string
+  guideEnabled?: boolean
   settings: { organizationName: string; currency: string; fiscalYearStart: string; revision: number }
 }
 
@@ -19,6 +21,24 @@ export default function ParishWorkspace() {
     setSession(undefined)
     setError('Your session or access changed. Check your sign-in and try again.')
   }, [])
+  // The opaque view binds the signed-in actor, parish, permissions and settings.
+  // The tutor only receives the guide input, never an operator draft.
+  const view = session?.view
+  const requestGuide = useCallback(async (input: GuideInput, signal: AbortSignal): Promise<GuideResult> => {
+    if (!view) throw Error('Journey session ended.')
+    const response = await fetch('/api/journey/operator/guide', {
+      method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+      cache: 'no-store', redirect: 'error', signal,
+      headers: { 'Content-Type': 'application/json', 'X-OM-Operator': '1', 'X-Journey-View': view },
+      body: JSON.stringify(input),
+    })
+    if (response.status === 401 || response.status === 403) {
+      const reason = await response.json().catch(() => null)
+      if (!signal.aborted && reason?.error !== 'guide_denied') end()
+    }
+    if (!response.ok || signal.aborted) throw Error('Journey guide unavailable.')
+    return response.json()
+  }, [view, end])
   const refresh = useCallback(async () => {
     pending.current?.abort()
     const task = new AbortController()
@@ -71,6 +91,8 @@ export default function ParishWorkspace() {
     {session ? <>
       <h1>{session.settings.organizationName}</h1>
       <p>Fiscal year begins {session.settings.fiscalYearStart} · {session.settings.currency}</p>
+      {session.guideEnabled === true && <ProductGuide product="journey" request={requestGuide}
+        contextKey={JSON.stringify(['parish',session.userId,session.churchId,session.view])} />}
       <ParishOperator userId={session.userId} sessionKey={session.view} workspaceView={session.view} onAccessLost={end} />
     </> : error ? <>
       <h1>Parish access required</h1>

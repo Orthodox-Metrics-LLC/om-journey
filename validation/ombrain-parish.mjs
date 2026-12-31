@@ -15,6 +15,7 @@ import planner from '../server/product-planner.cjs'
 const require = createRequire(import.meta.url)
 const { createJourneyLookup } = require(resolve('server/mariadb/journey-access.cjs'))
 const { createParishOperator } = require(resolve('server/mariadb/operator.cjs'))
+const { guideTurn } = require(resolve('server/product-guide.cjs'))
 const { options, verifyStore } = require(resolve('server/mariadb/dev-store.cjs'))
 const socketPath = process.env.JOURNEY_TEST_SOCKET
 assert.ok(socketPath?.startsWith('/'))
@@ -49,7 +50,19 @@ try {
     host:'om-devdb.om.internal',ca:await readFile(process.env.JOURNEY_TEST_CA,'utf8')})
   application = require('mysql2/promise').createPool({...settings,socketPath})
   await verifyStore(application)
+  process.env.OMBRAIN_GUIDES_URL = 'https://guides.example.invalid'
+  process.env.OMBRAIN_GUIDES_TOKEN = 'fixture-guide'
+  const guidance = []
+  const guideProvider = async (_url, options) => {
+    const {allowed,input} = JSON.parse(options.body)
+    guidance.push({allowed,input})
+    const lesson = {id:'register-family',goal:'How to register a family'}
+    return Response.json({product:'journey',revision:1,lessons:[lesson],
+      ...(input.action === 'open' && {step:{lesson:lesson.id,goal:lesson.goal,index:0,count:2,
+        instruction:'Review the household name.',check:'Look for the family form.'}})})
+  }
   const handler = createParishOperator({pool:application,origin,bindSession:true,planTurn:planner.planTurn,
+    guideTurn:(product,allowed,input)=>guideTurn(product,allowed,input,process.env,guideProvider),
     lookup:createJourneyLookup({
       origin:'https://access.example.invalid',
       getSession:async req => req.headers.cookie === 'pilot=fixture' ? {userId:5,accessToken:'session-test'} : null,
@@ -103,6 +116,15 @@ try {
   await panel.getByLabel('Ask OMBrain').fill('Create Sample household for Ellen Sample')
   await button('Send').click()
   const first = panel.locator('input[name=firstName]')
+  assert.equal(await first.inputValue(),'Ellen')
+  await button('Guide me').click()
+  const guide = page.getByRole('dialog',{name:'OM Journey guide'})
+  await guide.getByRole('button',{name:'How to register a family'}).click()
+  await guide.getByText('Review the household name.').waitFor()
+  await guide.getByRole('button',{name:'Minimize'}).click()
+  await guide.waitFor({state:'hidden'})
+  assert.deepEqual(guidance.map(g=>g.input),[{action:'start'},{action:'open',lesson:'register-family',revision:1}])
+  assert.ok(guidance.every(g=>g.allowed.includes('register-family')))
   assert.equal(await first.inputValue(),'Ellen')
   await button('Use microphone').click()
   await page.waitForFunction(()=>document.querySelector('input[name=firstName]')?.value==='Helen')
