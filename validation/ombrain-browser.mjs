@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
-// Only the speech transcript and model proposal are simulated. Saving uses
+// The guide, speech transcript and model proposal are simulated. Saving uses
 // the real isolated application command handler and fictional local store.
 const root = await mkdtemp(join(tmpdir(), 'journey-operator-'))
 process.env.OM_CHMS_STORAGE_PATH = join(root, 'state.json')
@@ -32,6 +32,15 @@ try {
     const fields = turn.draft ? { firstName: 'Nina' } :
       { firstName: 'Tina', lastName: 'Example', householdName: 'Example test household' }
     await route.fulfill({ json: { kind: 'draft', actionId: 'people.createFamily', fields, message: 'Review the draft.' } })
+  })
+  const guideTurns = []
+  await page.route('**/api/chms/ombrain/guide', async route => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fulfill({ json: { enabled: true } })
+    assert.equal(req.headers()['x-om-journey-guide'], '1')
+    guideTurns.push(req.postDataJSON())
+    return route.fulfill({ json: { product: 'journey', revision: 1,
+      lessons: [{ id: 'preview-start', goal: 'Explore the preview' }] } })
   })
   let catalogReads = 0
   page.on('request', req => { if (req.url().endsWith('/api/chms/actions')) catalogReads++ })
@@ -62,6 +71,12 @@ try {
   await button('Open OMBrain conversation').click()
   const panel = page.getByRole('region', { name: 'OMBrain conversation' })
   await panel.getByRole('menuitem', { name: 'Register a new family', exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Guide me' }).click()
+  const guide = page.getByRole('dialog', { name: 'OM Journey guide' })
+  await guide.getByRole('button', { name: 'Explore the preview' }).waitFor()
+  assert.deepEqual(guideTurns, [{ action: 'start' }])
+  await guide.getByRole('button', { name: 'Close', exact: true }).click()
+  assert.equal(writes, 0)
   await panel.getByLabel('Ask OMBrain').fill('Create the Example test household for Tina Example')
   await button('Send').click()
   const first = panel.locator('input[name=firstName]')

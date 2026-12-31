@@ -3,6 +3,7 @@ import { mkdir, readFile, open, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { planTurn } from './product-planner.cjs'
+import { previewGuide } from './preview-guide'
 import { randomUUID } from 'node:crypto'
 import { createMemorialReview } from './memorial-review'
 import { promisify } from 'node:util'
@@ -180,6 +181,11 @@ export function createChmsService(options: ApiOptions = {}) {
     const pathname = (request.url ?? '').split('?')[0]
     if (!pathname.startsWith('/api/chms')) return next()
     try {
+      if (pathname === '/api/chms/ombrain/guide') {
+        if (request.url !== pathname) return respond(response, 400, {})
+        const [status, result] = await previewGuide(request)
+        return respond(response, status, result)
+      }
       const origin = request.headers.origin
       if (origin && new URL(origin).host !== request.headers.host) throw new ChmsError(403, 'Cross-origin parish commands are not allowed.')
       const context = contextFor(request)

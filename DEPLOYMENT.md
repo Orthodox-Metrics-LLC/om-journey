@@ -10,6 +10,16 @@ The supplied service uses the compiled `dist/` UI and the existing **Vite previe
 
 No deployment to this server has been performed by this PR. The instructions assume a Debian/Ubuntu-style Linux host with systemd and Nginx. Review existing services, ports and files first; do not overwrite another application's Nginx site or an existing Journey checkout/data store.
 
+## Guide me on the LAN preview
+
+In `/parish` open **Open OMBrain conversation → Guide me**. Four navigation walkthroughs cover the home page, event calendar, Sunday and theme. The launcher appears when the local guide service reports that OMBrain has an active course. Only enter fictional examples. Closing the conversation or switching demo roles clears local progress.
+
+The existing Journey LAN service on om-app01 keeps port 5188. A separate unprivileged `om-journey-preview-guide.service` runs the release copies of `server/preview-guide-relay.cjs` and `server/product-guide.cjs` on 127.0.0.1 port 5197. The deployment helper installs those two files outside the Vite directory. Only this service receives the protected Journey guide environment. Never set a guide token in the Vite or build process. The service only requests the four preview lesson IDs from OMBrain. Do not expose the relay on the LAN, route other paths through it, trust the role selector for access, or share credentials with Cemetery.
+
+The same-origin `/api/chms/ombrain/guide` endpoint checks the origin and the guide request header. It passes only explicit walkthrough inputs to the relay. It does not forward session headers, parish state, roles or drafts. Failure leaves the demo and the signed-in staff workspace independent. Staff authentication and database configuration are unchanged. Disable the relay to take the preview guide offline without restarting Journey.
+
+Run `node --test test/preview-guide.test.cjs validation/ombrain-preview-guide.test.ts` using Node 24. The existing browser check covers opening the guide in a mobile viewport. After installation, check the preview service locally with `curl -fsS http://127.0.0.1:5197/ready`, then open the guide from the demo using a fictional question. The readiness response alone does not verify a model answer.
+
 ## Automatic updates after a merge
 
 Use this option on the existing **192.168.1.203 LAN demonstration** installed below. The timer is specific to `Orthodox-Metrics-LLC/om-journey`, the `main` branch, `om-journey.service` and port 5188. It leaves Nginx, the public Journey service, the checkout at `/var/www/om-journey`, the service account and both data stores in place.
