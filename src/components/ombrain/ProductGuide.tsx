@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useRef, useState, useEffect, useLayoutEffect } from 'react'
 
 export type GuideInput = {
   action: 'start' | 'ask' | 'open' | 'next' | 'back' | 'help'
@@ -79,7 +79,7 @@ function GuidePanel({ product, request }: Props) {
       style={{ font:'inherit', fontSize:14, fontWeight:600, border:'1px solid currentColor', borderRadius:20,
         background:'transparent', color:'inherit', padding:'6px 13px', whiteSpace:'nowrap', cursor:'pointer' }}
       onClick={() => {
-        if (open) return hide()
+        if (open) { hide(); return }
         setOpen(true)
         void run(step ? { action:'open', lesson:step.lesson, step:step.index, revision:result?.revision } : { action:'start' })
       }}>{step && !open ? 'Resume guide' : 'Guide me'}</button>
