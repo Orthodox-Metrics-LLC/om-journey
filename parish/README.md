@@ -34,6 +34,29 @@ For conversation, configure the service's protected `OMBRAIN_OPERATOR_URL`,
 `OMBRAIN_OPERATOR_MODEL` and `OMBRAIN_OPERATOR_TOKEN` for the approved HTTPS
 planner. If it is offline, available actions still open editable forms.
 
+### Step-by-step Journey guidance
+
+Ship `server/product-guide.cjs` beside `server/product-planner.cjs` and build
+the parish entry with the matching `ProductGuide.tsx`. Set `OMBRAIN_GUIDES_URL`
+to the OMBrain HTTPS origin and `OMBRAIN_GUIDES_TOKEN` to its dedicated Journey
+guide credential in the protected service environment. Restart the signed-in
+operator service after configuration. Leave either setting absent to hide
+**Guide me**. Keep these settings away from the browser and the preview service.
+
+The browser posts a guide turn to `/api/journey/operator/guide` with the same
+origin, session, operator header and signed view as the other workspace reads.
+The operator derives the lessons from the current grants and checks that the
+same view is still valid before returning a reply. The separate guide client
+sends the permitted lesson IDs and guide input to `/brain/product-guides/journey`.
+It does not attach a parish directory, actor identity, operator draft or cookie.
+Use general questions and leave personal information out of the question.
+
+Try **Guide me** with a vendor-only staff account. The account should be able to
+check access and learn how to add a vendor. A user with membership access can
+also learn how to register a family or add a person to a household. Facilities
+and assets each require their own creation permission. Guidance leaves the
+current draft untouched. Saving still requires the native form’s save button.
+
 ### OM Admin staff pilot on .204
 
 Enable only when OM Admin is serving its authenticated

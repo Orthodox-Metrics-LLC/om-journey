@@ -3,8 +3,17 @@ const { createHmac, randomBytes } = require('node:crypto');
 const { settingsFor } = require('./parish-access.cjs');
 const { createParishCommands, parishContext, available } = require('./commands.cjs');
 
+const lessons = new Map([
+  ['people.createFamily', 'register-family'],
+  ['people.addPerson', 'add-person'],
+  ['vendors.create', 'add-vendor'],
+  ['facilities.create', 'add-facility'],
+  ['assets.create', 'add-asset'],
+]);
+const guideEnabled = () => Boolean(process.env.OMBRAIN_GUIDES_URL?.trim() && process.env.OMBRAIN_GUIDES_TOKEN?.trim());
+
 // Mount on the authenticated development app, separately from the demo.
-function createParishOperator({ pool, lookup, origin, planTurn, bindSession = false }) {
+function createParishOperator({ pool, lookup, origin, planTurn, bindSession = false, guideTurn }) {
   const site = new URL(origin);
   if (!pool?.getConnection || typeof lookup !== 'function' || site.origin !== origin ||
       !(site.protocol === 'https:' || (site.hostname === '127.0.0.1' && site.protocol === 'http:'))) {
@@ -21,10 +30,15 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
       [...subject.capabilities].sort()
     ])).digest('base64url');
   }
-  async function subjectFor(req, expected) {
+  async function currentSubject(req) {
     const subject = await lookup(req);
-    if (subject?.userId !== expected || !available(subject).length ||
+    if (!available(subject).length ||
         (bindSession && req.headers['x-journey-view'] !== keyFor(req,subject))) throw Error('Denied');
+    return subject;
+  }
+  async function subjectFor(req, expected) {
+    const subject = await currentSubject(req);
+    if (subject.userId !== expected) throw Error('Denied');
     return subject;
   }
   const save = createParishCommands({pool, authorize: async ({req, expected, link}, capability) => {
@@ -39,7 +53,7 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
       res.end(JSON.stringify(body));
     };
     const deny = () => send(403,{error:'access_unavailable'});
-    const op = /^\/api\/journey\/operator\/(session|context|plan|confirm)$/.exec(req.url)?.[1];
+    const op = /^\/api\/journey\/operator\/(session|context|guide|plan|confirm)$/.exec(req.url)?.[1];
     if (!op) return send(404,{error:'not_found'});
     if (req.method !== 'POST' || req.headers.origin !== origin ||
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
@@ -61,8 +75,30 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
           const user = await lookup(req);
           if (!available(user).length) return deny();
           return send(200,{userId:user.userId, churchId:46, settings:settingsFor(user.settings),
-            view:keyFor(req,user)});
+            view:keyFor(req,user), guideEnabled:guideEnabled()});
         } catch { return deny(); }
+      }
+      if (op === 'guide') {
+        // Only the bound workspace can request help. The current grants supply
+        // lesson IDs. No account, parish data, selection lists or draft is sent.
+        if (!bindSession || !guideEnabled()) return deny();
+        let subject;
+        try { subject = await currentSubject(req); } catch { return deny(); }
+        const allowed = ['check-access', ...available(subject).map(id => lessons.get(id)).filter(Boolean)];
+        let result;
+        try {
+          // Standalone command consumers mount only server/mariadb.
+          const guide = guideTurn || require('../product-guide.cjs').guideTurn;
+          result = await guide('journey', allowed, body);
+        }
+        catch (error) {
+          if (error?.status === 400) return send(400,{error:'invalid_request'});
+          if (error?.status === 403) return send(403,{error:'guide_denied'});
+          return send(503,{error:'guide_unavailable'});
+        }
+        // Recheck the session and full grant set after a potentially slow turn.
+        try { await subjectFor(req,subject.userId); } catch { return deny(); }
+        return send(200,result);
       }
       const keys = {context:['userId'],plan:['userId','turn'],confirm:['userId','action','operationId','values']}[op];
       if (!Number.isSafeInteger(body?.userId) || Object.keys(body).some(k => !keys.includes(k))) return deny();
