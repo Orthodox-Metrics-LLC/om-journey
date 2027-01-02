@@ -113,19 +113,57 @@ verified user ID and access token, and `access.getServiceToken()` for the
 independent entitlement decision. The client cannot choose an identity mode.
 No failure falls back to staff authorization.
 
-The directory reader is separate from the parish writer. When this mode is
-needed, a DBA on om-devdb can prepare the restricted login for .204 with
+### Optional development directory reader on .204
 
-```sh
-sudo bash server/mariadb/provision-dev.sh --check 192.168.1.204 --reader
-sudo bash server/mariadb/provision-dev.sh --create 192.168.1.204 --reader
-```
+Only the direct OMAI membership reader needs this change. The staff listener
+continues using the verified OM Admin session projection. Before enabling
+the parish listener on .204, verify the registry migration
+`20260611_church_client_status.sql` is installed on om-devdb and the correct
+development registry is `orthodoxmetrics_db_dev.churches`. Missing status,
+approval, module, settings or reader access must leave this integration off.
 
-Transfer `/var/lib/om-journey-dev/parish-reader.json` through the protected
-credential channel to the private `readerFile` on the app server. The reader
-requires exactly four SELECT grants on the effective permissions view and
-the settings, enabled modules and version marker tables. Existing command
-grants remain unchanged.
+1. On om-devdb only, have the DBA review
+   [parish-eligibility.sql](../server/mariadb/parish-eligibility.sql).
+   Its definer needs SELECT on `id`, `is_active`, `client_status` and
+   `database_name` from that registry. The installer also needs CREATE VIEW
+   for `om_admin_dev.om_journey_46_ready`. Use the approved protected view
+   owner. If the view exists, compare its definition and owner first.
+   The script never replaces an existing view. For a new installation run
+
+   ```sh
+   mariadb --protocol=socket om_admin_dev < server/mariadb/parish-eligibility.sql
+   ```
+
+2. A fresh reader receives SELECT on the view from the provisioner. For an
+   existing verified TLS-only reader on .204, the DBA should leave the login
+   intact and add only this grant
+
+   ```sql
+   GRANT SELECT ON om_admin_dev.om_journey_46_ready TO 'om_journey_reader_46_dev'@'192.168.1.204';
+   ```
+
+3. Check the login on om-devdb. Use the second command only for a **new**
+   reader after confirming no existing account or credential is present.
+
+   ```sh
+   sudo bash server/mariadb/provision-dev.sh --check 192.168.1.204 --reader
+   sudo bash server/mariadb/provision-dev.sh --create 192.168.1.204 --reader
+   ```
+
+4. Transfer a new `/var/lib/om-journey-dev/parish-reader.json` through the
+   protected credential channel to the app server's private `readerFile`.
+   Verify the reader has exactly five direct SELECT grants on the new view,
+   the existing effective permissions view, settings, enabled modules and
+   version marker. No direct registry or parish records access is needed.
+   Writer grants stay unchanged.
+
+The view exposes only church ID 46 while `is_active=1`,
+`client_status='active_paid'` and `database_name='om_church_46_dev'` all
+match. Every native membership lookup joins that view. A suspended or
+pre-onboarded church is denied even if its active flag remains set. The
+isolated TCP workflow tests status changes, grant isolation and restoration.
+For rollback, first stop the optional parish service, then revoke only the
+new reader grant if retiring the integration. Keep the staff service intact.
 
 ### Optional parish sign-in listener on .204
 

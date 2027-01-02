@@ -15,11 +15,18 @@ async function main() {
   try {
     const membership = createMembershipFor(reader);
     const member = await membership(7,46);
+    if (process.argv[2] === '--deny-membership') {
+      assert.equal(member,null);
+      return;
+    }
     assert.deepEqual(member.capabilities,['vendors.create']);
     assert.equal(member.settings.currency,'CAD');
     assert.equal(await membership(8,46),null);
     const conn = await reader.getConnection();
     try {
+      const [rows] = await conn.query('SELECT church_id FROM om_admin_dev.om_journey_46_ready');
+      assert.deepEqual(rows.map(row=>row.church_id),[46]);
+      await assert.rejects(conn.query('SELECT id FROM orthodoxmetrics_db_dev.churches LIMIT 0'),err=>err.errno===1142);
       await assert.rejects(conn.query('SELECT id FROM journey_people LIMIT 0'),err=>err.errno===1142);
       await assert.rejects(conn.query('SELECT id FROM baptism_records LIMIT 0'),err=>err.errno===1142);
     } finally { await conn.release(); }
@@ -84,7 +91,7 @@ async function authorizedApi() {
     await api?.close();
   }
 }
-main().then(authorizedApi).catch(err => {
+main().then(() => process.argv[2] === '--deny-membership' ? undefined : authorizedApi()).catch(err => {
   console.error('TCP test failed',err.code || err.name,err.errno || '',err.stack?.split('\n').filter(l=>l.trim().startsWith('at ')&&l.includes('.cjs:')).slice(0,3));
   process.exitCode = 1;
 });

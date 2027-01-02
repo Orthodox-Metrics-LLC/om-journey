@@ -93,7 +93,14 @@ CREATE TABLE journey_enabled_modules(church_id INT, module_key VARCHAR(32));
 INSERT INTO journey_enabled_modules VALUES(46,'vendors');
 CREATE TABLE journey_module_schema(church_id INT PRIMARY KEY,module_version INT);
 INSERT INTO journey_module_schema VALUES(46,2);
+CREATE DATABASE orthodoxmetrics_db_dev;
+CREATE TABLE orthodoxmetrics_db_dev.churches (
+  id INT PRIMARY KEY, is_active BOOLEAN, client_status VARCHAR(32), database_name VARCHAR(64));
+INSERT INTO orthodoxmetrics_db_dev.churches VALUES
+  (46,1,'active_paid','om_church_46_dev'),(296,1,'active_paid','om_church_296_dev');
 SQL
+if bash server/mariadb/provision-dev.sh --check "$ip" --reader </dev/null >/dev/null 2>&1; then exit 1; fi
+sql om_admin_dev < server/mariadb/parish-eligibility.sql
 bash server/mariadb/provision-dev.sh --create "$ip" --reader </dev/null
 docker_reader=/var/lib/om-journey-dev/parish-reader.json
 [[ -f $docker_reader && $(stat -c '%u:%a' "$docker_reader") == 0:600 ]] || { echo "Reader credential shape failed"; exit 1; }
@@ -112,6 +119,25 @@ docker exec --user root "$db" cat /var/lib/om-journey-dev/parish-reader.json |
     umask 077
     cat > /run/om-journey/parish-reader.json
   '
+# Only the disposable registry owner can change status. Test the real TLS
+# reader with is_active still on, a disabled paid row and a mismatched DB.
+registry() {
+  docker exec --user root "$db" mariadb --no-defaults --protocol=socket --user=root \
+    -e "UPDATE orthodoxmetrics_db_dev.churches SET $1 WHERE id=46"
+}
+deny_membership() {
+  docker exec --user root "$app" node validation/journey-dev-tcp.cjs --deny-membership
+}
+for status in directory pre_onboarded enrolling suspended decommissioned active; do
+  registry "client_status='$status'"
+  deny_membership
+done
+registry "client_status='active_paid',is_active=0"
+deny_membership
+registry "is_active=1,database_name='om_church_296_dev'"
+deny_membership
+registry "database_name='om_church_46_dev'"
+echo 'PASS unpaid, suspended, inactive and misrouted development parish checks.'
 for script in server/mariadb/dev-store.cjs validation/journey-dev-tcp.cjs; do
   if ! docker exec --user root "$app" node "$script"; then
     echo "Failed $script inside the disposable application container." >&2

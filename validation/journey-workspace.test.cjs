@@ -123,6 +123,7 @@ test('parish membership requires module plus category grants and never infers ac
       assert.equal(args[0],34);
       assert.match(sql,/p.user_id=\? AND p.church_id=46/);
       assert.match(sql,/v.module_version=2/);
+      assert.match(sql,/JOIN om_admin_dev.om_journey_46_ready r ON r.church_id=p.church_id/);
       return [rows.map(([module_key,key])=>({...settings,module_key,permission_key:'OM Journey/'+key}))];
     },
     release() {released++},

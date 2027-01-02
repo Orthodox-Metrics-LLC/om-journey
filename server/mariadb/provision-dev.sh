@@ -45,10 +45,12 @@ sql() {
 if [[ $filename == parish-reader.json ]]; then
   [[ $(sql -e "SELECT (SELECT COUNT(*) FROM information_schema.VIEWS
     WHERE TABLE_SCHEMA='om_admin_dev' AND TABLE_NAME='om_admin_effective_permissions')=1
+    AND (SELECT COUNT(*) FROM information_schema.VIEWS WHERE TABLE_SCHEMA='om_admin_dev'
+      AND TABLE_NAME='om_journey_46_ready' AND SECURITY_TYPE='DEFINER')=1
     AND (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
       AND TABLE_NAME IN ('journey_settings','journey_enabled_modules','journey_module_schema'))=3
     AND (SELECT COUNT(*) FROM journey_module_schema WHERE church_id=46 AND module_version=2)=1;") == 1 ]] ||
-      fail 'The Journey reader requires OM Admin and module schema 2.'
+      fail 'The Journey reader requires OM Admin, parish-eligibility.sql and module schema 2.'
 fi
 existing=$(sql -e "SELECT COUNT(*) FROM mysql.user WHERE User='$user'")
 if [[ $existing != 0 ]]; then
@@ -80,6 +82,7 @@ sync -f "$folder"
   printf "CREATE USER %s IDENTIFIED BY '%s' REQUIRE SSL ACCOUNT LOCK;\n" "$account" "$pw"
   if [[ $filename == parish-reader.json ]]; then
     printf 'GRANT SELECT ON om_admin_dev.om_admin_effective_permissions TO %s;\n' "$account"
+    printf 'GRANT SELECT ON om_admin_dev.om_journey_46_ready TO %s;\n' "$account"
     for part in settings enabled_modules module_schema; do
       printf 'GRANT SELECT ON %s.journey_%s TO %s;\n' "$schema" "$part" "$account"
     done
