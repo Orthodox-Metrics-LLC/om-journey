@@ -8,6 +8,8 @@ body { margin: 0; color: light-dark(#222034,#edeaf6); background: light-dark(#f5
 #parish > h1 { font-size: clamp(1.25rem,4vw,1.8rem); margin: 1rem 0 0; overflow-wrap: anywhere; }
 #parish > p { margin-top: .35rem; }
 #parish > nav button { font: inherit; color: white; background: #594794; padding: .6rem 1rem; border: none; border-radius: .6rem; cursor: pointer; }
+#parish > nav[aria-label="Journey account"] { margin-top: .8rem; justify-content: flex-end; }
+#parish > nav[aria-label="Journey account"] button { background: transparent; color: inherit; border: 1px solid #82789599; }
 #parish > nav a { color: inherit; text-underline-offset: .2rem; }
 #parish .om-operator { position: static; }
 #parish .omo-panel { width: 100%; max-height: none; }

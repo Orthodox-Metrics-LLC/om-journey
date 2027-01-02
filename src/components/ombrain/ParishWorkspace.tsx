@@ -12,10 +12,20 @@ type Session = {
   settings: { organizationName: string; currency: string; fiscalYearStart: string; revision: number }
 }
 
+type SignIn = 'staff' | 'parish' | 'parish-session'
+
+function ParishSignIn({ signedIn }: { signedIn: boolean }) {
+  const action = signedIn ? 'logout' : 'start'
+  return <form method="post" action={'/api/om-journey/v1/auth/' + action}>
+    <button type="submit">{signedIn ? 'Sign out of Journey' : 'Sign in with OM Identity'}</button>
+  </form>
+}
+
 // A standalone entry point for the authenticated workspace. The product
 // host owns sign-in. No demo roles, account picker or persistent local data.
 export default function ParishWorkspace() {
   const [session, setSession] = useState<Session>()
+  const [signIn, setSignIn] = useState<SignIn>()
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
   const end = useCallback(() => {
@@ -52,8 +62,17 @@ export default function ParishWorkspace() {
         headers: { 'Content-Type': 'application/json', 'X-OM-Operator': '1' },
         body: '{}',
       })
+      if (task.signal.aborted) return
+      const method = response.headers.get('X-Journey-Signin')
+      const parish = method === 'parish' || method === 'parish-session'
+      if (parish) setSignIn(method)
+      else if (response.ok || response.status === 401 || response.status === 403) setSignIn('staff')
       if (response.status === 401 || response.status === 403) {
-        if (!task.signal.aborted) end()
+        end()
+        if (method === 'parish-session') setError('Journey could not verify access to Church 46 for your account.')
+        if (method === 'parish') setError(new URLSearchParams(window.location.search).get('signin') === 'failed'
+          ? 'Journey could not verify your sign-in. Try again or contact your parish administrator.'
+          : 'Use your parish account to continue.')
         return
       }
       if (!response.ok) throw Error()
@@ -90,6 +109,9 @@ export default function ParishWorkspace() {
 
   return <>
     <header><strong>OM Journey</strong><span>Development · Church 46</span></header>
+    {session && signIn === 'parish-session' && <nav aria-label="Journey account">
+      <ParishSignIn signedIn />
+    </nav>}
     {session ? <>
       <h1>{session.settings.organizationName}</h1>
       <p>Fiscal year begins {session.settings.fiscalYearStart} · {session.settings.currency}</p>
@@ -101,7 +123,8 @@ export default function ParishWorkspace() {
       <h1>Parish access required</h1>
       <p role="alert">{error}</p>
       <nav><button type="button" onClick={() => void refresh()}>Check access</button>
-      <a href="/omadmin/">OM Admin staff sign-in</a></nav>
+      {signIn === 'staff' && <a href="/omadmin/">OM Admin staff sign-in</a>}
+      {signIn && signIn !== 'staff' && <ParishSignIn signedIn={signIn === 'parish-session'} />}</nav>
     </> : <p role="status">Checking your parish access…</p>}
   </>
 }

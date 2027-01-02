@@ -5,35 +5,49 @@ const churchId = 46;
 const supported = new Set(['people.manage', 'vendors.create', 'facilities.create', 'assets.create', 'facilities.read']);
 const bearer = value => typeof value === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
 
+const actor = id => Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+const fresh = (time, expiresAt) => Number.isSafeInteger(time) && time >= 0 && time < expiresAt;
+function trusted(origin) {
+  try {
+    const site = new URL(origin);
+    return site.protocol === 'https:' && site.origin === origin;
+  } catch { return false; }
+}
+
+async function check(origin, path, token, request) {
+  const response = await request(origin + '/api/omai/product-access/' + path, {
+    method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
+    signal: AbortSignal.timeout(5000),
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+  });
+  if (response.status !== 200 || response.redirected) return null;
+  return response.json();
+}
+
+// The same OMAI subject mapping is required before starting a parish
+// session and on every subsequent operation. No token claims are read here.
+async function verifyJourneyIdentity({ origin, accessToken, request = fetch, now = Date.now }) {
+  if (!trusted(origin) || !bearer(accessToken)) return null;
+  const identity = await check(origin, 'journey-identity', accessToken, request);
+  if (!actor(identity?.userId) || !Number.isSafeInteger(identity.expires)) return null;
+  const expiresAt = identity.expires * 1000;
+  if (!Number.isSafeInteger(expiresAt) || !fresh(now(), expiresAt)) return null;
+  return {userId:identity.userId, expiresAt};
+}
+
 // All dependencies, including the OMAI origin, come from the development server.
 // Recheck each time, including the command service's check before commit.
 function createJourneyLookup({ origin, getSession, getServiceToken, membershipFor, request = fetch, now = Date.now } = {}) {
   const denied = async () => null;
   if (![getSession, getServiceToken, membershipFor, request, now].every(fn => typeof fn === 'function')) return denied;
-  try {
-    const site = new URL(origin);
-    if (site.protocol !== 'https:' || site.origin !== origin) return denied;
-  } catch { return denied; }
-
-  async function check(path, token) {
-    const response = await request(origin + '/api/omai/product-access/' + path, {
-      method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
-      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
-    });
-    if (response.status !== 200 || response.redirected) return null;
-    return response.json();
-  }
+  if (!trusted(origin)) return denied;
 
   return async function lookup(req) {
     try {
       const { userId, accessToken } = await getSession(req) || {};
-      if (!Number.isSafeInteger(userId) || userId < 1 || userId > 2147483647 || !bearer(accessToken)) return null;
-      const identity = await check('journey-identity', accessToken);
-      if (identity?.userId !== userId || !Number.isSafeInteger(identity.expires)) return null;
-      const expiresAt = identity.expires * 1000;
-      const fresh = (time) => Number.isSafeInteger(time) && time >= 0 && time < expiresAt;
-      if (!Number.isSafeInteger(expiresAt) || !fresh(now())) return null;
+      if (!actor(userId)) return null;
+      const identity = await verifyJourneyIdentity({origin, accessToken, request, now});
+      if (identity?.userId !== userId) return null;
 
       const member = await membershipFor(userId, churchId);
       if (member?.userId !== userId || member.churchId !== churchId || member.active !== true ||
@@ -45,8 +59,8 @@ function createJourneyLookup({ origin, getSession, getServiceToken, membershipFo
 
       const serviceToken = await getServiceToken();
       if (!bearer(serviceToken) || serviceToken === accessToken) return null;
-      const access = await check('parishes/46/products/om-journey?userId=' + userId, serviceToken);
-      if (access?.allowed !== true || !fresh(now())) return null;
+      const access = await check(origin, 'parishes/46/products/om-journey?userId=' + userId, serviceToken, request);
+      if (access?.allowed !== true || !fresh(now(), identity.expiresAt)) return null;
       return { userId, churchId, capabilities, ...(settings ? {settings} : {}), verified: true, environment: 'development', entitled: true };
     } catch {
       // Transport and provider errors can contain credentials. Deny without forwarding them.
@@ -55,4 +69,4 @@ function createJourneyLookup({ origin, getSession, getServiceToken, membershipFo
   };
 }
 
-module.exports = { createJourneyLookup };
+module.exports = { createJourneyLookup, verifyJourneyIdentity };

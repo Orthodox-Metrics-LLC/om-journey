@@ -127,6 +127,93 @@ requires exactly four SELECT grants on the effective permissions view and
 the settings, enabled modules and version marker tables. Existing command
 grants remain unchanged.
 
+### Optional parish sign-in listener on .204
+
+The staff listener stays unchanged. To host parish sign-in without an
+embedding application, run **one** separate development process on
+`127.0.0.1:5197`. Route a given workspace origin to exactly one authority.
+Never select a listener based on a request cookie, header, role or query.
+Keep the existing staff deployment until the parish service passes these checks.
+
+**Operator dependencies**
+
+- Verify the installed OMAI service implements the [parish commerce contract](https://github.com/Orthodox-Metrics-LLC/omai/blob/4fd095e9b3039b995986e9f2277a2d0001ccda51/docs/parish-commerce-cutover.md).
+  Reconcile each active parish user's immutable Keycloak issuer and subject
+  with the correct account ID in `omai_commerce_subjects`. Confirm that ID
+  identifies the same development user in OM Admin. Never match by email.
+  OMAI must verify access-token audience `omai-commerce`, issuer, signature,
+  token type and the Journey client. Admin staff stay on the staff pilot.
+- Register a confidential authorization-code client in the `orthodoxmetrics`
+  realm. Require PKCE S256. Register exactly the public development origin
+  followed by `/api/om-journey/v1/auth/callback` as its HTTPS redirect.
+  Set `OMAI_JOURNEY_CLIENT_ID` in OMAI to this client ID.
+- Use a second confidential service-account client in the `omai` realm
+  with audience `omai-commerce` and only the `check-om-journey` resource role.
+  Verify an active church 46 Journey purchase, membership, supported grants,
+  enabled modules and settings. Supply the separate directory reader described
+  above. Signing in cannot create an account, assign a parish or grant access.
+- Supply both clients and the current app and OMAI origins in a protected
+  **server-only** service environment. Keep credentials out of CLI arguments,
+  shell history, repositories and Vite settings.
+
+| Variable | Required value |
+| --- | --- |
+| `JOURNEY_AUTH_MODE`, `OMJ_KEYCLOAK_ENABLED` | `omai` and `true` |
+| `JOURNEY_ORIGIN`, `OMJ_PUBLIC_ORIGIN` | Same approved bare development HTTPS origin |
+| `JOURNEY_DB_CREDENTIAL`, `JOURNEY_READER_CREDENTIAL` | Separate restricted writer and reader files |
+| `OMJ_KEYCLOAK_ISSUER`, `OMAI_SERVICE_ISSUER` | Same trusted HTTPS Keycloak base followed by `/realms/orthodoxmetrics` and `/realms/omai` respectively |
+| `OMJ_KEYCLOAK_CLIENT_ID`, `OMJ_KEYCLOAK_CLIENT_SECRET` | Dedicated parish sign-in client and secret |
+| `OMAI_SERVICE_CLIENT_ID`, `OMAI_SERVICE_CLIENT_SECRET` | Distinct product-check client and secret |
+| `OMAI_COMMERCE_ORIGIN` | Trusted development OMAI HTTPS origin with no trailing slash or path |
+
+Use separate random secrets of 32 to 4096 printable ASCII characters without
+spaces. Keep the OM Admin customer token independent. Before serving traffic,
+verify HTTPS certificate chains for both authorities on the application host.
+
+**Start and verify**
+
+1. Start `node server/mariadb/parish-listener.cjs` using the protected
+   service environment. Publish the matching signed-in build. Preserve the
+   operator prefix and these exact auth routes on the same HTTPS origin.
+   Forward empty same-origin POSTs to `/api/om-journey/v1/auth/start` and
+   `/api/om-journey/v1/auth/logout`. Forward GET and the intact query to
+   `/api/om-journey/v1/auth/callback`. Preserve Origin, Cookie, Set-Cookie,
+   Location, X-Journey-Signin and the existing Journey headers. Keep CORS
+   and caching off. Exclude auth queries, cookies and credentials from logs.
+   Rate-limit starts and callbacks at the proxy and strip Journey cookies
+   from requests to unrelated upstreams. Expose only these routes and the
+   operator API to this process. The existing staff readiness probe on 5196
+   does not cover this listener.
+2. At `/om-journey/`, choose **Sign in with OM Identity** with a synthetic
+   parish account. Verify the assigned actions and products. With an
+   isolated fixture, revoke membership and entitlement separately, check
+   access, and verify the work area closes. Confirm that a staff cookie alone
+   grants nothing. Check **Sign out of Journey** and revisit the workspace.
+3. For rollback, stop the parish process, remove the three auth routes and
+   restore the original staff upstream and matching signed-in build as a
+   single proxy change. No Journey schema migration is involved.
+
+The authorization code, state and browser binding expire in five minutes.
+The server exchanges the code and verifier, then verifies the bearer at
+`/api/omai/product-access/journey-identity`. Only the server holds the
+bearers. The browser receives opaque host-only Secure HttpOnly cookies.
+Every operator request rechecks OMAI identity, effective permissions and
+the per-user product decision. No browser user ID or role can replace them.
+No refresh tokens are retained. **Sign out of Journey** ends only this
+application session. Keycloak and other products may remain signed in.
+
+This development process holds up to 256 pending authorizations and 512
+sessions in memory. Session lifetime ends at the earlier of the provider
+expirations or 15 minutes. Restarting signs everyone out. Keep it single
+instance. A persistent protected session store, host approval and separate
+cutover checks are required for any .203 deployment.
+
+After the Node checks and signed-in build, `node validation/ombrain-signin.mjs`
+exercises the mobile sign-in, entitlement revocation and logout paths with
+synthetic providers. It requires Playwright Chromium, OpenSSL and NSS
+`certutil` on Linux. The fixture trusts its loopback certificate only in a
+temporary browser profile.
+
 ### Checks
 
 `node --test validation/journey-access.test.cjs validation/journey-workspace.test.cjs test/product-planner.test.cjs`
