@@ -134,7 +134,8 @@ approval, module, settings or reader access must leave this integration off.
    `om_admin_dev.om_admin_effective_permissions`. The installer also needs
    CREATE VIEW for `om_admin_dev.om_journey_46_ready`. Use the approved view
    owner. If the view exists, compare its definition and owner first.
-   The script never replaces an existing view. For a new installation run
+   The script requires a fresh session on om-devdb with om_admin_dev selected
+   and never replaces an existing view. For a new installation run
 
    ```sh
    mariadb --protocol=socket om_admin_dev < server/mariadb/parish-eligibility.sql

@@ -94,7 +94,8 @@ CREATE VIEW om_admin_dev.om_admin_effective_permissions AS
 CREATE TABLE journey_settings(church_id INT PRIMARY KEY, organization_name VARCHAR(160), fiscal_year_start DATE,
   currency CHAR(3), revision BIGINT UNSIGNED);
 INSERT INTO journey_settings VALUES(46,'Test workspace','2027-07-01','CAD',1);
-CREATE TABLE journey_enabled_modules(church_id INT, module_key VARCHAR(32));
+CREATE TABLE journey_enabled_modules(church_id INT,
+  module_key ENUM('membership','vendors','assets','facilities') CHARACTER SET ascii COLLATE ascii_bin);
 INSERT INTO journey_enabled_modules VALUES(46,'vendors');
 CREATE TABLE journey_module_schema(church_id INT PRIMARY KEY,module_version INT);
 INSERT INTO journey_module_schema VALUES(46,2);
@@ -114,7 +115,15 @@ INSERT INTO orthodoxmetrics_db_dev.churches VALUES
   (46,1,'active_paid','om_church_46_dev'),(296,1,'active_paid','om_church_296_dev');
 SQL
 if bash server/mariadb/provision-dev.sh --check "$ip" --reader </dev/null >/dev/null 2>&1; then exit 1; fi
+if sql om_church_46_dev < server/mariadb/parish-eligibility.sql >/dev/null 2>&1; then
+  echo 'Eligibility view installer accepted the wrong schema.' >&2
+  exit 1
+fi
 sql om_admin_dev < server/mariadb/parish-eligibility.sql
+if sql om_admin_dev < server/mariadb/parish-eligibility.sql >/dev/null 2>&1; then
+  echo 'Eligibility view installer replaced an existing object.' >&2
+  exit 1
+fi
 bash server/mariadb/provision-dev.sh --create "$ip" --reader </dev/null
 docker_reader=/var/lib/om-journey-dev/parish-reader.json
 [[ -f $docker_reader && $(stat -c '%u:%a' "$docker_reader") == 0:600 ]] || { echo "Reader credential shape failed"; exit 1; }

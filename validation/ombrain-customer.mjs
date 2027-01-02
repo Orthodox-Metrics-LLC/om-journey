@@ -86,7 +86,7 @@ try {
     assert.equal(await area.getByLabel('Message').evaluate(el => el === document.activeElement),true)
     await area.getByLabel('Message').fill('Thank you.')
     await button('Send reply').click()
-    await area.getByText('Thank you.').waitFor()
+    await area.locator('.pc-thread').getByText('Thank you.').waitFor()
     assert.equal(sent[2].ticket,'SUP-50')
     assert.notEqual(sent[2].request_id,sent[0].request_id)
     assert.equal(sent.length,3)
