@@ -164,7 +164,7 @@ The local preview and the older platform Journey import stay separate.
 3. Set `OM_RECORDS_CUSTOMER_ORIGIN` and `OM_CEMETERY_CUSTOMER_ORIGIN` on
    the Journey server only after confirming each development destination.
    Use bare HTTPS origins without a trailing slash, path, query or credentials.
-   Records opens `/portal/records` and Cemetery opens
+   Records opens `/portal/records?church=46` and Cemetery opens
    `/apps/cemetery/?churchId=46#/map`. Only granted products appear. Missing
    or invalid origins show the product without a link. Each destination checks
    its own sign-in and parish access.

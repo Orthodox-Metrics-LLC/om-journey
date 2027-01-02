@@ -278,7 +278,7 @@ test('Journey issues only authenticated, tenant-bound product calls and projects
     return Response.json({ok:true,ticket:'SUP-50',replayed:calls.length>2,staff:'secret'});
   }});
   const result = await customer('workspace',actor,{});
-  assert.deepEqual(result,{...inbox,links:{'om-records':'https://records.example.invalid/portal/records',
+  assert.deepEqual(result,{...inbox,links:{'om-records':'https://records.example.invalid/portal/records?church=46',
     'om-cemetery':'https://cemetery.example.invalid/apps/cemetery/?churchId=46#/map'}});
   const create = {request_id:randomUUID(),title:'Account issue',message:'Please check my access.'};
   const reply = {request_id:randomUUID(),ticket:'SUP-50',message:'Thanks.'};

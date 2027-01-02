@@ -4,7 +4,7 @@
 // come from Journey's live authority. A service credential is never a user grant.
 const admin = 'https://om-devapps.om.internal/api/admin/products/';
 const destinations = {
-  'om-records': ['OM_RECORDS_CUSTOMER_ORIGIN', '/portal/records'],
+  'om-records': ['OM_RECORDS_CUSTOMER_ORIGIN', '/portal/records?church=46'],
   'om-cemetery': ['OM_CEMETERY_CUSTOMER_ORIGIN', '/apps/cemetery/?churchId=46#/map'],
 };
 const statuses = ['open', 'in_progress', 'waiting', 'resolved', 'closed'];

@@ -65,7 +65,7 @@ try {
     await button('Products and support').click()
     await area.getByText('Customer OM-15').waitFor()
     assert.equal(await area.getByRole('link',{name:'OM Cemetery'}).count(),0)
-    assert.equal(await area.getByRole('link',{name:'OM Records'}).getAttribute('href'),env.OM_RECORDS_CUSTOMER_ORIGIN+'/portal/records')
+    assert.equal(await area.getByRole('link',{name:'OM Records'}).getAttribute('href'),env.OM_RECORDS_CUSTOMER_ORIGIN+'/portal/records?church=46')
     await button('New request').click()
     assert.equal(await area.getByText(/Prior question/).count(),0)
     assert.equal(await area.getByLabel('Subject').evaluate(el => el === document.activeElement),true)
