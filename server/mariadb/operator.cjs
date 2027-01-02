@@ -13,7 +13,7 @@ const lessons = new Map([
 const guideEnabled = () => Boolean(process.env.OMBRAIN_GUIDES_URL?.trim() && process.env.OMBRAIN_GUIDES_TOKEN?.trim());
 
 // Mount on the authenticated development app, separately from the demo.
-function createParishOperator({ pool, lookup, origin, planTurn, bindSession = false, guideTurn }) {
+function createParishOperator({ pool, lookup, origin, planTurn, bindSession = false, guideTurn, customer }) {
   const site = new URL(origin);
   if (!pool?.getConnection || typeof lookup !== 'function' || site.origin !== origin ||
       !(site.protocol === 'https:' || (site.hostname === '127.0.0.1' && site.protocol === 'http:'))) {
@@ -53,7 +53,7 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
       res.end(JSON.stringify(body));
     };
     const deny = () => send(403,{error:'access_unavailable'});
-    const op = /^\/api\/journey\/operator\/(session|context|guide|plan|confirm)$/.exec(req.url)?.[1];
+    const op = /^\/api\/journey\/operator\/(session|context|guide|plan|confirm|workspace|support)$/.exec(req.url)?.[1];
     if (!op) return send(404,{error:'not_found'});
     if (req.method !== 'POST' || req.headers.origin !== origin ||
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
@@ -75,8 +75,25 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
           const user = await lookup(req);
           if (!available(user).length) return deny();
           return send(200,{userId:user.userId, churchId:46, settings:settingsFor(user.settings),
-            view:keyFor(req,user), guideEnabled:guideEnabled()});
+            view:keyFor(req,user), guideEnabled:guideEnabled(), customerEnabled:typeof customer === 'function'});
         } catch { return deny(); }
+      }
+      if (op === 'workspace' || op === 'support') {
+        // The customer service independently verifies the linked organization
+        // and current product access. Keep its outages separate from parish data.
+        if (!bindSession || typeof customer !== 'function') return deny();
+        let subject;
+        try { subject = await currentSubject(req); } catch { return deny(); }
+        let result;
+        try { result = await customer(op,subject,body); }
+        catch (error) {
+          if (error?.status === 400) return send(400,{error:'invalid_request'});
+          if (error?.status === 403) return send(403,{error:'customer_denied'});
+          if (error?.status === 409) return send(409,{error:'customer_conflict'});
+          return send(503,{error:'customer_unavailable'});
+        }
+        try { await subjectFor(req,subject.userId); } catch { return deny(); }
+        return send(200,result);
       }
       if (op === 'guide') {
         // Only the bound workspace can request help. The current grants supply

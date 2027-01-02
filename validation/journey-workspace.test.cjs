@@ -259,3 +259,138 @@ test('anonymous, stale, revoked or cross-account requests never reach a parish s
   assert.equal((await post('confirm',command,view)).status,200);
   assert.equal(commits,1);
 });
+
+const { createCustomerClient } = require('../server/mariadb/customer.cjs');
+const productToken = 'test-journey-'.padEnd(40,'0');
+const customerEnv = {OM_JOURNEY_PRODUCT_TOKEN:productToken,
+  OM_RECORDS_CUSTOMER_ORIGIN:'https://records.example.invalid', OM_CEMETERY_CUSTOMER_ORIGIN:'https://cemetery.example.invalid'};
+const actor = {...member,verified:true,entitled:true};
+const inbox = {ok:true,customer:'OM-15',products:['om-journey','om-records','om-cemetery'],
+  tickets:[{id:'SUP-50',status:'waiting',title:'Account issue',messages:[
+    {from:'customer',body:'Please check my access.'},{from:'staff',body:'Try again.'}]}]};
+
+test('Journey issues only authenticated, tenant-bound product calls and projects public support fields', async () => {
+  const calls = [];
+  const customer = createCustomerClient({env:customerEnv,request:async (url,options) => {
+    calls.push({url,options});
+    if (url.endsWith('/workspace')) return Response.json({...inbox,private:'secret',links:{'om-records':'https://untrusted.invalid'},
+      tickets:[{...inbox.tickets[0],owner:'secret',notes:['secret']}]});
+    return Response.json({ok:true,ticket:'SUP-50',replayed:calls.length>2,staff:'secret'});
+  }});
+  const result = await customer('workspace',actor,{});
+  assert.deepEqual(result,{...inbox,links:{'om-records':'https://records.example.invalid/portal/records',
+    'om-cemetery':'https://cemetery.example.invalid/apps/cemetery/?churchId=46#/map'}});
+  const create = {request_id:randomUUID(),title:'Account issue',message:'Please check my access.'};
+  const reply = {request_id:randomUUID(),ticket:'SUP-50',message:'Thanks.'};
+  assert.deepEqual(await customer('support',actor,create),{ok:true,ticket:'SUP-50',replayed:false});
+  assert.deepEqual(await customer('support',actor,reply),{ok:true,ticket:'SUP-50',replayed:true});
+  for (const [index, {url,options}] of calls.entries()) {
+    assert.equal(url,'https://om-devapps.om.internal/api/admin/products/'+(index ? 'support' : 'workspace'));
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.cache,'no-store');
+    assert.equal(options.method,'POST');
+    assert.deepEqual(options.headers,{Accept:'application/json','Content-Type':'application/json','X-OM-Product-Token':productToken});
+    assert.deepEqual(JSON.parse(options.body),{product_key:'om-journey',user_id:34,church_id:46,...[{},create,reply][index]});
+  }
+  for (const origin of ['http://records.invalid','https://name@records.invalid','https://records.invalid/a','javascript:alert(1)']) {
+    const call = createCustomerClient({env:{...customerEnv,OM_RECORDS_CUSTOMER_ORIGIN:origin},request:async () =>
+      Response.json({...inbox,products:['om-journey','om-records']})});
+    assert.deepEqual((await call('workspace',actor,{})).links,{});
+  }
+});
+
+test('disabled customer client, invalid inputs and inactive identities cannot reach OM Admin', async () => {
+  for (const env of [{},{OM_JOURNEY_PRODUCT_TOKEN:'short'},{...customerEnv,OM_JOURNEY_PRODUCT_TOKEN:'x'.repeat(32)+' '},
+      {...customerEnv,OMBRAIN_GUIDES_TOKEN:productToken},{...customerEnv,OM_RECORDS_PRODUCT_TOKEN:productToken}])
+    assert.equal(createCustomerClient({env}),null);
+  let hits = 0;
+  const call = createCustomerClient({env:customerEnv,request:async () => {hits++; throw Error();}});
+  for (const patch of [{verified:false},{entitled:false},{churchId:296},{environment:'production'},{userId:0},{userId:'34'}])
+    await assert.rejects(call('workspace',{...actor,...patch},{}),{status:403});
+  const create = {request_id:randomUUID(),title:'My request',message:'Question'};
+  for (const input of [null,{},[],{...create,ticket:'SUP-2'},{...create,request_id:'x'},
+      {...create,message:' '},{...create,title:'x'.repeat(161)},{...create,message:'x'.repeat(2001)},
+      {...create,church_id:296},{...create,user_id:35},{...create,product_key:'om-cemetery'},
+      {...create,internal_only:false},{...create,context:{name:'private'}},
+      {ticket:'SUP-0',request_id:randomUUID(),message:'Hello'}])
+    await assert.rejects(call('support',actor,input),{status:400});
+  await assert.rejects(call('workspace',actor,{userId:34}),{status:400});
+  await assert.rejects(call('../other',actor,{}),{status:400});
+  assert.equal(hits,0);
+});
+
+test('malformed or unavailable customer service cannot disclose provider data or claim a save', async () => {
+  let response;
+  const call = createCustomerClient({env:customerEnv,request:async () => {
+    if (response instanceof Error) throw response;
+    return response;
+  }});
+  const ticket = inbox.tickets[0];
+  for (const change of [{ok:false},{products:['om-records']},{products:['om-journey','unknown']},
+      {customer:'invalid'},{tickets:Array(21).fill(ticket)},{tickets:[ticket,ticket]},
+      {tickets:[{...ticket,status:'bad'}]},{tickets:[{...ticket,messages:[{from:'staff',body:'secret',internal_only:true}]}]},
+      {tickets:[{...ticket,messages:[{from:'internal',body:'secret'}]}]}]) {
+    response = Response.json({...inbox,...change});
+    await assert.rejects(call('workspace',actor,{}),{status:503});
+  }
+  for (const status of [400,403,409,500,502]) {
+    response = new Response('private diagnostics',{status});
+    await assert.rejects(call('workspace',actor,{}),{status:status>=500 ? 503 : status,message:'Customer service unavailable'});
+  }
+  for (response of [new Error('private'),new Response('<html>'),Response.redirect('https://untrusted.invalid'),
+    Response.json({ok:true,replayed:false,ticket:'SUP-2'}),Response.json({ok:true,ticket:'SUP-1'})])
+    await assert.rejects(call('support',actor,{ticket:'SUP-1',request_id:randomUUID(),message:'help'}),
+      {status:503,message:'Customer service unavailable'});
+});
+
+test('product support requires the signed view, fresh access before and after and no parish database or planner', async t => {
+  let grant = member, hits = 0, change = () => {}, forbidden = 0;
+  const lookup = createStaffLookup({origin,request:async () => Response.json(grant)});
+  const customer = createCustomerClient({env:customerEnv,request:async url => {
+    hits++; change();
+    return url.endsWith('/workspace') ? Response.json(inbox) : Response.json({ok:true,ticket:'SUP-2',replayed:false});
+  }});
+  function unexpected() { forbidden++; throw Error('Unexpected'); }
+  const options = {origin,lookup,pool:{getConnection:unexpected},planTurn:unexpected};
+  const signed = createParishOperator({...options,bindSession:true,customer});
+  const off = createParishOperator({...options,bindSession:true});
+  const unbound = createParishOperator({...options,customer});
+  let handler = off;
+  const server = createServer((req,res)=>handler(req,res));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const send = (op, body, view='', headers={}) => fetch(
+    'http://127.0.0.1:'+server.address().port+'/api/journey/operator/'+op,{
+      method:'POST',headers:{origin,cookie,'Content-Type':'application/json','X-OM-Operator':'1','X-Journey-View':view,...headers},
+      body:JSON.stringify(body)});
+  const disabled = await (await send('session',{})).json();
+  assert.equal(disabled.customerEnabled,false);
+  assert.equal((await send('workspace',{},disabled.view)).status,403);
+  handler = signed;
+  const {view,customerEnabled} = await (await send('session',{})).json();
+  assert.equal(customerEnabled,true);
+  const create = {title:'Support request',message:'No access',request_id:randomUUID()};
+  for (const headers of [{cookie:''},{origin:'https://other.invalid'},{'X-Journey-View':''},
+      {'X-OM-Operator':'0'},{'Sec-Fetch-Site':'cross-site'}])
+    assert.equal((await send('support',create,view,headers)).status,403);
+  assert.equal((await send('support',{...create,church_id:296},view)).status,400);
+  grant = {...member,userId:35};
+  assert.equal((await send('workspace',{},view)).status,403);
+  grant = member;
+  handler = unbound;
+  assert.equal((await send('support',create,view)).status,403);
+  assert.equal(hits,0);
+  handler = signed;
+  const response = await send('workspace',{},view);
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  assert.equal((await response.json()).tickets[0].id,'SUP-50');
+  assert.deepEqual(await (await send('support',create,view)).json(),{ok:true,ticket:'SUP-2',replayed:false});
+  change = () => { grant = {...member,active:false}; };
+  const denied = await send('workspace',{},view);
+  assert.equal(denied.status,403);
+  assert.deepEqual(await denied.json(),{error:'access_unavailable'});
+  assert.equal((await send('support',create,view)).status,403);
+  assert.equal(hits,3);
+  assert.equal(forbidden,0);
+});

@@ -3,6 +3,7 @@ const http = require('node:http');
 const { openDevelopmentStore, openMembershipReader } = require('./dev-store.cjs');
 const { createMembershipFor, createStaffLookup } = require('./parish-access.cjs');
 const { createJourneyLookup } = require('./journey-access.cjs');
+const { createCustomerClient } = require('./customer.cjs');
 const { createParishOperator } = require('./operator.cjs');
 const { planTurn } = require('../product-planner.cjs');
 
@@ -61,7 +62,8 @@ async function openWorkspace({ appOrigin, credentialFile, readerFile, mode, acce
       throw Error('Select exactly one development identity provider');
     }
     pool = await openDevelopmentStore(credentialFile);
-    const operator = createParishOperator({pool, origin:appOrigin, planTurn, lookup, bindSession:true});
+    const operator = createParishOperator({pool, origin:appOrigin, planTurn, lookup, bindSession:true,
+      customer:createCustomerClient()});
     return {handle:mode === 'om-admin-staff' ? createStaffHandler(pool,operator) : operator, close};
   } catch (err) {
     await close();

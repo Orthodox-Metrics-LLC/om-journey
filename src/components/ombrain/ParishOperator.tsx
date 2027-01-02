@@ -146,5 +146,22 @@ function SessionOperator({ userId, onCreated, workspaceView, onAccessLost }: Pro
       if (action) return { kind: 'draft', actionId: action.id, fields: {}, message: 'Review the details below.' }
       return { kind: 'answer', message: 'The model is unavailable. Choose an action from the menu or say its exact name.' }
     }}
-  />
+  >
+    {workspaceView && context && <details className="parish-start">
+      <summary>Getting started with your parish</summary>
+      <p>Check the parish name and fiscal year above. Choose a task below, review the draft, then save.</p>
+      <ul>
+        {context.actions.includes('people.createFamily') && <li>
+          {context.households.length ? 'For an existing household, choose Add a person to a household. For a new one, register a new family.'
+            : 'Register a new family with its first member before adding anyone else to that household.'}
+        </li>}
+        {context.actions.includes('vendors.create') && <li>Choose Add a vendor to record a supplier. Start with the business name.</li>}
+        {context.actions.includes('facilities.create') && <li>Choose Add a facility to record a building or room and its type.</li>}
+        {context.actions.includes('assets.create') && <li>Add an asset with its category, quantity and unit.
+          {context.facilities.length > 0 && ' Select a facility if you know where it belongs.'}
+        </li>}
+      </ul>
+      <p>Missing a task? Ask your parish administrator to check your assigned access.</p>
+    </details>}
+  </ProductOperator>
 }

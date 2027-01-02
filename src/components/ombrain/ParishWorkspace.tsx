@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import ParishCustomer from './ParishCustomer'
 import ParishOperator from './ParishOperator'
 import ProductGuide, { type GuideInput, type GuideResult } from './ProductGuide'
 
@@ -7,6 +8,7 @@ type Session = {
   churchId: 46
   view: string
   guideEnabled?: boolean
+  customerEnabled?: boolean
   settings: { organizationName: string; currency: string; fiscalYearStart: string; revision: number }
 }
 
@@ -91,6 +93,7 @@ export default function ParishWorkspace() {
     {session ? <>
       <h1>{session.settings.organizationName}</h1>
       <p>Fiscal year begins {session.settings.fiscalYearStart} · {session.settings.currency}</p>
+      {session.customerEnabled === true && <ParishCustomer key={session.view} view={session.view} onAccessLost={end} />}
       {session.guideEnabled === true && <ProductGuide product="journey" request={requestGuide}
         contextKey={JSON.stringify(['parish',session.userId,session.churchId,session.view])} />}
       <ParishOperator userId={session.userId} sessionKey={session.view} workspaceView={session.view} onAccessLost={end} />
@@ -98,7 +101,7 @@ export default function ParishWorkspace() {
       <h1>Parish access required</h1>
       <p role="alert">{error}</p>
       <nav><button type="button" onClick={() => void refresh()}>Check access</button>
-      <a href="/om-admin/">OM Admin staff sign-in</a></nav>
+      <a href="/omadmin/">OM Admin staff sign-in</a></nav>
     </> : <p role="status">Checking your parish access…</p>}
   </>
 }
