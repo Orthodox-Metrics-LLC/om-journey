@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useChms } from '../chms/api'
 import { can } from '../chms/core'
 import { ChmsIcon } from '../chms/ChmsApp'
@@ -8,6 +8,35 @@ import { memberRequest, matchesWorkspace, searchParish, searchRank, workspaceAct
 import { familySearch } from '../chms/family/welcome'
 
 export interface WorkspaceDestination { path: string; label: string; group: string; icon?: ReactNode }
+
+// Load Journey's account page in a fresh document, outside the demo router.
+// Only the canonical HTTPS origin serves it locally.
+const journeyOrigin = 'https://apps.orthodoxplatform.com'
+const products = {
+  path: '/my-products',
+  label: 'My products',
+  group: 'Orthodox Metrics account',
+  terms: 'om apps purchases purchased subscriptions login sign log in',
+}
+
+export function MyProductsLink({ ref }: { ref?: Ref<HTMLAnchorElement> }) {
+  const hint = useId()
+  const href = window.location.origin === journeyOrigin ? products.path : journeyOrigin + products.path
+  return <a className="workspace-products" ref={ref} href={href} rel="noreferrer" referrerPolicy="no-referrer"
+    aria-label={products.label} aria-describedby={hint} title="Open My products in OM Journey with your Orthodox Metrics account">
+    <span className="side-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
+      </svg>
+    </span>
+    <span><strong>{products.label}</strong><small id={hint}>{products.group}<span className="sr-only"> outside this demo</span></small></span>
+    <span className="side-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 19 19 5M7 5h12v12"/>
+      </svg>
+    </span>
+  </a>
+}
 
 // A route may focus its own request, row or editor. Give that precedence over
 // the page heading, including while a lazy workspace is opening.
@@ -48,7 +77,7 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const navigating = useRef(false)
   const beforeHelp = useRef('')
   const more = useRef<HTMLButtonElement>(null)
-  const results = useRef<Array<HTMLButtonElement | null>>([])
+  const results = useRef<Array<HTMLButtonElement | HTMLAnchorElement | null>>([])
   const titleId = useId()
   const update = (value: string) => { setQuery(value); setLimit(12) }
   const shortcuts: WorkspaceDestination[] = [
@@ -68,7 +97,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     ] : []),
   ]
   const normalized = familySearch(query)
-  const guided = questionText(normalized) !== undefined
+  const question = questionText(normalized)
+  const guided = question !== undefined
   const request = open && normalized ? memberRequest(state, context, normalized) : undefined
   const suggestions = open && !request ? workspaceActions(state, context, query) : []
   const actions: WorkspaceDestination[] = suggestions.map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> }))
@@ -92,6 +122,8 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
     seen.add(item.path)
     return true
   })
+  const accountQuery = (question ?? normalized).replace(/^(?:open|view|find|see|access) /, '')
+  if (accountQuery && matchesWorkspace(products, accountQuery)) destinations.push(products)
   const pages = [...actions, ...destinations]
     .sort((a, b) => searchRank(a.label, normalized) - searchRank(b.label, normalized))
   const records = open ? searchParish(state, context, query).map(item => ({ ...item, icon: <ChmsIcon name={item.symbol}/> })) : []
@@ -99,7 +131,9 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
   const matches = all.slice(0, limit)
   const leaders = pages.length ? pages : records
   const exactRecord = records.length > 0 && searchRank(records[0].label, normalized) === 0
-  const needsChoice = !normalized || (pages.length > 0 && exactRecord) || (leaders.length > 1 &&
+  // A partial search like “Orthodox” shouldn't take someone out of the demo.
+  const partialAccount = leaders[0] === products && !/\b(?:products?|apps|purchases|account|login|sign in|log in)\b/.test(accountQuery)
+  const needsChoice = !normalized || partialAccount || (pages.length > 0 && exactRecord) || (leaders.length > 1 &&
     searchRank(leaders[0].label, normalized) === searchRank(leaders[1].label, normalized))
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -192,24 +226,26 @@ export function WorkspaceSearch({ items, onNavigate }: { items: WorkspaceDestina
           if (event.key === 'Enter' && matches.length) {
             event.preventDefault()
             if (needsChoice) results.current[0]?.focus()
+            else if (matches[0] === products) results.current[0]?.click()
             else choose(matches[0].path)
           }
         }} />
       <div className="workspace-search-results">
         <ul aria-label="Available workspaces">
-          {matches.map((item, index) => <li key={item.group + item.path + index}>
-            <button ref={node => { results.current[index] = node }} type="button" onClick={() => choose(item.path)} onKeyDown={event => {
-              if (event.key === 'Enter' && event.repeat) event.preventDefault()
-              if (event.key === 'ArrowDown') {
-                event.preventDefault()
-                const next = index + 1 < matches.length ? results.current[index + 1] : more.current ?? input.current
-                next?.focus()
-              }
-              if (event.key === 'ArrowUp') { event.preventDefault(); if (index === 0) input.current?.focus(); else results.current[index - 1]?.focus() }
-            }}>
-              <span className="side-icon">{item.icon}</span><span><strong>{item.label}</strong><small>{item.group}</small></span>
-              <span aria-hidden="true" className="side-icon"><ChmsIcon name="arrow"/></span>
-            </button>
+          {matches.map((item, index) => <li key={item.group + item.path + index} onKeyDown={event => {
+            if (event.key === 'Enter' && event.repeat) event.preventDefault()
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              const next = index + 1 < matches.length ? results.current[index + 1] : more.current ?? input.current
+              next?.focus()
+            }
+            if (event.key === 'ArrowUp') { event.preventDefault(); if (index === 0) input.current?.focus(); else results.current[index - 1]?.focus() }
+          }}>
+            {item === products ? <MyProductsLink ref={node => { results.current[index] = node }}/> :
+              <button ref={node => { results.current[index] = node }} type="button" onClick={() => choose(item.path)}>
+                <span className="side-icon">{item.icon}</span><span><strong>{item.label}</strong><small>{item.group}</small></span>
+                <span aria-hidden="true" className="side-icon"><ChmsIcon name="arrow"/></span>
+              </button>}
           </li>)}
           {all.length > matches.length && <li><button ref={more} type="button" onKeyDown={event => {
             if (event.key === 'ArrowUp') { event.preventDefault(); results.current[matches.length - 1]?.focus() }
