@@ -400,7 +400,9 @@ const { createJourneyLookup } = require('../server/mariadb/journey-access.cjs');
 const { createParishSignIn } = require('../server/mariadb/parish-signin.cjs');
 const { openParishListener } = require('../server/mariadb/parish-listener.cjs');
 const realm = 'https://login.example.invalid/realms/';
-const signInEnv = {JOURNEY_AUTH_MODE:'omai', OMJ_KEYCLOAK_ENABLED:'true', JOURNEY_ORIGIN:origin, OMJ_PUBLIC_ORIGIN:origin,
+const parishOrigin = 'https://journey.example.invalid';
+const signInEnv = {JOURNEY_AUTH_MODE:'omai', OMJ_KEYCLOAK_ENABLED:'true', JOURNEY_ORIGIN:parishOrigin,
+  OMJ_PUBLIC_ORIGIN:parishOrigin, OM_JOURNEY_CUSTOMER_ORIGIN:parishOrigin,
   JOURNEY_DB_CREDENTIAL:'writer', JOURNEY_READER_CREDENTIAL:'reader',
   OMJ_KEYCLOAK_ISSUER:realm+'orthodoxmetrics', OMJ_KEYCLOAK_CLIENT_ID:'journey',
   OMJ_KEYCLOAK_CLIENT_SECRET:'a'.repeat(32), OMAI_COMMERCE_ORIGIN:'https://authority.example.invalid',
@@ -412,7 +414,8 @@ test('the parish listener requires explicit independent development authorities 
   function open(options) {
     opened++;
     assert.equal(options.mode,'omai');
-    assert.equal(options.appOrigin,origin);
+    assert.equal(options.appOrigin,parishOrigin);
+    assert.equal(options.customerOrigin,parishOrigin);
     assert.equal(options.readerFile,'reader');
     assert.equal(options.credentialFile,'writer');
     assert.equal(options.access.origin,signInEnv.OMAI_COMMERCE_ORIGIN);
@@ -420,6 +423,7 @@ test('the parish listener requires explicit independent development authorities 
     return {close:() => {closed++}};
   }
   for (const change of [{JOURNEY_AUTH_MODE:'om-admin-staff'},{OMJ_KEYCLOAK_ENABLED:undefined},
+      {OM_JOURNEY_CUSTOMER_ORIGIN:undefined},{OM_JOURNEY_CUSTOMER_ORIGIN:'https://other.invalid'},
       {JOURNEY_ORIGIN:'https://untrusted.invalid',OMJ_PUBLIC_ORIGIN:'https://untrusted.invalid'},
       {OMJ_PUBLIC_ORIGIN:'https://192.168.1.204'},{OMJ_KEYCLOAK_ISSUER:realm+'omai'},
       {OMAI_COMMERCE_ORIGIN:'http://authority.invalid'},{OMAI_COMMERCE_ORIGIN:'https://user@authority.invalid'},
@@ -428,6 +432,15 @@ test('the parish listener requires explicit independent development authorities 
       {OMAI_SERVICE_CLIENT_SECRET:undefined},{OMJ_KEYCLOAK_CLIENT_SECRET:'b'.repeat(32)},
       {OM_JOURNEY_PRODUCT_TOKEN:'a'.repeat(32)}])
     await assert.rejects(openParishListener({env:{...signInEnv,...change},open}),/identity configuration/);
+  for (const site of [origin,origin+':8443','https://192.168.1.204','http://journey.example.invalid',
+      'https://user@journey.example.invalid',parishOrigin+'/',parishOrigin+'?state=1',parishOrigin+'#fragment']) {
+    const env = {...signInEnv, JOURNEY_ORIGIN:site, OMJ_PUBLIC_ORIGIN:site, OM_JOURNEY_CUSTOMER_ORIGIN:site};
+    await assert.rejects(openParishListener({env,open}),/identity configuration/);
+  }
+  const origins = {appOrigin:parishOrigin,customerOrigin:parishOrigin};
+  await assert.rejects(openWorkspace({...origins,mode:'om-admin-staff'}),/development HTTPS origin/);
+  await assert.rejects(openWorkspace({appOrigin:parishOrigin,mode:'omai'}),/development HTTPS origin/);
+  await assert.rejects(openWorkspace({...origins,mode:'omai'}),/Missing OMAI/);
   assert.equal(opened,0);
   const listener = await openParishListener({env:signInEnv,open});
   await listener.close();
@@ -454,14 +467,19 @@ async function parishFixture(t) {
   const signin = createParishSignIn({env:signInEnv,now,request});
   const lookup = createJourneyLookup({...signin.access,now,request,
     membershipFor:(id,church) => id === 34 && church === 46 ? state.grant : null});
-  const server = createServer(signin.wrap(createParishOperator({origin, bindSession:true, lookup,
+  const handle = signin.wrap(createParishOperator({origin:parishOrigin, bindSession:true, lookup,
     pool:{getConnection(){ throw Error('Unexpected write'); }},
-    customer:async (op,subject) => ({op,id:subject.userId,church:subject.churchId})})));
+    customer:async (op,subject) => ({op,id:subject.userId,church:subject.churchId})}));
+  const server = createServer((req,res) => {
+    // Simulate the two virtual hosts on the same loopback HTTP test server.
+    req.headers.host = new URL(state.staffHost ? origin : parishOrigin).host;
+    return handle(req,res);
+  });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => { server.close(); signin.close(); });
   const site = 'http://127.0.0.1:'+server.address().port;
   const post = (path,session='',headers={},body) => fetch(site+signInPath+path,
-    {method:'POST',redirect:'manual',headers:{cookie:session,origin,...headers},body});
+    {method:'POST',redirect:'manual',headers:{cookie:session,origin:parishOrigin,...headers},body});
   const start = async (session) => {
     const response = await post('start',session);
     assert.equal(response.status,303);
@@ -476,17 +494,21 @@ async function parishFixture(t) {
   const callback = ({session,params}) => fetch(site+signInPath+'callback?'+params,
     {redirect:'manual',headers:{cookie:session,authorization:'Bearer forged'}});
   const operator = (session,op='session',view='') => fetch(site+'/api/journey/operator/'+op,{
-    method:'POST',headers:{origin,cookie:session,'Content-Type':'application/json','X-OM-Operator':'1',
+    method:'POST',headers:{origin:parishOrigin,cookie:session,'Content-Type':'application/json','X-OM-Operator':'1',
       'X-Journey-View':view,authorization:'Bearer forged','X-User-Id':'123'},body:'{}'});
   return {state,post,start,callback,operator};
 }
 
 test('parish PKCE binds the browser and user, keeps credentials on the server and enforces revocation', async t => {
   const {state,post,start,callback,operator} = await parishFixture(t);
+  state.staffHost = true;
+  assert.equal((await post('start')).status,403);
+  assert.equal((await operator(cookie)).headers.get('x-journey-signin'),null);
+  state.staffHost = false;
   const forged = await operator(cookie);
   assert.equal(forged.status,403);
   assert.equal(forged.headers.get('x-journey-signin'),'parish');
-  for (const headers of [{origin:''},{origin:'https://other.invalid'},{'sec-fetch-site':'cross-site'}])
+  for (const headers of [{origin},{origin:''},{origin:'https://other.invalid'},{'sec-fetch-site':'cross-site'}])
     assert.equal((await post('start','',headers)).status,403);
   assert.equal((await post('start','',{},'user_id=34')).status,403);
   const flow = await start();
@@ -495,7 +517,7 @@ test('parish PKCE binds the browser and user, keeps credentials on the server an
   assert.equal(url.searchParams.get('response_type'),'code');
   assert.equal(url.searchParams.get('scope'),'openid');
   assert.equal(url.searchParams.get('code_challenge_method'),'S256');
-  assert.equal(url.searchParams.get('redirect_uri'),origin+signInPath+'callback');
+  assert.equal(url.searchParams.get('redirect_uri'),parishOrigin+signInPath+'callback');
   assert.equal(url.searchParams.get('client_id'),'journey');
   assert.doesNotMatch(url.href,/secret|code_verifier|access_token/);
   for (const session of ['',cookie,(await start()).session,flow.session+'; '+flow.session])
@@ -513,7 +535,7 @@ test('parish PKCE binds the browser and user, keeps credentials on the server an
   const exchange = state.calls[0].body;
   assert.equal(exchange.get('grant_type'),'authorization_code');
   assert.equal(exchange.get('code'),'issued-code');
-  assert.equal(exchange.get('redirect_uri'),origin+signInPath+'callback');
+  assert.equal(exchange.get('redirect_uri'),parishOrigin+signInPath+'callback');
   assert.equal(exchange.get('client_secret'),signInEnv.OMJ_KEYCLOAK_CLIENT_SECRET);
   assert.equal(createHash('sha256').update(exchange.get('code_verifier')).digest('base64url'),
     url.searchParams.get('code_challenge'));

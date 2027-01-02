@@ -9,6 +9,7 @@ async function openParishListener({env = process.env, open = openWorkspace} = {}
   const signin = createParishSignIn({env});
   try {
     const workspace = await open({mode:'omai', appOrigin:env.JOURNEY_ORIGIN, access:signin.access,
+      customerOrigin:env.OM_JOURNEY_CUSTOMER_ORIGIN,
       credentialFile:env.JOURNEY_DB_CREDENTIAL, readerFile:env.JOURNEY_READER_CREDENTIAL});
     return {handle:signin.wrap(workspace.handle), close() { signin.close(); return workspace.close(); }};
   } catch (error) {

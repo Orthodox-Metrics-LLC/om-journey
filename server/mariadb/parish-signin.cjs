@@ -1,5 +1,6 @@
 'use strict';
 const { randomBytes, createHash } = require('node:crypto');
+const { isParishOrigin } = require('./parish-access.cjs');
 const { verifyJourneyIdentity } = require('./journey-access.cjs');
 
 const auth = '/api/om-journey/v1/auth/';
@@ -26,7 +27,7 @@ function configuration(env) {
   const serviceSecret = env.OMAI_SERVICE_CLIENT_SECRET;
   const invalid = () => { throw Error('Missing or invalid development parish identity configuration'); };
   if (env.JOURNEY_AUTH_MODE !== 'omai' || env.OMJ_KEYCLOAK_ENABLED !== 'true' ||
-      !['https://om-devapps.om.internal','https://192.168.1.204'].includes(appOrigin) ||
+      !isParishOrigin(appOrigin,env.OM_JOURNEY_CUSTOMER_ORIGIN) ||
       env.OMJ_PUBLIC_ORIGIN !== appOrigin) invalid();
   let site, authority;
   try { site = new URL(origin); authority = new URL(issuer); } catch { invalid(); }
@@ -46,6 +47,7 @@ function configuration(env) {
 // server except for the dedicated HTTPS provider calls. No refresh token store.
 function createParishSignIn({env = process.env, request = fetch, now = Date.now} = {}) {
   const {appOrigin, issuer, serviceIssuer, origin, client, secret, serviceClient, serviceSecret} = configuration(env);
+  const host = new URL(appOrigin).host;
   const redirect = appOrigin + auth + 'callback';
   const pending = new Map(), sessions = new Map();
   let service, loading;
@@ -150,6 +152,7 @@ function createParishSignIn({env = process.env, request = fetch, now = Date.now}
   }
   function wrap(operator) {
     return async (req,res) => {
+      if ((req.headers.host ?? req.headers[':authority']) !== host) return finish(res,403);
       if (!req.url.startsWith(auth)) {
         if (req.url === '/api/journey/operator/session')
           res.setHeader('X-Journey-Signin', getSession(req) ? 'parish-session' : 'parish');

@@ -23,13 +23,12 @@ execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
 execFileSync('certutil',['-N','--empty-password','-d','sql:'+store])
 execFileSync('certutil',['-A','-d','sql:'+store,'-t','C,,','-n','Journey fixture','-i',cert])
 
-const origin = 'https://om-devapps.om.internal'
 const realm = 'https://login.example.invalid/realms/'
-const env = {JOURNEY_AUTH_MODE:'omai',OMJ_KEYCLOAK_ENABLED:'true',OMJ_PUBLIC_ORIGIN:origin,JOURNEY_ORIGIN:origin,
+const env = {JOURNEY_AUTH_MODE:'omai',OMJ_KEYCLOAK_ENABLED:'true',
   OMJ_KEYCLOAK_ISSUER:realm+'orthodoxmetrics',OMJ_KEYCLOAK_CLIENT_ID:'journey',OMJ_KEYCLOAK_CLIENT_SECRET:'a'.repeat(32),
   OMAI_SERVICE_ISSUER:realm+'omai',OMAI_SERVICE_CLIENT_ID:'service',OMAI_SERVICE_CLIENT_SECRET:'b'.repeat(32),
   OMAI_COMMERCE_ORIGIN:'https://authority.example.invalid'}
-let allowed = true, browser, host
+let allowed = true, browser
 const request = async (url,options) => {
   if (url.endsWith('/token')) return Response.json({access_token:options.body.get('grant_type') === 'authorization_code'
     ? 'fixture-person' : 'fixture-service',token_type:'Bearer',expires_in:300})
@@ -47,25 +46,20 @@ const pool = {async getConnection() {
     throw Error('Unexpected parish query')
   },release(){},destroy(){}}
 }}
-const signIn = createParishSignIn({env,request})
-const lookup = createJourneyLookup({...signIn.access,request,membershipFor})
-const handler = signIn.wrap(createParishOperator({origin,lookup,pool,bindSession:true}))
 const site = await preview({configFile:'parish/vite.config.mjs',preview:{host:'127.0.0.1',port:0,
     https:{key:readFileSync(key),cert:readFileSync(cert)}},
   plugins:[{name:'signin-fixture',configurePreviewServer(app) {
     app.middlewares.use((req,res,next) => {
       if (req.url.startsWith('/login?')) {
-        const params = new URL(req.url,host).searchParams
+        const params = new URL(req.url,origin).searchParams
         assert.equal(params.get('redirect_uri'),origin+'/api/om-journey/v1/auth/callback')
         assert.equal(params.get('code_challenge_method'),'S256')
-        res.writeHead(303,{Location:host+'/api/om-journey/v1/auth/callback?'+new URLSearchParams({
+        res.writeHead(303,{Location:origin+'/api/om-journey/v1/auth/callback?'+new URLSearchParams({
           state:params.get('state'),code:'simulated',iss:env.OMJ_KEYCLOAK_ISSUER})})
         res.end()
         return
       }
       if (!req.url.startsWith('/api/')) return next()
-      // Only this test translates the loopback Origin to the HTTPS fixture.
-      if (req.headers.origin === host) req.headers.origin = origin
       // Simulate a cross-site provider using localhost instead of 127.0.0.1.
       if (req.url === '/api/om-journey/v1/auth/start') {
         const setHeader = res.setHeader.bind(res)
@@ -73,7 +67,7 @@ const site = await preview({configFile:'parish/vite.config.mjs',preview:{host:'1
           if (key === 'Location') {
             const url = new URL(value)
             assert.equal(url.origin+url.pathname,env.OMJ_KEYCLOAK_ISSUER+'/protocol/openid-connect/auth')
-            value = host.replace('127.0.0.1','localhost')+'/login'+url.search
+            value = origin.replace('127.0.0.1','localhost')+'/login'+url.search
           }
           return setHeader(key,value)
         }
@@ -81,22 +75,29 @@ const site = await preview({configFile:'parish/vite.config.mjs',preview:{host:'1
       void handler(req,res)
     })
   }}]})
-host = 'https://127.0.0.1:'+site.httpServer.address().port
+const origin = 'https://127.0.0.1:'+site.httpServer.address().port
+Object.assign(env,{OMJ_PUBLIC_ORIGIN:origin,JOURNEY_ORIGIN:origin,OM_JOURNEY_CUSTOMER_ORIGIN:origin})
+const signIn = createParishSignIn({env,request})
+const lookup = createJourneyLookup({...signIn.access,request,membershipFor})
+const handler = signIn.wrap(createParishOperator({origin,lookup,pool,bindSession:true}))
 try {
   browser = await chromium.launch({env:{...process.env,HOME:home},executablePath:process.env.JOURNEY_CHROMIUM || undefined})
   const page = await browser.newPage({viewport:{width:390,height:850}})
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   page.setDefaultTimeout(7000)
-  await page.goto(host+'/om-journey/')
+  await page.goto(origin+'/om-journey/')
   const login = page.getByRole('button',{name:'Sign in with OM Identity'})
   const logout = page.getByRole('button',{name:'Sign out of Journey'})
   await login.waitFor()
+  const assets = await page.locator('script[src],link[rel="stylesheet"]').evaluateAll(nodes =>
+    nodes.map(el => el.src || el.href))
+  assert.ok(assets.length >= 2 && assets.every(url => url.startsWith(origin+'/om-journey/assets/')))
   assert.equal(await page.getByRole('link',{name:/staff sign-in/}).count(),0)
   await login.click()
   await page.getByRole('heading',{name:'Fixture parish'}).waitFor()
   await page.getByRole('menuitem',{name:'Add a vendor'}).waitFor()
-  assert.equal(page.url(),host+'/om-journey/')
+  assert.equal(page.url(),origin+'/om-journey/')
   assert.deepEqual(await page.evaluate(() => [document.cookie,localStorage.length,sessionStorage.length]),['',0,0])
   assert.doesNotMatch(await page.content(),/fixture-person|fixture-service|client_secret/)
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth),true)

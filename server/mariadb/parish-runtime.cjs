@@ -1,7 +1,7 @@
 'use strict';
 const http = require('node:http');
 const { openDevelopmentStore, openMembershipReader } = require('./dev-store.cjs');
-const { createMembershipFor, createStaffLookup } = require('./parish-access.cjs');
+const { createMembershipFor, createStaffLookup, isParishOrigin } = require('./parish-access.cjs');
 const { createJourneyLookup } = require('./journey-access.cjs');
 const { createCustomerClient } = require('./customer.cjs');
 const { createParishOperator } = require('./operator.cjs');
@@ -40,9 +40,11 @@ function createStaffHandler(pool, operator) {
 
 // Bind behind the same-origin HTTPS proxy. The separate preview process
 // must never be in this path or have access to session or DB credentials.
-async function openWorkspace({ appOrigin, credentialFile, readerFile, mode, access }) {
-  if (!['https://om-devapps.om.internal','https://192.168.1.204'].includes(appOrigin))
-    throw Error('Expected the development HTTPS origin');
+async function openWorkspace({ appOrigin, credentialFile, readerFile, mode, access, customerOrigin }) {
+  const approved = customerOrigin === undefined
+    ? ['https://om-devapps.om.internal','https://192.168.1.204'].includes(appOrigin)
+    : mode === 'omai' && isParishOrigin(appOrigin,customerOrigin);
+  if (!approved) throw Error('Expected the development HTTPS origin');
   let pool, reader;
   async function close() { await Promise.all([reader?.end(),pool?.end()]); }
   try {

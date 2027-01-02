@@ -129,11 +129,22 @@ grants remain unchanged.
 
 ### Optional parish sign-in listener on .204
 
-The staff listener stays unchanged. To host parish sign-in without an
-embedding application, run **one** separate development process on
-`127.0.0.1:5197`. Route a given workspace origin to exactly one authority.
-Never select a listener based on a request cookie, header, role or query.
-Keep the existing staff deployment until the parish service passes these checks.
+The staff workspace on om-devapps and port 5196 stays unchanged. To host
+parish sign-in without an embedding application, configure a **separate
+HTTPS hostname** for a parish virtual host on .204. Bind its single
+development process to `127.0.0.1:5197`. Each virtual host uses exactly
+one authority. Never select the authority by a browser role or session.
+
+Use the same bare `OM_JOURNEY_CUSTOMER_ORIGIN` in Journey, OM Admin,
+Records and Cemetery. The customer launch URL is that origin followed by
+`/om-journey/`. Keep the other applications' launch configuration unset
+until the dedicated DNS name, TLS certificate and proxy have been verified.
+The parish listener rejects the staff hostname and .204 IP even on other
+ports because host-only cookies span ports. Keep the parish hostname
+separate from the preview, identity provider and any unrelated application.
+The database and app-host restrictions still apply to the service on .204.
+Keep `deployment/nginx-om-journey.conf` and its Vite preview on port 5188
+out of this path.
 
 **Operator dependencies**
 
@@ -159,7 +170,7 @@ Keep the existing staff deployment until the parish service passes these checks.
 | Variable | Required value |
 | --- | --- |
 | `JOURNEY_AUTH_MODE`, `OMJ_KEYCLOAK_ENABLED` | `omai` and `true` |
-| `JOURNEY_ORIGIN`, `OMJ_PUBLIC_ORIGIN` | Same approved bare development HTTPS origin |
+| `OM_JOURNEY_CUSTOMER_ORIGIN`, `JOURNEY_ORIGIN`, `OMJ_PUBLIC_ORIGIN` | Exact same bare parish HTTPS origin, without trailing slash, path, credentials, query or fragment |
 | `JOURNEY_DB_CREDENTIAL`, `JOURNEY_READER_CREDENTIAL` | Separate restricted writer and reader files |
 | `OMJ_KEYCLOAK_ISSUER`, `OMAI_SERVICE_ISSUER` | Same trusted HTTPS Keycloak base followed by `/realms/orthodoxmetrics` and `/realms/omai` respectively |
 | `OMJ_KEYCLOAK_CLIENT_ID`, `OMJ_KEYCLOAK_CLIENT_SECRET` | Dedicated parish sign-in client and secret |
@@ -173,13 +184,16 @@ verify HTTPS certificate chains for both authorities on the application host.
 **Start and verify**
 
 1. Start `node server/mariadb/parish-listener.cjs` using the protected
-   service environment. Publish the matching signed-in build. Preserve the
-   operator prefix and these exact auth routes on the same HTTPS origin.
+   service environment. Serve the matching `parish/dist/` at `/om-journey/`
+   on the dedicated virtual host. Its JavaScript and CSS load from
+   `/om-journey/assets/` on that same origin. Forward the entire unchanged
+   `/api/journey/operator/` prefix and these auth routes to 5197.
    Forward empty same-origin POSTs to `/api/om-journey/v1/auth/start` and
    `/api/om-journey/v1/auth/logout`. Forward GET and the intact query to
-   `/api/om-journey/v1/auth/callback`. Preserve Origin, Cookie, Set-Cookie,
-   Location, X-Journey-Signin and the existing Journey headers. Keep CORS
-   and caching off. Exclude auth queries, cookies and credentials from logs.
+   `/api/om-journey/v1/auth/callback`. Preserve the public Host including
+   any nondefault port, Origin, Cookie, Set-Cookie, Location, X-Journey-Signin
+   and the existing Journey headers. Keep CORS and caching off. Exclude auth
+   queries, cookies and credentials from logs.
    Rate-limit starts and callbacks at the proxy and strip Journey cookies
    from requests to unrelated upstreams. Expose only these routes and the
    operator API to this process. The existing staff readiness probe on 5196
@@ -189,11 +203,12 @@ verify HTTPS certificate chains for both authorities on the application host.
    isolated fixture, revoke membership and entitlement separately, check
    access, and verify the work area closes. Confirm that a staff cookie alone
    grants nothing. Check **Sign out of Journey** and revisit the workspace.
-3. For rollback, stop the parish process, remove the three auth routes and
-   restore the original staff upstream and matching signed-in build as a
-   single proxy change. No Journey schema migration is involved.
+3. For rollback, withdraw the customer launch origin in the other apps,
+   remove the parish virtual host and stop the parish process. Leave the
+   staff virtual host and upstream untouched. No Journey schema migration
+   is involved.
 
-The authorization code, state and browser binding expire in five minutes.
+The pending sign-in expires in five minutes. Keycloak can expire the code sooner.
 The server exchanges the code and verifier, then verifies the bearer at
 `/api/omai/product-access/journey-identity`. Only the server holds the
 bearers. The browser receives opaque host-only Secure HttpOnly cookies.
