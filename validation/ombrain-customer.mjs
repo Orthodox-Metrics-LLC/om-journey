@@ -34,13 +34,16 @@ try {
   for (const [width, colorScheme] of [[390,'light'],[1280,'dark']]) {
     let active = true, denied = false, status = 'waiting', products = ['om-journey','om-records']
     const sent = [], errors = []
+    const previous = Array.from({length:19}, (_,i) => ({
+      id:'SUP-'+(49-i),title:'Prior question '+i,status:'closed',messages:[{from:'staff',body:'Done.'}],
+    }))
     const request = async (url,options) => {
       const data = JSON.parse(options.body)
       if (denied) return Response.json({ok:false},{status:403})
       if (url.endsWith('/workspace')) return Response.json({ok:true,customer:'OM-15',products,
         tickets:sent.length ? [{id:'SUP-50',title:sent[0].title,status,
           messages:[{from:'customer',body:sent[0].message},{from:'staff',body:'We received your question.'},
-            ...(sent.length > 2 ? [{from:'customer',body:sent[2].message}] : [])]}] : []})
+            ...(sent.length > 2 ? [{from:'customer',body:sent[2].message}] : [])]},...previous] : previous})
       sent.push(data)
       if (sent.length === 1) throw Error('Receipt lost after commit')
       return Response.json({ok:true,ticket:'SUP-50',replayed:sent.length === 2})
@@ -64,6 +67,8 @@ try {
     assert.equal(await area.getByRole('link',{name:'OM Cemetery'}).count(),0)
     assert.equal(await area.getByRole('link',{name:'OM Records'}).getAttribute('href'),env.OM_RECORDS_CUSTOMER_ORIGIN+'/portal/records')
     await button('New request').click()
+    assert.equal(await area.getByText(/Prior question/).count(),0)
+    assert.equal(await area.getByLabel('Subject').evaluate(el => el === document.activeElement),true)
     await area.getByLabel('Subject').fill('How do we get started?')
     await area.getByLabel('Message').fill('Help with setup, please.')
     assert.equal(sent.length,0)
@@ -75,7 +80,10 @@ try {
     await area.getByText('We received your question.').waitFor()
     assert.deepEqual(sent[1], sent[0])
     assert.doesNotMatch(JSON.stringify(sent),/Private vendor/)
+    assert.equal(await area.getByText(/Prior question/).count(),19)
     await button('Reply').click()
+    assert.equal(await area.getByText(/Prior question/).count(),0)
+    assert.equal(await area.getByLabel('Message').evaluate(el => el === document.activeElement),true)
     await area.getByLabel('Message').fill('Thank you.')
     await button('Send reply').click()
     await area.getByText('Thank you.').waitFor()

@@ -27,6 +27,10 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
   const [receipt, setReceipt] = useState('')
   const pending = useRef<AbortController | null>(null)
   const ticket = workspace?.tickets.find(item => item.id === selected)
+  const thread = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
+  }, [selected, ticket?.messages.length, ticket?.messages.at(-1)?.body])
 
   const post = useCallback(async (action: 'workspace' | 'support', input: object, signal: AbortSignal) => {
     const response = await fetch('/api/journey/operator/' + action, {
@@ -166,15 +170,16 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
             setSelected(''); setReceipt(''); setError(''); setDraft({ title: '', message: '' })
           }}>New request</button>}
         </div>
-        {workspace.tickets.length === 0 ? <p>You have no Journey support requests.</p> : <>
-          <p>Your 20 most recent requests, with up to 20 latest messages each.</p>
-          <ul>{workspace.tickets.map(item => <li key={item.id}>
+        {!draft && workspace.tickets.length === 0 && <p>You have no Journey support requests.</p>}
+        {workspace.tickets.length > 0 && (!draft || draft.ticket) && <>
+          {!draft && <p>Your 20 most recent requests, with up to 20 latest messages each.</p>}
+          <ul>{workspace.tickets.filter(item => !draft || item.id === draft.ticket).map(item => <li key={item.id}>
             <button className="pc-row" type="button" aria-expanded={item.id === selected}
               disabled={!!draft || !!busy}
               onClick={() => setSelected(selected === item.id ? '' : item.id)}>
               <span>{item.id} · {item.title}</span><small>{statuses[item.status]}</small>
             </button>
-            {item.id === selected && <div className="pc-thread">
+            {item.id === selected && <div className="pc-thread" ref={thread}>
               {item.messages.map((message, index) => <p key={index}>
                 <strong>{message.from === 'staff' ? 'OM support' : 'You'}</strong>{message.body}
               </p>)}
@@ -188,10 +193,10 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
       {draft && <form onSubmit={submit} autoComplete="off">
         <h3>{draft.ticket ? 'Reply to ' + draft.ticket : 'New Journey request'}</h3>
         <p id="pc-help">OM support receives your account and parish details with this request. Leave out passwords and private parish records.</p>
-        {!draft.ticket && <label>Subject<input required maxLength={160} value={draft.title}
-          readOnly={!!retry || !!busy} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>}
-        <label>Message<textarea required rows={4} maxLength={2000} value={draft.message} aria-describedby="pc-help"
-          readOnly={!!retry || !!busy} onChange={e => setDraft({ ...draft, message: e.target.value })} /></label>
+        {!draft.ticket && <label>Subject<input autoFocus required maxLength={160} value={draft.title}
+          readOnly={!!retry || busy === 'support'} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>}
+        <label>Message<textarea autoFocus={!!draft.ticket} required rows={4} maxLength={2000} value={draft.message} aria-describedby="pc-help"
+          readOnly={!!retry || busy === 'support'} onChange={e => setDraft({ ...draft, message: e.target.value })} /></label>
         {retry && <p>Retry uses the original request number to prevent duplicates.</p>}
         {workspace && draft.ticket && !canReply && !retry && <p>This request is no longer open for replies.</p>}
         <div className="pc-bar">

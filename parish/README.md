@@ -148,7 +148,9 @@ session, an active assignment and a supported action. This panel grants no
 membership, role, subscription, new parish or automatic sign-in to other apps.
 The local preview and the older platform Journey import stay separate.
 
-1. Deploy the OM Admin API with the matching Journey service binding first.
+1. Apply the approved OM Admin product workspace migration and deploy its API
+   with the matching Journey service binding. Enable `OM_ADMIN_PRODUCT_WORKSPACE=1`
+   on OM Admin only when its database and permissions checks pass.
    Use a dedicated random token of 32 to 4096 printable ASCII characters with
    no spaces. Store it as `OM_JOURNEY_PRODUCT_TOKEN` in each service's protected
    environment. Keep the other product tokens, model and guide credentials
