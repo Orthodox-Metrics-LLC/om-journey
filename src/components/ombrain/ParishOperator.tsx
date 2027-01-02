@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { checkParishView } from './parish-session'
 import ProductOperator, { type OperatorAction, type OperatorField } from './ProductOperator'
 import { accepted, choice, date, field, linked, optional } from './journey-inputs'
 
@@ -76,8 +77,9 @@ function SessionOperator({ userId, onCreated, workspaceView, onAccessLost }: Pro
   const [context, setContext] = useState<Context | null>(null)
   const lifetime = useRef<AbortController | null>(null)
   const post = useCallback(async (path: 'context' | 'plan' | 'confirm', data: object, signal: AbortSignal) => {
+    if (workspaceView && path !== 'context') await checkParishView(workspaceView, signal, onAccessLost)
     const response = await fetch('/api/journey/operator/' + path, {
-      method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', signal,
+      method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', signal,
       headers: { 'Content-Type': 'application/json', 'X-OM-Operator': '1',
         ...(workspaceView ? { 'X-Journey-View': workspaceView } : {}) },
       body: JSON.stringify({ userId, ...data }),
@@ -104,7 +106,7 @@ function SessionOperator({ userId, onCreated, workspaceView, onAccessLost }: Pro
     setContext(value)
   }, [post, userId])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = new AbortController()
     lifetime.current = current
     void refresh(current.signal).catch(() => { if (!current.signal.aborted) {setContext(null); onAccessLost?.()} })

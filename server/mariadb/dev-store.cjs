@@ -74,7 +74,7 @@ async function verifyCredentials(db, expectedAccount, readOnly) {
   const grants = await query('SELECT TABLE_SCHEMA, TABLE_NAME, PRIVILEGE_TYPE, IS_GRANTABLE ' +
     'FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE=' + grantee);
   const allowed = readOnly ?
-    new Set(['om_admin_dev.om_admin_effective_permissions:SELECT',
+    new Set(['om_admin_dev.om_admin_effective_permissions:SELECT','om_admin_dev.om_journey_46_ready:SELECT',
       ...['settings','enabled_modules','module_schema'].map(t => database+'.journey_'+t+':SELECT')]) :
     new Set([...read.map(t => database+'.'+t+':SELECT'),...write.map(t => database+'.'+t+':INSERT')]);
   for (const row of grants) {

@@ -113,19 +113,177 @@ verified user ID and access token, and `access.getServiceToken()` for the
 independent entitlement decision. The client cannot choose an identity mode.
 No failure falls back to staff authorization.
 
-The directory reader is separate from the parish writer. When this mode is
-needed, a DBA on om-devdb can prepare the restricted login for .204 with
+### Optional development directory reader on .204
 
-```sh
-sudo bash server/mariadb/provision-dev.sh --check 192.168.1.204 --reader
-sudo bash server/mariadb/provision-dev.sh --create 192.168.1.204 --reader
-```
+Only the direct OMAI membership reader needs this change. The staff listener
+continues using the verified OM Admin session projection. Before enabling
+the parish listener on .204, verify the registry migration
+`20260611_church_client_status.sql` and member invite migration
+`20261030_member_invite_enrollment` are installed on om-devdb and the correct
+development registry is `orthodoxmetrics_db_dev.churches`. Missing status,
+approval, module, settings or reader access must leave this integration off.
 
-Transfer `/var/lib/om-journey-dev/parish-reader.json` through the protected
-credential channel to the private `readerFile` on the app server. The reader
-requires exactly four SELECT grants on the effective permissions view and
-the settings, enabled modules and version marker tables. Existing command
-grants remain unchanged.
+1. On om-devdb only, have the DBA review
+   [parish-eligibility.sql](../server/mariadb/parish-eligibility.sql).
+   Its definer needs SELECT on `id`, `is_active`, `client_status` and
+   `database_name` from that registry and SELECT on `id`, `church_id`, `role`,
+   `is_active`, `is_locked`, `account_status`, `must_change_password`,
+   `invite_security_required` and
+   `account_expires_at` from `orthodoxmetrics_db_dev.users`. It needs SELECT
+   on `user_id`, `church_id` and `product_key` from
+   `om_admin_dev.om_admin_effective_permissions`. The installer also needs
+   CREATE VIEW for `om_admin_dev.om_journey_46_ready`. Use the approved view
+   owner. If the view exists, compare its definition and owner first.
+   The script requires a fresh session on om-devdb with om_admin_dev selected
+   and never replaces an existing view. For a new installation run
+
+   ```sh
+   mariadb --protocol=socket om_admin_dev < server/mariadb/parish-eligibility.sql
+   ```
+
+2. A fresh reader receives SELECT on the view from the provisioner. For an
+   existing verified TLS-only reader on .204, the DBA should leave the login
+   intact and add only this grant
+
+   ```sql
+   GRANT SELECT ON om_admin_dev.om_journey_46_ready TO 'om_journey_reader_46_dev'@'192.168.1.204';
+   ```
+
+3. Check the login on om-devdb. Use the second command only for a **new**
+   reader after confirming no existing account or credential is present.
+
+   ```sh
+   sudo bash server/mariadb/provision-dev.sh --check 192.168.1.204 --reader
+   sudo bash server/mariadb/provision-dev.sh --create 192.168.1.204 --reader
+   ```
+
+4. Transfer a new `/var/lib/om-journey-dev/parish-reader.json` through the
+   protected credential channel to the app server's private `readerFile`.
+   Verify the reader has exactly five direct SELECT grants on the new view,
+   the existing effective permissions view, settings, enabled modules and
+   version marker. No raw user, registry or parish records access is needed.
+   Writer grants stay unchanged.
+
+The view projects only pairs of church ID 46 and user IDs already holding
+Journey permissions there. The central account must be active, unlocked,
+unexpired, still assigned to 46 and free of pending password or invitation
+security steps. A null church is
+allowed only for an administrator or super administrator with explicit rights
+to 46. An account reassigned to 296 loses access even if an old permission
+remains. This projection does not replace either sign-in authority.
+
+The registry must also have `is_active=1`,
+`client_status='active_paid'` and a registry name of `om_church_46_dev` or
+its approved legacy label `om_church_46`. The reader and writer
+always use the fixed physical database `om_church_46_dev`. No registry
+value ever selects a database. Every native membership lookup joins that
+view. A suspended or
+pre-onboarded church is denied even if its active flag remains set. The
+isolated TCP workflow tests status changes, grant isolation and restoration.
+For rollback, first stop the optional parish service, then revoke only the
+new reader grant if retiring the integration. Keep the staff service intact.
+
+### Optional parish sign-in listener on .204
+
+The staff workspace on om-devapps and port 5196 stays unchanged. To host
+parish sign-in without an embedding application, configure a **separate
+HTTPS hostname** for a parish virtual host on .204. Bind its single
+development process to `127.0.0.1:5197`. Each virtual host uses exactly
+one authority. Never select the authority by a browser role or session.
+
+Use the same bare `OM_JOURNEY_CUSTOMER_ORIGIN` in Journey, OM Admin,
+Records and Cemetery. The customer launch URL is that origin followed by
+`/om-journey/`. Keep the other applications' launch configuration unset
+until the dedicated DNS name, TLS certificate and proxy have been verified.
+The parish listener rejects the staff hostname and .204 IP even on other
+ports because host-only cookies span ports. Keep the parish hostname
+separate from the preview, identity provider and any unrelated application.
+The database and app-host restrictions still apply to the service on .204.
+Keep `deployment/nginx-om-journey.conf` and its Vite preview on port 5188
+out of this path.
+
+**Operator dependencies**
+
+- Verify the installed OMAI service implements the [parish commerce contract](https://github.com/Orthodox-Metrics-LLC/omai/blob/4fd095e9b3039b995986e9f2277a2d0001ccda51/docs/parish-commerce-cutover.md).
+  Reconcile each active parish user's immutable Keycloak issuer and subject
+  with the correct account ID in `omai_commerce_subjects`. Confirm that ID
+  identifies the same development user in OM Admin. Never match by email.
+  OMAI must verify access-token audience `omai-commerce`, issuer, signature,
+  token type and the Journey client. Admin staff stay on the staff pilot.
+- Register a confidential authorization-code client in the `orthodoxmetrics`
+  realm. Require PKCE S256. Register exactly the public development origin
+  followed by `/api/om-journey/v1/auth/callback` as its HTTPS redirect.
+  Set `OMAI_JOURNEY_CLIENT_ID` in OMAI to this client ID.
+- Use a second confidential service-account client in the `omai` realm
+  with audience `omai-commerce` and only the `check-om-journey` resource role.
+  Verify an active church 46 Journey purchase, membership, supported grants,
+  enabled modules and settings. Supply the separate directory reader described
+  above. Signing in cannot create an account, assign a parish or grant access.
+- Supply both clients and the current app and OMAI origins in a protected
+  **server-only** service environment. Keep credentials out of CLI arguments,
+  shell history, repositories and Vite settings.
+
+| Variable | Required value |
+| --- | --- |
+| `JOURNEY_AUTH_MODE`, `OMJ_KEYCLOAK_ENABLED` | `omai` and `true` |
+| `OM_JOURNEY_CUSTOMER_ORIGIN`, `JOURNEY_ORIGIN`, `OMJ_PUBLIC_ORIGIN` | Exact same bare parish HTTPS origin, without trailing slash, path, credentials, query or fragment |
+| `JOURNEY_DB_CREDENTIAL`, `JOURNEY_READER_CREDENTIAL` | Separate restricted writer and reader files |
+| `OMJ_KEYCLOAK_ISSUER`, `OMAI_SERVICE_ISSUER` | Same trusted HTTPS Keycloak base followed by `/realms/orthodoxmetrics` and `/realms/omai` respectively |
+| `OMJ_KEYCLOAK_CLIENT_ID`, `OMJ_KEYCLOAK_CLIENT_SECRET` | Dedicated parish sign-in client and secret |
+| `OMAI_SERVICE_CLIENT_ID`, `OMAI_SERVICE_CLIENT_SECRET` | Distinct product-check client and secret |
+| `OMAI_COMMERCE_ORIGIN` | Trusted development OMAI HTTPS origin with no trailing slash or path |
+
+Use separate random secrets of 32 to 4096 printable ASCII characters without
+spaces. Keep the OM Admin customer token independent. Before serving traffic,
+verify HTTPS certificate chains for both authorities on the application host.
+
+**Start and verify**
+
+1. Start `node server/mariadb/parish-listener.cjs` using the protected
+   service environment. Serve the matching `parish/dist/` at `/om-journey/`
+   on the dedicated virtual host. Its JavaScript and CSS load from
+   `/om-journey/assets/` on that same origin. Forward the entire unchanged
+   `/api/journey/operator/` prefix and these auth routes to 5197.
+   Forward empty same-origin POSTs to `/api/om-journey/v1/auth/start` and
+   `/api/om-journey/v1/auth/logout`. Forward GET and the intact query to
+   `/api/om-journey/v1/auth/callback`. Preserve the public Host including
+   any nondefault port, Origin, Cookie, Set-Cookie, Location, X-Journey-Signin
+   and the existing Journey headers. Keep CORS and caching off. Exclude auth
+   queries, cookies and credentials from logs.
+   Rate-limit starts and callbacks at the proxy and strip Journey cookies
+   from requests to unrelated upstreams. Expose only these routes and the
+   operator API to this process. The existing staff readiness probe on 5196
+   does not cover this listener.
+2. At `/om-journey/`, choose **Sign in with OM Identity** with a synthetic
+   parish account. Verify the assigned actions and products. With an
+   isolated fixture, revoke membership and entitlement separately, check
+   access, and verify the work area closes. Confirm that a staff cookie alone
+   grants nothing. Check **Sign out of Journey** and revisit the workspace.
+3. For rollback, withdraw the customer launch origin in the other apps,
+   remove the parish virtual host and stop the parish process. Leave the
+   staff virtual host and upstream untouched. No Journey schema migration
+   is involved.
+
+The pending sign-in expires in five minutes. Keycloak can expire the code sooner.
+The server exchanges the code and verifier, then verifies the bearer at
+`/api/omai/product-access/journey-identity`. Only the server holds the
+bearers. The browser receives opaque host-only Secure HttpOnly cookies.
+Every operator request rechecks OMAI identity, effective permissions and
+the per-user product decision. No browser user ID or role can replace them.
+No refresh tokens are retained. **Sign out of Journey** ends only this
+application session. Keycloak and other products may remain signed in.
+
+This development process holds up to 256 pending authorizations and 512
+sessions in memory. Session lifetime ends at the earlier of the provider
+expirations or 15 minutes. Restarting signs everyone out. Keep it single
+instance. A persistent protected session store, host approval and separate
+cutover checks are required for any .203 deployment.
+
+After the Node checks and signed-in build, `node validation/ombrain-signin.mjs`
+exercises the mobile sign-in, entitlement revocation and logout paths with
+synthetic providers. It requires Playwright Chromium, OpenSSL and NSS
+`certutil` on Linux. The fixture trusts its loopback certificate only in a
+temporary browser profile.
 
 ### Checks
 
@@ -183,7 +341,18 @@ or a ticket reference. Journey derives the account, church and product on the
 server. It forwards no sessions, operator drafts or parish records. OM Admin
 returns the viewer's 20 latest Journey requests with up to 20 public messages
 each. The panel refreshes on opening, upon return to the tab and every minute
-while open and visible. Drafts stay in memory. An unconfirmed send offers
+while open and visible. A closed inbox ignores late reads. The workspace
+hides its contents until focus returns and the server verifies the session.
+A sign-in or sign-out in a second parish tab signals other open tabs to clear
+their views when the browser supports BroadcastChannel. No account data
+travels on that channel.
+
+Drafts stay in memory. Before posting support text, a guide question, an
+operator turn or a native save, the signed-in UI checks the original view
+against the current cookie using an empty request. The actual operation
+still requires fresh authorization. Account replacement or lost parish
+access discards drafts. After access is restored, check the saved records
+and support history before starting a new draft. An unconfirmed send offers
 **Retry delivery** with the exact original ID and payload. After an interrupted
 session, refresh history before sending anything again.
 

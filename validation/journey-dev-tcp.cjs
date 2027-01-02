@@ -15,16 +15,28 @@ async function main() {
   try {
     const membership = createMembershipFor(reader);
     const member = await membership(7,46);
+    if (process.argv[2] === '--deny-membership') {
+      assert.equal(member,null);
+      return;
+    }
     assert.deepEqual(member.capabilities,['vendors.create']);
     assert.equal(member.settings.currency,'CAD');
-    assert.equal(await membership(8,46),null);
+    assert.deepEqual((await membership(9,46)).capabilities,['vendors.create']);
+    for (const id of [8,10,11,12,13,14]) assert.equal(await membership(id,46),null);
     const conn = await reader.getConnection();
     try {
+      const [[target]] = await conn.query('SELECT DATABASE() AS db_name');
+      assert.equal(target.db_name,'om_church_46_dev');
+      const [rows] = await conn.query('SELECT church_id,user_id FROM om_admin_dev.om_journey_46_ready ORDER BY user_id');
+      assert.deepEqual(rows.map(row=>[row.church_id,row.user_id]),[[46,7],[46,9]]);
+      await assert.rejects(conn.query('SELECT id FROM orthodoxmetrics_db_dev.users LIMIT 0'),err=>err.errno===1142);
+      await assert.rejects(conn.query('SELECT id FROM orthodoxmetrics_db_dev.churches LIMIT 0'),err=>err.errno===1142);
       await assert.rejects(conn.query('SELECT id FROM journey_people LIMIT 0'),err=>err.errno===1142);
       await assert.rejects(conn.query('SELECT id FROM baptism_records LIMIT 0'),err=>err.errno===1142);
     } finally { await conn.release(); }
     console.log('PASS separate TLS reader, settings, module intersections and grant isolation');
   } finally { await reader.end(); }
+  if (process.argv[2] === '--check-reader') return;
   const pool = await openDevelopmentStore(process.env.JOURNEY_DB_CREDENTIAL);
   const actor = {userId:7,churchId:46,allowed:true,verified:true,entitled:true,environment:'development',
     capabilities:['people.manage','assets.create','vendors.create','facilities.create','facilities.read']};
@@ -84,7 +96,7 @@ async function authorizedApi() {
     await api?.close();
   }
 }
-main().then(authorizedApi).catch(err => {
+main().then(() => process.argv[2] ? undefined : authorizedApi()).catch(err => {
   console.error('TCP test failed',err.code || err.name,err.errno || '',err.stack?.split('\n').filter(l=>l.trim().startsWith('at ')&&l.includes('.cjs:')).slice(0,3));
   process.exitCode = 1;
 });

@@ -1,5 +1,15 @@
 'use strict';
 
+// A parish-only proxy uses its own trusted hostname. Host-only cookies
+// are shared across ports, so changing the staff listener port is insufficient.
+function isParishOrigin(appOrigin, configuredOrigin) {
+  try {
+    const site = new URL(configuredOrigin);
+    return site.protocol === 'https:' && site.origin === configuredOrigin && appOrigin === configuredOrigin &&
+      !site.hostname.endsWith('.') && !['om-devapps.om.internal','192.168.1.204'].includes(site.hostname);
+  } catch { return false; }
+}
+
 // Both pilot authorities return the same allowlisted subject. Neither derives
 // privileges from a browser-supplied user, a role name or the demo role picker.
 const rules = {
@@ -45,6 +55,7 @@ function createMembershipFor(reader) {
                DATE_FORMAT(s.fiscal_year_start,'%Y-%m-%d') AS fiscalYearStart,
                s.currency, s.revision
           FROM om_admin_dev.om_admin_effective_permissions p
+          JOIN om_admin_dev.om_journey_46_ready r ON r.church_id=p.church_id AND r.user_id=p.user_id
           JOIN journey_enabled_modules m ON m.church_id=p.church_id
           JOIN journey_settings s ON s.church_id=p.church_id
           JOIN journey_module_schema v ON v.church_id=p.church_id AND v.module_version=2
@@ -84,4 +95,4 @@ function createStaffLookup({origin,request=fetch}) {
   };
 }
 
-module.exports = {createMembershipFor, createStaffLookup, settingsFor};
+module.exports = {createMembershipFor, createStaffLookup, settingsFor, isParishOrigin};

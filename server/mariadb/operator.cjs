@@ -74,8 +74,11 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
         try {
           const user = await lookup(req);
           if (!available(user).length) return deny();
+          const view = keyFor(req,user);
+          if (req.headers['x-journey-view'] && req.headers['x-journey-view'] !== view)
+            return deny();
           return send(200,{userId:user.userId, churchId:46, settings:settingsFor(user.settings),
-            view:keyFor(req,user), guideEnabled:guideEnabled(), customerEnabled:typeof customer === 'function'});
+            view, guideEnabled:guideEnabled(), customerEnabled:typeof customer === 'function'});
         } catch { return deny(); }
       }
       if (op === 'workspace' || op === 'support') {
@@ -87,6 +90,9 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
         let result;
         try { result = await customer(op,subject,body); }
         catch (error) {
+          // A customer refusal may coincide with a parish suspension or
+          // account change. Only preserve the native workspace if still live.
+          try { await subjectFor(req,subject.userId); } catch { return deny(); }
           if (error?.status === 400) return send(400,{error:'invalid_request'});
           if (error?.status === 403) return send(403,{error:'customer_denied'});
           if (error?.status === 409) return send(409,{error:'customer_conflict'});
@@ -124,13 +130,13 @@ function createParishOperator({ pool, lookup, origin, planTurn, bindSession = fa
     try { subject = await subjectFor(req,body.userId); } catch { return deny(); }
     const actions = available(subject);
     if (op === 'context') {
-      try {
-        const view = await parishContext(pool,subject);
-        const latest = await subjectFor(req,body.userId);
-        if (!subject.capabilities.every(cap => latest.capabilities.includes(cap))) return deny();
-        if (bindSession) view.settings = settingsFor(latest.settings);
-        return send(200,view);
-      } catch { return send(503,{error:'context_unavailable'}); }
+      let view, latest;
+      try { view = await parishContext(pool,subject); }
+      catch { return send(503,{error:'context_unavailable'}); }
+      try { latest = await subjectFor(req,body.userId); } catch { return deny(); }
+      if (!subject.capabilities.every(cap => latest.capabilities.includes(cap))) return deny();
+      if (bindSession) view.settings = settingsFor(latest.settings);
+      return send(200,view);
     }
     if (op === 'plan') {
       const turn = body.turn;

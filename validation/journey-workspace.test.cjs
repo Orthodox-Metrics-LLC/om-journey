@@ -123,6 +123,7 @@ test('parish membership requires module plus category grants and never infers ac
       assert.equal(args[0],34);
       assert.match(sql,/p.user_id=\? AND p.church_id=46/);
       assert.match(sql,/v.module_version=2/);
+      assert.match(sql,/JOIN om_admin_dev.om_journey_46_ready r ON r.church_id=p.church_id AND r.user_id=p.user_id/);
       return [rows.map(([module_key,key])=>({...settings,module_key,permission_key:'OM Journey/'+key}))];
     },
     release() {released++},
@@ -393,4 +394,333 @@ test('product support requires the signed view, fresh access before and after an
   assert.equal((await send('support',create,view)).status,403);
   assert.equal(hits,3);
   assert.equal(forbidden,0);
+});
+
+const { createHash } = require('node:crypto');
+const { createJourneyLookup } = require('../server/mariadb/journey-access.cjs');
+const { createParishSignIn } = require('../server/mariadb/parish-signin.cjs');
+const { openParishListener } = require('../server/mariadb/parish-listener.cjs');
+const realm = 'https://login.example.invalid/realms/';
+const parishOrigin = 'https://journey.example.invalid';
+const signInEnv = {JOURNEY_AUTH_MODE:'omai', OMJ_KEYCLOAK_ENABLED:'true', JOURNEY_ORIGIN:parishOrigin,
+  OMJ_PUBLIC_ORIGIN:parishOrigin, OM_JOURNEY_CUSTOMER_ORIGIN:parishOrigin,
+  JOURNEY_DB_CREDENTIAL:'writer', JOURNEY_READER_CREDENTIAL:'reader',
+  OMJ_KEYCLOAK_ISSUER:realm+'orthodoxmetrics', OMJ_KEYCLOAK_CLIENT_ID:'journey',
+  OMJ_KEYCLOAK_CLIENT_SECRET:'a'.repeat(32), OMAI_COMMERCE_ORIGIN:'https://authority.example.invalid',
+  OMAI_SERVICE_ISSUER:realm+'omai', OMAI_SERVICE_CLIENT_ID:'service', OMAI_SERVICE_CLIENT_SECRET:'b'.repeat(32)};
+const signInPath = '/api/om-journey/v1/auth/';
+
+test('the parish listener requires explicit independent development authorities and uses the restricted reader',async () => {
+  let opened = 0, closed = 0;
+  function open(options) {
+    opened++;
+    assert.equal(options.mode,'omai');
+    assert.equal(options.appOrigin,parishOrigin);
+    assert.equal(options.customerOrigin,parishOrigin);
+    assert.equal(options.readerFile,'reader');
+    assert.equal(options.credentialFile,'writer');
+    assert.equal(options.access.origin,signInEnv.OMAI_COMMERCE_ORIGIN);
+    assert.equal(options.access.getSession({headers:{cookie,authorization:'Bearer browser'}}),null);
+    return {close:() => {closed++}};
+  }
+  for (const change of [{JOURNEY_AUTH_MODE:'om-admin-staff'},{OMJ_KEYCLOAK_ENABLED:undefined},
+      {OM_JOURNEY_CUSTOMER_ORIGIN:undefined},{OM_JOURNEY_CUSTOMER_ORIGIN:'https://other.invalid'},
+      {JOURNEY_ORIGIN:'https://untrusted.invalid',OMJ_PUBLIC_ORIGIN:'https://untrusted.invalid'},
+      {OMJ_PUBLIC_ORIGIN:'https://192.168.1.204'},{OMJ_KEYCLOAK_ISSUER:realm+'omai'},
+      {OMAI_COMMERCE_ORIGIN:'http://authority.invalid'},{OMAI_COMMERCE_ORIGIN:'https://user@authority.invalid'},
+      {OMJ_KEYCLOAK_ISSUER:realm+'orthodoxmetrics?redirect'},{OMAI_SERVICE_ISSUER:realm+'other'},
+      {OMAI_SERVICE_ISSUER:'https://other.invalid/realms/omai'},{OMAI_SERVICE_CLIENT_ID:'journey'},
+      {OMAI_SERVICE_CLIENT_SECRET:undefined},{OMJ_KEYCLOAK_CLIENT_SECRET:'b'.repeat(32)},
+      {OM_JOURNEY_PRODUCT_TOKEN:'a'.repeat(32)}])
+    await assert.rejects(openParishListener({env:{...signInEnv,...change},open}),/identity configuration/);
+  for (const site of [origin,origin+':8443','https://192.168.1.204','http://journey.example.invalid',
+      'https://user@journey.example.invalid',parishOrigin+'/',parishOrigin+'?state=1',parishOrigin+'#fragment']) {
+    const env = {...signInEnv, JOURNEY_ORIGIN:site, OMJ_PUBLIC_ORIGIN:site, OM_JOURNEY_CUSTOMER_ORIGIN:site};
+    await assert.rejects(openParishListener({env,open}),/identity configuration/);
+  }
+  const origins = {appOrigin:parishOrigin,customerOrigin:parishOrigin};
+  await assert.rejects(openWorkspace({...origins,mode:'om-admin-staff'}),/development HTTPS origin/);
+  await assert.rejects(openWorkspace({appOrigin:parishOrigin,mode:'omai'}),/development HTTPS origin/);
+  await assert.rejects(openWorkspace({...origins,mode:'omai'}),/Missing OMAI/);
+  assert.equal(opened,0);
+  const listener = await openParishListener({env:signInEnv,open});
+  await listener.close();
+  assert.equal(opened,1);
+  assert.equal(closed,1);
+});
+
+async function parishFixture(t) {
+  const state = {time:1900000000000, calls:[], deliveries:[], grant:member, allowed:true,
+    identity:{userId:34,expires:1900000300}, token:{access_token:'person-token',token_type:'Bearer',expires_in:600}};
+  const now = () => state.time;
+  const request = async (url,options) => {
+    state.calls.push({url,...options});
+    if (url === realm+'orthodoxmetrics/protocol/openid-connect/token')
+      return state.exchange ? state.exchange() : Response.json(state.token);
+    if (url === realm+'omai/protocol/openid-connect/token')
+      return Response.json({access_token:'service-token',token_type:'Bearer',expires_in:60},{status:state.machineStatus || 200});
+    if (url === signInEnv.OMAI_COMMERCE_ORIGIN+'/api/omai/product-access/journey-identity')
+      return Response.json(state.identity,{status:state.identityStatus || 200});
+    if (url === signInEnv.OMAI_COMMERCE_ORIGIN+'/api/omai/product-access/parishes/46/products/om-journey?userId='+state.identity.userId) {
+      if (state.delayCheck) await state.delayCheck();
+      return Response.json({allowed:state.allowed});
+    }
+    throw Error('Untrusted outbound request');
+  };
+  const signin = createParishSignIn({env:signInEnv,now,request});
+  const lookup = createJourneyLookup({...signin.access,now,request,
+    membershipFor:(id,church) => id === state.grant?.userId && church === 46 ? state.grant : null});
+  const handle = signin.wrap(createParishOperator({origin:parishOrigin, bindSession:true, lookup,
+    pool:{getConnection(){ throw Error('Unexpected write'); }},
+    customer:async (op,subject,body) => {
+      state.deliveries.push({op,user:subject.userId,body});
+      if (state.respond) return state.respond();
+      return {op,id:subject.userId,church:subject.churchId};
+    }}));
+  const server = createServer((req,res) => {
+    // Simulate the two virtual hosts on the same loopback HTTP test server.
+    req.headers.host = new URL(state.staffHost ? origin : parishOrigin).host;
+    return handle(req,res);
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => { server.close(); signin.close(); });
+  const site = 'http://127.0.0.1:'+server.address().port;
+  const post = (path,session='',headers={},body) => fetch(site+signInPath+path,
+    {method:'POST',redirect:'manual',headers:{cookie:session,origin:parishOrigin,...headers},body});
+  const start = async (session) => {
+    const response = await post('start',session);
+    assert.equal(response.status,303);
+    assert.equal(response.headers.get('cache-control'),'private, no-store');
+    assert.equal(response.headers.get('referrer-policy'),'no-referrer');
+    const url = new URL(response.headers.get('location'));
+    const login = response.headers.getSetCookie().find(c => c.startsWith('__Host-omj-login='));
+    assert.match(login,/^__Host-omj-login=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=300$/);
+    return {url,session:login.split(';')[0],params:new URLSearchParams({code:'issued-code',
+      state:url.searchParams.get('state'),iss:signInEnv.OMJ_KEYCLOAK_ISSUER,session_state:'opaque'})};
+  };
+  const callback = ({session,params}) => fetch(site+signInPath+'callback?'+params,
+    {redirect:'manual',headers:{cookie:session,authorization:'Bearer forged'}});
+  const operator = (session,op='session',view='',body={}) => fetch(site+'/api/journey/operator/'+op,{
+    method:'POST',headers:{origin:parishOrigin,cookie:session,'Content-Type':'application/json','X-OM-Operator':'1',
+      'X-Journey-View':view,authorization:'Bearer forged','X-User-Id':'123'},body:JSON.stringify(body)});
+  const login = async previous => {
+    const response = await callback(await start(previous));
+    const session = response.headers.getSetCookie().find(c => c.startsWith('__Host-omj-session=')).split(';')[0];
+    const signed = await (await operator(session)).json();
+    assert.equal(signed.userId,state.identity.userId);
+    return {session,view:signed.view};
+  };
+  return {state,post,start,callback,operator,login};
+}
+
+test('parish PKCE binds the browser and user, keeps credentials on the server and enforces revocation', async t => {
+  const {state,post,start,callback,operator} = await parishFixture(t);
+  state.staffHost = true;
+  assert.equal((await post('start')).status,403);
+  assert.equal((await operator(cookie)).headers.get('x-journey-signin'),null);
+  state.staffHost = false;
+  const forged = await operator(cookie);
+  assert.equal(forged.status,403);
+  assert.equal(forged.headers.get('x-journey-signin'),'parish');
+  for (const headers of [{origin},{origin:''},{origin:'https://other.invalid'},{'sec-fetch-site':'cross-site'}])
+    assert.equal((await post('start','',headers)).status,403);
+  assert.equal((await post('start','',{},'user_id=34')).status,403);
+  const flow = await start();
+  const {url} = flow;
+  assert.equal(url.origin+url.pathname,realm+'orthodoxmetrics/protocol/openid-connect/auth');
+  assert.equal(url.searchParams.get('response_type'),'code');
+  assert.equal(url.searchParams.get('scope'),'openid');
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(url.searchParams.get('redirect_uri'),parishOrigin+signInPath+'callback');
+  assert.equal(url.searchParams.get('client_id'),'journey');
+  assert.doesNotMatch(url.href,/secret|code_verifier|access_token/);
+  for (const session of ['',cookie,(await start()).session,flow.session+'; '+flow.session])
+    assert.equal((await callback({...flow,session})).headers.get('location'),'/om-journey/?signin=failed');
+  assert.equal(state.calls.length,0);
+  const result = await callback(flow);
+  assert.equal(result.headers.get('location'),'/om-journey/');
+  assert.equal(await result.text(),'');
+  const line = result.headers.getSetCookie().find(c => c.startsWith('__Host-omj-session='));
+  assert.match(line,/^__Host-omj-session=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=300$/);
+  const session = line.split(';')[0];
+  assert.notEqual(session.split('=')[1],flow.session.split('=')[1]);
+  assert.equal((await callback(flow)).headers.get('location'),'/om-journey/?signin=failed');
+  assert.equal(state.calls.length,2);
+  const exchange = state.calls[0].body;
+  assert.equal(exchange.get('grant_type'),'authorization_code');
+  assert.equal(exchange.get('code'),'issued-code');
+  assert.equal(exchange.get('redirect_uri'),parishOrigin+signInPath+'callback');
+  assert.equal(exchange.get('client_secret'),signInEnv.OMJ_KEYCLOAK_CLIENT_SECRET);
+  assert.equal(createHash('sha256').update(exchange.get('code_verifier')).digest('base64url'),
+    url.searchParams.get('code_challenge'));
+  assert.equal((await operator(session+'; '+session)).status,403);
+  const ok = await operator(session);
+  assert.equal(ok.headers.get('x-journey-signin'),'parish-session');
+  const subject = await ok.json();
+  assert.equal(subject.userId,34);
+  assert.equal(subject.churchId,46);
+  assert.doesNotMatch(JSON.stringify(subject),/token|secret|Bearer/i);
+  assert.deepEqual(Object.fromEntries(state.calls[3].body),{grant_type:'client_credentials',
+    client_id:'service',client_secret:signInEnv.OMAI_SERVICE_CLIENT_SECRET});
+  assert.deepEqual(await (await operator(session,'workspace',subject.view)).json(),{op:'workspace',id:34,church:46});
+  for (const call of state.calls) {
+    assert.equal(call.redirect,'error');
+    assert.equal(call.credentials,'omit');
+    assert.equal(call.cache,'no-store');
+    assert.equal(call.headers.Cookie,undefined);
+    if (call.method === 'GET') assert.equal(call.headers.Authorization,
+      call.url.endsWith('journey-identity') ? 'Bearer person-token' : 'Bearer service-token');
+  }
+  state.allowed = false;
+  assert.equal((await operator(session,'workspace',subject.view)).status,403);
+  state.allowed = true;
+  state.grant = {...member,churchId:296};
+  assert.equal((await operator(session)).status,403);
+  state.grant = {...member,capabilities:['admin']};
+  assert.equal((await operator(session)).status,403);
+  state.grant = member;
+  state.identity.userId = 35;
+  assert.equal((await operator(session)).status,403);
+  state.identity.userId = 34;
+  state.time += 65000;
+  state.machineStatus = 403;
+  assert.equal((await operator(session)).status,403);
+  state.machineStatus = 200;
+  assert.equal((await post('logout',session,{origin:'https://other.invalid'})).status,403);
+  assert.equal((await operator(session)).status,200);
+  assert.equal((await post('logout',session)).headers.get('location'),'/om-journey/');
+  assert.equal((await operator(session)).status,403);
+});
+
+test('parish sign-in refuses stale or malformed callbacks, provider failures and expired server sessions',async t => {
+  const {state,start,callback,operator} = await parishFixture(t);
+  const fail = async flow => {
+    const result = await callback(flow);
+    assert.equal(result.headers.get('location'),'/om-journey/?signin=failed');
+    assert.equal(result.headers.getSetCookie().some(c => c.startsWith('__Host-omj-session=')),false);
+    assert.equal(await result.text(),'');
+  };
+  for (const [key,value] of [['state','wrong'],['code',''],['iss',realm+'omai'],['user_id','123'],['error','denied']]) {
+    const flow = await start();
+    flow.params.set(key,value);
+    await fail(flow);
+  }
+  const duplicate = await start();
+  duplicate.params.append('state',duplicate.params.get('state'));
+  await fail(duplicate);
+  const late = await start();
+  state.time += 300000;
+  await fail(late);
+  assert.equal(state.calls.length,0);
+  state.time -= 300000;
+  for (const response of [Response.redirect('https://other.invalid'),Response.json({access_token:'bad'}),
+      Response.json({...state.token,expires_in:0}),Response.json({...state.token,access_token:'bad\nheader'}),
+      Response.json(state.token,{status:403}),Error('private provider details')]) {
+    state.exchange = () => { if (response instanceof Error) throw response; return response; };
+    const flow = await start();
+    await fail(flow);
+    await fail(flow);
+  }
+  state.exchange = null;
+  state.identityStatus = 403;
+  await fail(await start());
+  state.identityStatus = 200;
+  state.identity.expires = state.time/1000;
+  await fail(await start());
+  state.identity.expires += 30;
+  const result = await callback(await start());
+  const session = result.headers.getSetCookie().find(c => c.startsWith('__Host-omj-session=')).split(';')[0];
+  assert.equal((await operator(session)).status,200);
+  state.time += 30000;
+  const calls = state.calls.length;
+  assert.equal((await operator(session)).status,403);
+  assert.equal(state.calls.length,calls);
+});
+
+test('a second callback or sign-out during the exchange cannot establish another parish session', async t => {
+  const {state,start,post,callback} = await parishFixture(t);
+  const entered = Promise.withResolvers(), delayed = Promise.withResolvers();
+  state.exchange = () => { entered.resolve(); return delayed.promise; };
+  const flow = await start();
+  const first = callback(flow);
+  await entered.promise;
+  assert.equal((await callback(flow)).headers.get('location'),'/om-journey/?signin=failed');
+  await post('logout',flow.session);
+  delayed.resolve(Response.json(state.token));
+  assert.equal((await first).headers.get('location'),'/om-journey/?signin=failed');
+  assert.equal(state.calls.filter(c => c.method === 'POST').length,1);
+});
+
+test('old support and parish drafts cannot cross a replaced session, even for the same user',async t => {
+  const {state,login,operator} = await parishFixture(t);
+  const old = await login();
+  const draft = {request_id:randomUUID(),title:'Old subject',message:'Previous account'};
+  const vendor = {action:'vendors.create',operationId:randomUUID(),values:{name:'Previous supplier'}};
+  let previous = old;
+  for (const id of [34,35]) {
+    state.identity.userId = id;
+    state.grant = {...member,userId:id};
+    const next = await login(previous.session);
+    assert.notEqual(next.view,previous.view);
+    assert.equal((await operator(previous.session)).status,403);
+    for (const [op,body] of [['session',{}],['workspace',{}],['support',draft],
+        ['context',{userId:id}],['confirm',{...vendor,userId:id}]]) {
+      const stale = await operator(next.session,op,previous.view,body);
+      assert.equal(stale.status,403);
+      assert.deepEqual(await stale.json(),{error:'access_unavailable'});
+    }
+    assert.equal(state.deliveries.length,0);
+    assert.equal((await operator(next.session,'session',next.view)).status,200);
+    previous = next;
+  }
+  assert.equal((await operator(previous.session,'support',previous.view,{title:'New',message:'New request'})).status,200);
+  assert.deepEqual(state.deliveries,[{op:'support',user:35,body:{title:'New',message:'New request'}}]);
+});
+
+test('a pending authority check cannot outlive sign-out, expiry or membership revocation', async t => {
+  for (const loss of ['logout','expired','suspended']) {
+    const {state,login,operator,post} = await parishFixture(t);
+    const {session,view} = await login();
+    const arrived = Promise.withResolvers(), gate = Promise.withResolvers();
+    state.delayCheck = () => { arrived.resolve(); return gate.promise; };
+    const sending = operator(session,'support',view,{title:'Test',message:'Sensitive draft'});
+    await arrived.promise;
+    if (loss === 'logout') await post('logout',session);
+    if (loss === 'expired') state.time += 300001;
+    if (loss === 'suspended') state.grant = null;
+    gate.resolve();
+    assert.equal((await sending).status,403);
+    assert.equal(state.deliveries.length,0);
+    if (loss === 'suspended') {
+      state.grant = member;
+      assert.equal((await operator(session)).status,200);
+      assert.equal(state.deliveries.length,0);
+    }
+  }
+});
+
+test('late customer responses cannot expose history or preserve native actions after parish suspension',async t => {
+  const {state,operator,login} = await parishFixture(t);
+  const {session,view} = await login();
+  for (const status of [200,403,503]) {
+    const arrived = Promise.withResolvers(), gate = Promise.withResolvers();
+    state.respond = async () => {
+      arrived.resolve();
+      await gate.promise;
+      if (status !== 200) throw Object.assign(Error('Private failure'),{status});
+      return inbox;
+    };
+    const history = operator(session,'workspace',view);
+    await arrived.promise;
+    state.grant = null;
+    gate.resolve();
+    const response = await history;
+    assert.equal(response.status,403);
+    assert.deepEqual(await response.json(),{error:'access_unavailable'});
+    assert.equal((await operator(session,'context',view,{userId:34})).status,403);
+    state.grant = member;
+  }
+  state.respond = () => { throw Object.assign(Error('Private failure'),{status:403}); };
+  assert.deepEqual(await (await operator(session,'workspace',view)).json(),{error:'customer_denied'});
+  assert.equal((await operator(session,'session',view)).status,200);
 });
