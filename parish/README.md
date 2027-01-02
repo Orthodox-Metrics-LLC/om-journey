@@ -134,3 +134,69 @@ checks the session boundary and revocation. The operator workflow exercises
 the authenticated workspace in Chromium with simulated identity, model and
 speech providers and a disposable MariaDB 11.8.6 database. The TCP workflow
 exercises both restricted database accounts on an isolated Docker network.
+
+### Customer products and Journey support
+
+Open **Getting started with your parish** to see first steps for your current
+permissions. The list comes from the signed-in Journey context. It never
+creates a record. The existing forms still require review and an explicit save.
+
+**Products and support** requires the OM Admin product workspace and support
+APIs. Enable it only on the existing church 46 development deployment. Both
+the OM Admin staff and OMAI identity modes still require a valid Journey
+session, an active assignment and a supported action. This panel grants no
+membership, role, subscription, new parish or automatic sign-in to other apps.
+The local preview and the older platform Journey import stay separate.
+
+1. Apply the approved OM Admin product workspace migration and deploy its API
+   with the matching Journey service binding. Enable `OM_ADMIN_PRODUCT_WORKSPACE=1`
+   on OM Admin only when its database and permissions checks pass.
+   Use a dedicated random token of 32 to 4096 printable ASCII characters with
+   no spaces. Store it as `OM_JOURNEY_PRODUCT_TOKEN` in each service's protected
+   environment. Keep the other product tokens, model and guide credentials
+   separate. Do not put any token in the UI build or a URL.
+2. Ship the complete `server/mariadb` directory including `customer.cjs` and
+   the matching `parish/dist` build on om-devapps. The product adapter calls
+   `https://om-devapps.om.internal/api/admin/products/workspace` and
+   `/api/admin/products/support` over verified HTTPS. Preserve the existing
+   Journey operator proxy. No new proxy route, SQL change or additional parish
+   database grant is needed in Journey.
+3. Set `OM_RECORDS_CUSTOMER_ORIGIN` and `OM_CEMETERY_CUSTOMER_ORIGIN` on
+   the Journey server only after confirming each development destination.
+   Use bare HTTPS origins without a trailing slash, path, query or credentials.
+   Records opens `/portal/records?church=46` and Cemetery opens
+   `/apps/cemetery/?churchId=46#/map`. Only granted products appear. Missing
+   or invalid origins show the product without a link. Each destination checks
+   its own sign-in and parish access.
+4. Restart the signed-in operator. With a test account open the panel and verify
+   the customer number, expected links and personal Journey requests. Use
+   **New request**, verify the public response and reply. Check a second user
+   cannot see the exchange. Resolve the ticket and refresh to verify replies
+   stop. Exercise revocation in an isolated fixture. Never enter real parish
+   data for a test.
+5. To disable the panel, remove the Journey service token from the operator's
+   protected environment and restart it. Revoke its OM Admin binding separately
+   if retiring the integration. Keep the existing staff or OMAI configuration.
+
+The browser posts only the request text and a request UUID, plus the title
+or a ticket reference. Journey derives the account, church and product on the
+server. It forwards no sessions, operator drafts or parish records. OM Admin
+returns the viewer's 20 latest Journey requests with up to 20 public messages
+each. The panel refreshes on opening, upon return to the tab and every minute
+while open and visible. Drafts stay in memory. An unconfirmed send offers
+**Retry delivery** with the exact original ID and payload. After an interrupted
+session, refresh history before sending anything again.
+
+Run the signed-in product checks from the repository root with the project's
+dependencies and Playwright Chromium installed.
+
+```sh
+node --test validation/journey-access.test.cjs validation/journey-workspace.test.cjs test/product-planner.test.cjs
+node_modules/.bin/vite build --config parish/vite.config.mjs
+node validation/ombrain-customer.mjs
+```
+
+The browser check uses a loopback server, a stub parish store and simulated
+OM Admin responses. It covers mobile light and desktop dark layouts, scoped
+onboarding, destination changes, lost receipt recovery, replies, resolution,
+revocation and separation from an open parish draft.
