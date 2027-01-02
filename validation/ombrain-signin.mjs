@@ -28,12 +28,16 @@ const env = {JOURNEY_AUTH_MODE:'omai',OMJ_KEYCLOAK_ENABLED:'true',
   OMJ_KEYCLOAK_ISSUER:realm+'orthodoxmetrics',OMJ_KEYCLOAK_CLIENT_ID:'journey',OMJ_KEYCLOAK_CLIENT_SECRET:'a'.repeat(32),
   OMAI_SERVICE_ISSUER:realm+'omai',OMAI_SERVICE_CLIENT_ID:'service',OMAI_SERVICE_CLIENT_SECRET:'b'.repeat(32),
   OMAI_COMMERCE_ORIGIN:'https://authority.example.invalid'}
-let allowed = true, browser
+let allowed = true, browser, account = 34, delayRead, delaySession
+const writes = []
 const request = async (url,options) => {
   if (url.endsWith('/token')) return Response.json({access_token:options.body.get('grant_type') === 'authorization_code'
-    ? 'fixture-person' : 'fixture-service',token_type:'Bearer',expires_in:300})
-  if (url.endsWith('/journey-identity')) return Response.json({userId:34,expires:Math.floor(Date.now()/1000)+300})
-  if (url.endsWith('/parishes/46/products/om-journey?userId=34')) return Response.json({allowed})
+    ? 'fixture-person-'+account : 'fixture-service',token_type:'Bearer',expires_in:300})
+  if (url.endsWith('/journey-identity')) {
+    const userId = Number(options.headers.Authorization.split('-').at(-1))
+    return Response.json({userId,expires:Math.floor(Date.now()/1000)+300})
+  }
+  if (url.endsWith('/parishes/46/products/om-journey?userId='+account)) return Response.json({allowed})
   throw Error('Unexpected authority')
 }
 const membershipFor = async userId => ({userId,churchId:46,active:true,environment:'development',capabilities:['vendors.create'],
@@ -72,6 +76,14 @@ const site = await preview({configFile:'parish/vite.config.mjs',preview:{host:'1
           return setHeader(key,value)
         }
       }
+      if (/[/](support|confirm|plan)$/.test(req.url)) writes.push(req.url)
+      if (req.url.endsWith('/session') && delaySession) {
+        const hold = delaySession
+        delaySession = undefined
+        hold.entered.resolve()
+        void hold.release.promise.then(() => handler(req,res))
+        return
+      }
       void handler(req,res)
     })
   }}]})
@@ -79,13 +91,27 @@ const origin = 'https://127.0.0.1:'+site.httpServer.address().port
 Object.assign(env,{OMJ_PUBLIC_ORIGIN:origin,JOURNEY_ORIGIN:origin,OM_JOURNEY_CUSTOMER_ORIGIN:origin})
 const signIn = createParishSignIn({env,request})
 const lookup = createJourneyLookup({...signIn.access,request,membershipFor})
-const handler = signIn.wrap(createParishOperator({origin,lookup,pool,bindSession:true}))
+const pause = () => ({entered:Promise.withResolvers(),release:Promise.withResolvers()})
+async function customer(op,subject) {
+  assert.equal(op,'workspace')
+  const hold = delayRead
+  delayRead = undefined
+  if (hold) {
+    hold.entered.resolve()
+    await hold.release.promise
+  }
+  return {ok:true,customer:'OM-72',products:['om-journey'],links:{},
+    tickets:[{id:'SUP-'+subject.userId,title:hold ? 'Superseded history' : 'Request for '+subject.userId,
+      status:'waiting',messages:[]}]}
+}
+const handler = signIn.wrap(createParishOperator({origin,lookup,pool,bindSession:true,customer}))
 try {
   browser = await chromium.launch({env:{...process.env,HOME:home},executablePath:process.env.JOURNEY_CHROMIUM || undefined})
-  const page = await browser.newPage({viewport:{width:390,height:850}})
+  const context = await browser.newContext({viewport:{width:390,height:850}})
+  context.setDefaultTimeout(12000)
+  const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  page.setDefaultTimeout(7000)
   await page.goto(origin+'/om-journey/')
   const login = page.getByRole('button',{name:'Sign in with OM Identity'})
   const logout = page.getByRole('button',{name:'Sign out of Journey'})
@@ -101,6 +127,85 @@ try {
   assert.deepEqual(await page.evaluate(() => [document.cookie,localStorage.length,sessionStorage.length]),['',0,0])
   assert.doesNotMatch(await page.content(),/fixture-person|fixture-service|client_secret/)
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth),true)
+  const area = page.getByRole('region',{name:'Products and support'})
+  const button = name => area.getByRole('button',{name,exact:true})
+  const vendor = page.getByRole('menuitem',{name:'Add a vendor'})
+  const supplier = page.locator('input[name=name]')
+  const access = page.getByRole('heading',{name:'Parish access required'})
+  const check = page.getByRole('button',{name:'Check access'})
+  const openInbox = async userId => {
+    await button('Products and support').click()
+    await area.getByText('Request for '+userId).waitFor()
+  }
+  const draft = async () => {
+    await button('New request').click()
+    await area.getByLabel('Subject').fill('Private subject')
+    await area.getByLabel('Message').fill('Previous user only')
+  }
+
+  // A closed panel must ignore its delayed read even after reopening.
+  const stale = delayRead = pause()
+  await button('Products and support').click()
+  await stale.entered.promise
+  await button('Products and support').click()
+  await openInbox(34)
+  stale.release.resolve()
+  await vendor.click()
+  await supplier.fill('Private vendor')
+  await draft()
+  const verifying = delaySession = pause()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await verifying.entered.promise
+  await page.getByText('Checking your parish access…').waitFor()
+  assert.equal(await supplier.isVisible(),false)
+  assert.equal(await area.getByLabel('Message').isVisible(),false)
+  verifying.release.resolve()
+  await supplier.waitFor()
+  assert.equal(await supplier.inputValue(),'Private vendor')
+  assert.equal(await area.getByLabel('Message').inputValue(),'Previous user only')
+  assert.doesNotMatch(await page.content(),/Superseded history/)
+
+  // A second tab clears the previous view while an earlier read is pending.
+  const other = await context.newPage()
+  other.on('pageerror', error => errors.push(error.message))
+  await other.goto(origin+'/om-journey/')
+  const pending = delayRead = pause()
+  await button('Refresh').click()
+  await pending.entered.promise
+  await other.getByRole('button',{name:'Sign out of Journey'}).click()
+  await other.getByRole('button',{name:'Sign in with OM Identity'}).waitFor()
+  await access.waitFor()
+  assert.doesNotMatch(await page.content(),/Private vendor|Private subject|Previous user only/)
+  account = 35
+  await other.getByRole('button',{name:'Sign in with OM Identity'}).click()
+  await other.getByRole('menuitem',{name:'Add a vendor'}).waitFor()
+  await check.click()
+  await vendor.waitFor()
+  pending.release.resolve()
+  await openInbox(35)
+  assert.doesNotMatch(await page.content(),/Private vendor|Private subject|Previous user only|Superseded history|Request for 34/)
+  assert.equal(await supplier.count(),0)
+  await other.close()
+
+  // A lost permission before clicking submit must block even the draft POST.
+  await draft()
+  allowed = false
+  await button('Send request').click()
+  await access.waitFor()
+  assert.equal(await area.count(),0)
+  allowed = true
+  await check.click()
+  await vendor.click()
+  await supplier.fill('Old draft')
+  allowed = false
+  await page.getByRole('button',{name:'Save vendor'}).click()
+  await access.waitFor()
+  assert.deepEqual(writes,[])
+  allowed = true
+  await check.click()
+  await vendor.waitFor()
+  await openInbox(35)
+  assert.doesNotMatch(await page.content(),/Old draft|Private subject|Previous user only/)
   allowed = false
   await page.reload()
   await page.getByText(/could not verify access to Church 46/).waitFor()
@@ -109,7 +214,7 @@ try {
   await login.waitFor()
   assert.equal((await page.context().cookies()).filter(c => c.name.startsWith('__Host-omj-')).length,0)
   assert.deepEqual(errors,[])
-  console.log('PASS mobile parish sign-in, protected session, entitlement revocation and local logout')
+  console.log('PASS mobile sign-in, stale reads, two-tab replacement, draft isolation, revocation, restoration and logout')
 } finally {
   await browser?.close()
   await site.close()

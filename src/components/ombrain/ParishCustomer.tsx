@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { checkParishView } from './parish-session'
 
 const products = { 'om-journey': 'OM Journey', 'om-records': 'OM Records', 'om-cemetery': 'OM Cemetery' }
 const statuses = { open: 'Open', in_progress: 'In progress', waiting: 'Waiting', resolved: 'Resolved', closed: 'Closed' }
@@ -18,6 +19,7 @@ type Props = { view: string; onAccessLost: () => void }
 // storage, operator drafts, saved parish records or guide transcript are used.
 export default function ParishCustomer({ view, onAccessLost }: Props) {
   const [open, setOpen] = useState(false)
+  const expanded = useRef(false)
   const [workspace, setWorkspace] = useState<Workspace>()
   const [selected, setSelected] = useState('')
   const [draft, setDraft] = useState<{ title: string; message: string; ticket?: string }>()
@@ -26,6 +28,7 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState('')
   const pending = useRef<AbortController | null>(null)
+  const reading = useRef<AbortController | null>(null)
   const ticket = workspace?.tickets.find(item => item.id === selected)
   const thread = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -33,13 +36,14 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
   }, [selected, ticket?.messages.length, ticket?.messages.at(-1)?.body])
 
   const post = useCallback(async (action: 'workspace' | 'support', input: object, signal: AbortSignal) => {
+    if (action === 'support') await checkParishView(view, signal, onAccessLost)
     const response = await fetch('/api/journey/operator/' + action, {
       method: 'POST', mode: 'same-origin', credentials: 'same-origin', redirect: 'error',
       cache: 'no-store', signal,
       headers: { 'Content-Type': 'application/json', 'X-OM-Operator': '1', 'X-Journey-View': view },
       body: JSON.stringify(input),
     })
-    const result = await response.json()
+    const result = await response.json().catch(() => null)
     if (signal.aborted) throw Error()
     if (response.status === 401 || response.status === 403) {
       setWorkspace(undefined)
@@ -55,9 +59,10 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
   }, [view, onAccessLost])
 
   const refresh = useCallback(async () => {
-    if (pending.current) return
+    if (pending.current || !expanded.current || document.hidden) return
     const task = new AbortController()
     pending.current = task
+    reading.current = task
     setBusy('workspace')
     setError('')
     try {
@@ -72,16 +77,28 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
     } finally {
       if (pending.current === task) {
         pending.current = null
+        reading.current = null
         setBusy(undefined)
       }
     }
   }, [post])
 
-  useEffect(() => () => { pending.current?.abort(); pending.current = null }, [])
+  useLayoutEffect(() => () => { pending.current?.abort(); pending.current = null }, [])
+  function hideHistory() {
+    // A late read must never repopulate a closed or hidden inbox. Leave an
+    // in-flight write alone so the original user can verify its receipt.
+    reading.current?.abort()
+    if (reading.current) {
+      reading.current = null
+      pending.current = null
+      setBusy(undefined)
+    }
+    setWorkspace(undefined)
+  }
   useEffect(() => {
     if (!open) return
     void refresh()
-    const check = () => { if (!document.hidden) void refresh() }
+    const check = () => { if (document.hidden) hideHistory(); else void refresh() }
     document.addEventListener('visibilitychange', check)
     const timer = window.setInterval(check, 60000)
     return () => {
@@ -98,7 +115,7 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!draft || pending.current) return
+    if (!workspace || !draft || pending.current) return
     const message = draft.message.trim()
     const input = retry ?? { request_id: crypto.randomUUID(), message,
       ...(draft.ticket ? { ticket: draft.ticket } : { title: draft.title.trim() }) }
@@ -135,13 +152,17 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
         setBusy(undefined)
       }
     }
-    void refresh()
+    if (!document.hidden) void refresh()
   }
 
   const canReply = ticket && ticket.status !== 'closed' && ticket.status !== 'resolved'
   return <section className="parish-customer" aria-label="Products and support">
     <button className="pc-toggle" type="button" aria-expanded={open} aria-controls="pc-details"
-      onClick={() => { if (open) setWorkspace(undefined); setOpen(!open) }}>
+      onClick={() => {
+        expanded.current = !open
+        if (open) hideHistory()
+        setOpen(!open)
+      }}>
       Products and support <span aria-hidden="true">{open ? '−' : '+'}</span>
     </button>
     <div id="pc-details" hidden={!open}>
@@ -151,7 +172,7 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
           {busy === 'workspace' ? 'Checking…' : 'Refresh'}
         </button>
       </div>
-      {receipt && <p role="status" className="pc-notice">{receipt}</p>}
+      {workspace && receipt && <p role="status" className="pc-notice">{receipt}</p>}
       {error && <p role="alert">{error}</p>}
       {workspace && <>
         <nav aria-label="Your products">
@@ -190,7 +211,7 @@ export default function ParishCustomer({ view, onAccessLost }: Props) {
           </li>)}</ul>
         </>}
       </>}
-      {draft && <form onSubmit={submit} autoComplete="off">
+      {workspace && draft && <form onSubmit={submit} autoComplete="off">
         <h3>{draft.ticket ? 'Reply to ' + draft.ticket : 'New Journey request'}</h3>
         <p id="pc-help">OM support receives your account and parish details with this request. Leave out passwords and private parish records.</p>
         {!draft.ticket && <label>Subject<input autoFocus required maxLength={160} value={draft.title}

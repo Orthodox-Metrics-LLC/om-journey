@@ -55,7 +55,7 @@ function createMembershipFor(reader) {
                DATE_FORMAT(s.fiscal_year_start,'%Y-%m-%d') AS fiscalYearStart,
                s.currency, s.revision
           FROM om_admin_dev.om_admin_effective_permissions p
-          JOIN om_admin_dev.om_journey_46_ready r ON r.church_id=p.church_id
+          JOIN om_admin_dev.om_journey_46_ready r ON r.church_id=p.church_id AND r.user_id=p.user_id
           JOIN journey_enabled_modules m ON m.church_id=p.church_id
           JOIN journey_settings s ON s.church_id=p.church_id
           JOIN journey_module_schema v ON v.church_id=p.church_id AND v.module_version=2

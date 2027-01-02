@@ -118,15 +118,21 @@ No failure falls back to staff authorization.
 Only the direct OMAI membership reader needs this change. The staff listener
 continues using the verified OM Admin session projection. Before enabling
 the parish listener on .204, verify the registry migration
-`20260611_church_client_status.sql` is installed on om-devdb and the correct
+`20260611_church_client_status.sql` and member invite migration
+`20261030_member_invite_enrollment` are installed on om-devdb and the correct
 development registry is `orthodoxmetrics_db_dev.churches`. Missing status,
 approval, module, settings or reader access must leave this integration off.
 
 1. On om-devdb only, have the DBA review
    [parish-eligibility.sql](../server/mariadb/parish-eligibility.sql).
    Its definer needs SELECT on `id`, `is_active`, `client_status` and
-   `database_name` from that registry. The installer also needs CREATE VIEW
-   for `om_admin_dev.om_journey_46_ready`. Use the approved protected view
+   `database_name` from that registry and SELECT on `id`, `church_id`, `role`,
+   `is_active`, `is_locked`, `account_status`, `must_change_password`,
+   `invite_security_required` and
+   `account_expires_at` from `orthodoxmetrics_db_dev.users`. It needs SELECT
+   on `user_id`, `church_id` and `product_key` from
+   `om_admin_dev.om_admin_effective_permissions`. The installer also needs
+   CREATE VIEW for `om_admin_dev.om_journey_46_ready`. Use the approved view
    owner. If the view exists, compare its definition and owner first.
    The script never replaces an existing view. For a new installation run
 
@@ -154,12 +160,23 @@ approval, module, settings or reader access must leave this integration off.
    protected credential channel to the app server's private `readerFile`.
    Verify the reader has exactly five direct SELECT grants on the new view,
    the existing effective permissions view, settings, enabled modules and
-   version marker. No direct registry or parish records access is needed.
+   version marker. No raw user, registry or parish records access is needed.
    Writer grants stay unchanged.
 
-The view exposes only church ID 46 while `is_active=1`,
-`client_status='active_paid'` and `database_name='om_church_46_dev'` all
-match. Every native membership lookup joins that view. A suspended or
+The view projects only pairs of church ID 46 and user IDs already holding
+Journey permissions there. The central account must be active, unlocked,
+unexpired, still assigned to 46 and free of pending password or invitation
+security steps. A null church is
+allowed only for an administrator or super administrator with explicit rights
+to 46. An account reassigned to 296 loses access even if an old permission
+remains. This projection does not replace either sign-in authority.
+
+The registry must also have `is_active=1`,
+`client_status='active_paid'` and a registry name of `om_church_46_dev` or
+its approved legacy label `om_church_46`. The reader and writer
+always use the fixed physical database `om_church_46_dev`. No registry
+value ever selects a database. Every native membership lookup joins that
+view. A suspended or
 pre-onboarded church is denied even if its active flag remains set. The
 isolated TCP workflow tests status changes, grant isolation and restoration.
 For rollback, first stop the optional parish service, then revoke only the
@@ -323,7 +340,18 @@ or a ticket reference. Journey derives the account, church and product on the
 server. It forwards no sessions, operator drafts or parish records. OM Admin
 returns the viewer's 20 latest Journey requests with up to 20 public messages
 each. The panel refreshes on opening, upon return to the tab and every minute
-while open and visible. Drafts stay in memory. An unconfirmed send offers
+while open and visible. A closed inbox ignores late reads. The workspace
+hides its contents until focus returns and the server verifies the session.
+A sign-in or sign-out in a second parish tab signals other open tabs to clear
+their views when the browser supports BroadcastChannel. No account data
+travels on that channel.
+
+Drafts stay in memory. Before posting support text, a guide question, an
+operator turn or a native save, the signed-in UI checks the original view
+against the current cookie using an empty request. The actual operation
+still requires fresh authorization. Account replacement or lost parish
+access discards drafts. After access is restored, check the saved records
+and support history before starting a new draft. An unconfirmed send offers
 **Retry delivery** with the exact original ID and payload. After an interrupted
 session, refresh history before sending anything again.
 

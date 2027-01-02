@@ -49,6 +49,13 @@ function createJourneyLookup({ origin, getSession, getServiceToken, membershipFo
       const identity = await verifyJourneyIdentity({origin, accessToken, request, now});
       if (identity?.userId !== userId) return null;
 
+      const serviceToken = await getServiceToken();
+      if (!bearer(serviceToken) || serviceToken === accessToken) return null;
+      const access = await check(origin, 'parishes/46/products/om-journey?userId=' + userId, serviceToken, request);
+      if (access?.allowed !== true) return null;
+
+      // Check live registry, modules and membership after the potentially
+      // slow service call. A sign-out during either check invalidates this read.
       const member = await membershipFor(userId, churchId);
       if (member?.userId !== userId || member.churchId !== churchId || member.active !== true ||
           member.environment !== 'development' || !Array.isArray(member.capabilities)) return null;
@@ -57,10 +64,9 @@ function createJourneyLookup({ origin, getSession, getServiceToken, membershipFo
       const capabilities = [...new Set(member.capabilities.filter(cap => supported.has(cap)))];
       if (!capabilities.length) return null;
 
-      const serviceToken = await getServiceToken();
-      if (!bearer(serviceToken) || serviceToken === accessToken) return null;
-      const access = await check(origin, 'parishes/46/products/om-journey?userId=' + userId, serviceToken, request);
-      if (access?.allowed !== true || !fresh(now(), identity.expiresAt)) return null;
+      const current = await getSession(req);
+      if (current?.userId !== userId || current.accessToken !== accessToken || !fresh(now(), identity.expiresAt))
+        return null;
       return { userId, churchId, capabilities, ...(settings ? {settings} : {}), verified: true, environment: 'development', entitled: true };
     } catch {
       // Transport and provider errors can contain credentials. Deny without forwarding them.

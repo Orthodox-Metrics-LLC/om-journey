@@ -85,7 +85,12 @@ sql om_church_46_dev <<'SQL'
 CREATE DATABASE om_admin_dev;
 CREATE VIEW om_admin_dev.om_admin_effective_permissions AS
   SELECT 7 AS user_id,46 AS church_id,'om-journey' AS product_key,'OM Journey/Vendors/Create' AS permission_key
-  UNION ALL SELECT 7,46,'om-journey','OM Journey/Assets/Create';
+  UNION ALL SELECT 7,46,'om-journey','OM Journey/Assets/Create'
+  UNION ALL SELECT 9,46,'om-journey','OM Journey/Vendors/Create'
+  UNION ALL SELECT 10,46,'om-journey','OM Journey/Vendors/Create'
+  UNION ALL SELECT 12,46,'om-journey','OM Journey/Vendors/Create'
+  UNION ALL SELECT 13,46,'om-journey','OM Journey/Vendors/Create'
+  UNION ALL SELECT 14,46,'om-journey','OM Journey/Vendors/Create';
 CREATE TABLE journey_settings(church_id INT PRIMARY KEY, organization_name VARCHAR(160), fiscal_year_start DATE,
   currency CHAR(3), revision BIGINT UNSIGNED);
 INSERT INTO journey_settings VALUES(46,'Test workspace','2027-07-01','CAD',1);
@@ -94,6 +99,15 @@ INSERT INTO journey_enabled_modules VALUES(46,'vendors');
 CREATE TABLE journey_module_schema(church_id INT PRIMARY KEY,module_version INT);
 INSERT INTO journey_module_schema VALUES(46,2);
 CREATE DATABASE orthodoxmetrics_db_dev;
+CREATE TABLE orthodoxmetrics_db_dev.users (
+  id INT PRIMARY KEY, church_id INT, role VARCHAR(32), is_active BOOLEAN, is_locked BOOLEAN,
+  account_status VARCHAR(32), must_change_password BOOLEAN, account_expires_at DATETIME);
+INSERT INTO orthodoxmetrics_db_dev.users VALUES
+  (7,46,'user',1,0,'active',0,NULL),(8,46,'user',1,0,'active',0,NULL),
+  (9,NULL,'admin',1,0,'active',0,NULL),(10,NULL,'user',1,0,'active',0,NULL),
+  (11,NULL,'super_admin',1,0,'active',0,NULL),(12,296,'super_admin',1,0,'active',0,NULL),
+  (13,46,'user',1,1,'active',0,NULL),(14,46,'user',1,0,'active',0,'2001-01-01');
+ALTER TABLE orthodoxmetrics_db_dev.users ADD invite_security_required BOOLEAN NOT NULL DEFAULT 0;
 CREATE TABLE orthodoxmetrics_db_dev.churches (
   id INT PRIMARY KEY, is_active BOOLEAN, client_status VARCHAR(32), database_name VARCHAR(64));
 INSERT INTO orthodoxmetrics_db_dev.churches VALUES
@@ -128,7 +142,7 @@ registry() {
 deny_membership() {
   docker exec --user root "$app" node validation/journey-dev-tcp.cjs --deny-membership
 }
-for status in directory pre_onboarded enrolling suspended decommissioned active; do
+for status in directory pre_onboarded enrolling suspended decommissioned active ACTIVE_PAID; do
   registry "client_status='$status'"
   deny_membership
 done
@@ -136,8 +150,28 @@ registry "client_status='active_paid',is_active=0"
 deny_membership
 registry "is_active=1,database_name='om_church_296_dev'"
 deny_membership
+registry "database_name='om_church_46'"
+# Keep the original permission grant while changing the central account.
+account() {
+  docker exec --user root "$db" mariadb --no-defaults --protocol=socket --user=root \
+    -e "UPDATE orthodoxmetrics_db_dev.users SET $1 WHERE id=7"
+}
+account "church_id=296"
+deny_membership
+account "church_id=46,must_change_password=1"
+deny_membership
+account "must_change_password=0,invite_security_required=1"
+deny_membership
+account "invite_security_required=0,is_active=0"
+deny_membership
+account "is_active=1,account_status='suspended'"
+deny_membership
+account "account_status='ACTIVE'"
+deny_membership
+account "account_status='active'"
+docker exec --user root "$app" node validation/journey-dev-tcp.cjs --check-reader
 registry "database_name='om_church_46_dev'"
-echo 'PASS unpaid, suspended, inactive and misrouted development parish checks.'
+echo 'PASS unpaid and suspended parishes, approved alias, reassignment, account locks and restoration.'
 for script in server/mariadb/dev-store.cjs validation/journey-dev-tcp.cjs; do
   if ! docker exec --user root "$app" node "$script"; then
     echo "Failed $script inside the disposable application container." >&2
